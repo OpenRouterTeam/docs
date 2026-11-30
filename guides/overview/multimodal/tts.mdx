@@ -666,7 +666,7 @@ By default (`output_delivery` omitted or set to `stream`), the TTS endpoint retu
 
 Set `output_delivery` to `url` to store the generated audio and receive a JSON response with a signed download URL instead of raw audio bytes. `response_format` still selects the audio codec (`mp3`, `pcm`, or `wav`).
 
-URLs expire after 24 hours, with the expiry timestamp reported in `expires_at`. Treat the URL as a bearer link: anyone holding it can download the audio until it expires, and the stored copy is deleted within the following day. When zero-data-retention applies (account settings, guardrails, `provider.zdr: true`, or a ZDR endpoint) or the request has no workspace, OpenRouter does not store the audio and falls back to streaming raw audio bytes, so check the response `Content-Type` header before parsing the body as JSON.
+URLs expire after 24 hours, with the expiry timestamp reported in `expires_at`. Treat the URL as a bearer link: anyone holding it can download the audio until it expires, and the stored copy is deleted within the following day. When zero-data-retention applies (account settings, guardrails, `provider.zdr: true`, or a ZDR endpoint) or the request has no workspace, OpenRouter does not store the audio and falls back to streaming raw audio bytes (see [Signed URLs for Generated Media](/guides/features/zdr#signed-urls-for-generated-media)), so check the response `Content-Type` header before parsing the body as JSON.
 
 <CodeGroup>
 
