@@ -639,7 +639,15 @@ Pass provider-specific parameters through `provider.options`, keyed by the provi
 }
 ```
 
-The `allowed_passthrough_parameters` field in each endpoint record lists which keys are accepted.
+The `allowed_passthrough_parameters` field in each endpoint record lists which keys are accepted for a given model:
+
+```bash lines
+curl -s "https://openrouter.ai/api/v1/images/models/black-forest-labs/flux.2-pro/endpoints" | jq '[.endpoints[] | {provider_slug, allowed_passthrough_parameters}]'
+```
+
+<Note>
+**No `watermark` provider option:** No Image API model currently exposes a `watermark` key in `allowed_passthrough_parameters` (for example, ByteDance Seedream endpoints default to `watermark: false` upstream without a request-side toggle). Check `allowed_passthrough_parameters` on the endpoints API for the current allowlist on any model.
+</Note>
 
 ## Streaming Image Generation
 

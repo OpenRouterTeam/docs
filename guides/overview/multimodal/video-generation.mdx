@@ -567,7 +567,13 @@ curl "https://openrouter.ai/api/v1/videos/{jobId}/content?index=0" \
 
 The `index` query parameter defaults to `0` and can be used if the model generates multiple video outputs.
 
-When OpenRouter holds a stored copy of the outputs, the completed response also includes `urls`: one signed download URL per output that works without an API key until `expires_at`. Use it where you cannot set headers, such as a `<video>` tag, `ffmpeg`, or a tool that only accepts a URL. Anyone holding one of these URLs can download that output until it expires, so do not log or share them. `unsigned_urls` keeps working with your API key for as long as the output is available, including when `urls` is absent.
+When OpenRouter holds a stored copy of the outputs, the completed response may also include `urls` (check that the field is present before using it): one signed download URL per output that works without an API key until `expires_at`. Use it where you cannot set headers, such as a `<video>` tag, `ffmpeg`, or a tool that only accepts a URL. Anyone holding one of these URLs can download that output until it expires, so do not log or share them. Each `urls` entry returns a `302` redirect to a short-lived signed storage URL, so follow redirects when you download it:
+
+```bash lines
+curl --fail -L "$SIGNED_URL" --output video
+```
+
+If your client can't follow redirects, download the matching `unsigned_urls` entry (same position as the `urls` entry) as returned, with your API key, instead; it returns the video bytes directly. Don't rebuild that URL yourself: it points at the job's regional host and carries the output's `index`. `unsigned_urls` keeps working with your API key for as long as the output is available, including when `urls` is absent.
 
 ## Webhooks
 
