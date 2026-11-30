@@ -129,6 +129,7 @@ Each model carries its inputs and its speech output parameters, merged across ev
 | `response_format` | Output audio formats the model can return. |
 | `speed` | Published playback speed range. When `speed` is missing, no range is published, which doesn't always mean the model ignores `speed`. |
 | `instructions` | Present when the model accepts free-text delivery instructions. |
+| `languages` | Sibling of `supported_parameters`: BCP 47 tags of the languages the provider documents, for example `["en", "hi", "pt-BR"]`. On the model, the union of its endpoints' lists; missing when any endpoint lists none. It isn't a request field: each model picks the language from the text, the voice, or a provider option. |
 
 Endpoint values can be narrower than the model's merged values, and `endpoints` shows what each provider supports. To limit a request to providers that support your voice and format, set `provider.only` or exclude others with `provider.ignore`. `provider.order` only sets a preference, so fallback can still route to another provider.
 
@@ -376,6 +377,44 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 | `trace` | object | No | Observability and tracing metadata forwarded to configured Broadcast destinations. Named fields (`trace_id`, `trace_name`, `span_name`, `generation_name`, `parent_span_id`) are optional strings; custom keys may hold other JSON value types |
 
 When `voice` is omitted, OpenRouter only forwards the request to providers whose adapter supports a provider-side default voice. For other providers, the request is rejected with a validation error.
+
+### Supported Languages
+
+Language support depends on the model, and for some models on the voice. TTS requests have no top-level `language` field. Each model picks the language in one of three ways:
+
+- **From the text:** the model detects the language of `input`. Write the text in the language you want spoken.
+- **From the voice:** each voice speaks one language or locale, often shown in its ID (for example `de-DE-Klaus:MAI-Voice-2`, `aura-2-agathe-fr`, or `fr_marie_neutral`). Pick a voice for the language you want.
+- **From a provider option:** pass the language in [`provider.options`](#provider-specific-options) under the provider's own field name. Without it, the provider detects the language or uses the voice's language.
+
+The table lists the languages each provider publishes for each model. Providers update these lists, so the linked documentation is the source of truth.
+
+| Model | Languages | How the language is chosen |
+|---|---|---|
+| `elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo` | 90+, including Hindi and Slovenian ([list](https://elevenlabs.io/docs/overview/models#supported-languages)) | Detected from the text, or `provider.options.elevenlabs.language_code` (ISO 639-1) |
+| `elevenlabs/eleven-v3`, `elevenlabs/eleven-v3-conversational` | 70+, including Hindi and Slovenian ([list](https://elevenlabs.io/docs/overview/models#supported-languages-2)) | Detected from the text, or `provider.options.elevenlabs.language_code` |
+| `elevenlabs/eleven-multilingual-v2` | 29 ([list](https://elevenlabs.io/docs/overview/models#multilingual-v2)) | Detected from the text. `language_code` is accepted but ignored |
+| `elevenlabs/eleven-flash-v2.5`, `elevenlabs/eleven-turbo-v2.5` | 32: the Multilingual v2 languages plus Hungarian, Norwegian, and Vietnamese | Detected from the text, or `provider.options.elevenlabs.language_code` |
+| `elevenlabs/eleven-flash-v2`, `elevenlabs/eleven-turbo-v2` | English | Not applicable |
+| `google/gemini-3.8-flash-tts` | 130+, including Hindi and Slovenian ([list](https://ai.google.dev/gemini-api/docs/speech-generation#languages)) | Detected from the text |
+| `google/gemini-3.8-flash-lite-tts` | 100+, including Hindi ([list](https://ai.google.dev/gemini-api/docs/speech-generation#languages)) | Detected from the text |
+| `google/gemini-2.5-flash-tts`, `google/gemini-2.5-pro-tts`, `google/gemini-3.1-flash-tts-preview` | 24 generally available locales, including Hindi, plus 60+ preview locales, including Slovenian ([list](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts)) | Detected from the text |
+| `microsoft/mai-voice-2.1`, `microsoft/mai-voice-2.1-flash` | 23: Chinese, Czech, Danish, Dutch, English, Finnish, French, German, Hindi, Hungarian, Indonesian, Italian, Korean, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Vietnamese | The voice's locale prefix |
+| `microsoft/mai-voice-2`, `microsoft/mai-voice-2-flash` | English (US), French (France), German, Spanish (Mexico) through the listed voices | The voice's locale prefix |
+| `x-ai/grok-voice-tts-1.0` | 20, including Hindi ([list](https://docs.x.ai/developers/model-capabilities/audio/text-to-speech#supported-languages)). Every voice speaks every language | Detected from the text, or `provider.options.xai.language` (BCP 47 or `auto`) |
+| `speechify/simba-3.5` | 48 ([list](https://docs.speechify.ai/docs/language-support)). Every voice speaks every language | `provider.options.speechify.language` (BCP 47). Without it, the voice's locale applies |
+| `heygen/heygen-voice-1`, `heygen/heygen-voice-1-turbo` | 39, including Hindi and Slovenian | Detected from the text, or `provider.options.heygen.language`. With `input_references`, the same option also sets the recording's language for the temporary voice; without it, HeyGen detects the recording's language |
+| `assemblyai/assemblyai-tts-1` | English, French, German, Italian, Portuguese, Spanish | The voice, or `provider.options.assemblyai.language`. Without either, English |
+| `mistralai/voxtral-mini-tts-3-0` | 35, with preset voices in 22, including Hindi ([list](https://docs.mistral.ai/studio/audio/specs-and-limits/languages)) | The voice. For languages without a preset voice, create a cloned voice with Mistral first and pass its ID in `voice`; Voxtral endpoints don't accept `input_references` |
+| `mistralai/voxtral-mini-tts-2603` | English (US and UK) and French through the listed voices | The voice's prefix (`en_`, `gb_`, `fr_`) |
+| `fish-audio/s2.1-pro`, `fish-audio/s2-pro` | 83 for S2.1 Pro, 80+ for S2 Pro ([list](https://docs.fish.audio/developer-guide/models-pricing/models-overview#supported-languages)) | Detected from the text |
+| `fish-audio/s1` | 13: Arabic, Chinese, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish | Detected from the text |
+| `deepgram/aura-2` | Dutch, English, French, German, Italian, Japanese, Spanish | The voice's suffix (for example `-en`, `-fr`) |
+| `deepgram/flux-tts` | English | Not applicable |
+| `hexgrad/kokoro-82m` | English (US and UK), Chinese, French, Hindi, Italian, Japanese, Portuguese (Brazil), Spanish | The voice's first letter: `a` US English, `b` UK English, `e` Spanish, `f` French, `h` Hindi, `i` Italian, `j` Japanese, `p` Portuguese, `z` Chinese |
+| `qwen/qwen3-tts-1.7b` | 10: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish | Detected from the text |
+| `sesame/csm-1b`, `canopylabs/orpheus-3b-0.1-ft` | English | Not applicable |
+
+`bytedance-seed/seed-tts-3-0`, `bytedance-seed/seed-audio-1-0`, `fish-audio/drama-3`, `qwen/qwen-audio-3.0-tts-flash`, and `qwen/qwen-audio-3.0-tts-plus` don't have a per-language list published by their providers. Test them with a short request in your target language before relying on them.
 
 ### Multi-Speaker Input
 
