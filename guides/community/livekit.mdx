@@ -55,6 +55,43 @@ session = AgentSession(
 
 </CodeGroup>
 
+### Text-to-Speech and Speech-to-Text
+
+The same OpenAI plugin can send your agent's speech synthesis and transcription through OpenRouter. Point `openai.TTS` and `openai.STT` at `https://openrouter.ai/api/v1` and pass an OpenRouter model ID. TTS calls the [Text-to-Speech API](/docs/guides/overview/multimodal/tts) and STT calls the [Speech-to-Text API](/docs/guides/overview/multimodal/stt), so any model and voice those guides list works here.
+
+<CodeGroup>
+
+```python title="Python" lines
+import os
+
+from livekit.agents import AgentSession
+from livekit.plugins import openai
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+session = AgentSession(
+    llm=openai.LLM.with_openrouter(model="anthropic/claude-sonnet-4.5"),
+    tts=openai.TTS(
+        model="mistralai/voxtral-mini-tts-2603",
+        voice="en_paul_neutral",
+        response_format="mp3",
+        base_url=OPENROUTER_BASE_URL,
+        api_key=os.environ["OPENROUTER_API_KEY"],
+    ),
+    stt=openai.STT(
+        model="openai/whisper-1",
+        base_url=OPENROUTER_BASE_URL,
+        api_key=os.environ["OPENROUTER_API_KEY"],
+        use_realtime=False,
+    ),
+    # ... vad, turn_detection, etc.
+)
+```
+
+</CodeGroup>
+
+The example reads `OPENROUTER_API_KEY` from the process environment: export it, or call `load_dotenv()` from `python-dotenv` before you build the session so the key in your `.env` file is loaded. This needs `livekit-agents[openai]` 1.9 or later (`uv add "livekit-agents[openai]>=1.9"`): earlier plugin versions parse the raw audio OpenRouter returns as server-sent events and play nothing. Set `use_realtime=False` on `openai.STT` so the plugin sends each utterance to the transcription endpoint instead of opening an OpenAI Realtime WebSocket; that mode needs a voice activity detector, so pass `vad=` to `AgentSession` (for example `silero.VAD.load()` from `livekit-plugins-silero`). Each model takes its own voices and output formats; read them from the [speech models API](/docs/guides/overview/multimodal/tts#model-discovery) before you change `model`.
+
 ### Advanced Features
 
 #### Fallback Models
