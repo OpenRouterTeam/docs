@@ -218,6 +218,18 @@ production model.
 
 ## Recipe: what did the money actually buy?
 
+### What `total_usage` counts
+
+`total_usage` is credit spend plus BYOK spend. The two parts are separate metrics: `credits_usage` is spend allocated to OpenRouter credits, and `byok_usage` is the inference cost OpenRouter records for requests served through your own provider keys, computed from token counts and configured prices rather than from your provider's invoice. `total_usage` is `credits_usage` plus `byok_usage` over the same window.
+
+An API key's `usage_monthly` is credit spend only, for the current UTC calendar month, and it resets at 00:00 UTC on the 1st. Its BYOK counterpart is `byok_usage_monthly`. Over a 1st-of-month-to-now window in UTC, `usage_monthly` reconciles with `credits_usage`, and `usage_monthly` plus `byok_usage_monthly` with `total_usage`, but read that as a comparison rather than an equality guarantee: an in-flight batch can already count against the key's monthly budget before its generation rows reach Analytics at finalization.
+
+A rolling 30-day window can read higher than `usage_monthly`. Late in a month it need not reach into the previous month at all, and when it does, it only adds spend if those earlier days carried usage.
+
+Two qualifiers keep the comparison honest. Filter the query to that one key, by its hash, since an unfiltered query covers every key in scope. A workspace-scoped Read Only or Read Write management key is enough when the key is visible in that workspace and all the relevant usage falls inside it; reach for organization scope when traffic sits outside the workspace, such as usage from before the key moved into it. A Custom management key also needs `api_keys:view_all` to filter by `api_key_id`, and key hash filters resolve non-deleted ordinary keys.
+
+Run the spend comparison on its own. A metric that ships only from raw generations, such as `p50_throughput`, sends the whole query there, and on that path `byok_usage` and `total_usage` leave out BYOK inference cost from requests with no provider key ID, such as on-prem gateway traffic. That diverges from the key counters even after finalization.
+
 `total_usage` is a single number. The `usage_*` components split it into what each dollar paid for:
 
 ```text lines
