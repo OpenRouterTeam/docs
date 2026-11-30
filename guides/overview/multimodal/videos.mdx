@@ -38,7 +38,14 @@ OpenRouter supports both **direct URLs** and **base64-encoded data URLs** for vi
 
 You can send video files to compatible models through the [Responses API](/api_reference/responses/overview) (`/api/v1/responses`) using the `input_video` content type. The `video_url` can be either a URL or a base64-encoded data URL. Only models with video processing capabilities handle these requests.
 
-You can search for models that support video by filtering to video input modality on our [Models page](/guides/overview/models).
+To find models that accept video input, filter the [Models page](/guides/overview/models) to the video input modality, or call the Models API with `input_modalities=video`. The Models API returns text-output models by default, so this query lists video-input models that answer in text; add `output_modalities=all` to include models with other outputs. Each returned model lists `video` in `architecture.input_modalities`:
+
+```bash lines
+curl "https://openrouter.ai/api/v1/models?input_modalities=video" \
+  | jq -r '.data[].id'
+```
+
+To generate a video, use the [Video Generation API](/guides/overview/multimodal/video-generation) instead.
 
 ### Using Video URLs
 
