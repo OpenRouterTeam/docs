@@ -123,10 +123,9 @@ func fn(name, desc, param string) map[string]any {
 }
 
 func main() {
-	tools := []any{
-		fn("search", "Search for information on a topic", "query"),
-		fn("analyze", "Analyze a piece of text", "text"),
-	}
+	searchTool := fn("search", "Search for information on a topic", "query")
+	analysisTool := fn("analyze", "Analyze a piece of text", "text")
+	tools := []any{searchTool, analysisTool}
 	messages := []any{map[string]string{"role": "user", "content": "Research this topic thoroughly"}}
 
 	var text string
@@ -1059,7 +1058,7 @@ Set `strictFinalResponse: true` if your code depends on non-empty final text and
 
 ## Custom Stop Conditions
 
-Create custom conditions with a function:
+Create custom conditions with a function. This example uses the search tool from [Basic Usage](#basic-usage). Its Python tab reuses Basic Usage's `search_tool` and runs in its own `main()` the way Basic Usage does:
 
 <CodeGroup>
 
@@ -1068,8 +1067,8 @@ import { callModel } from '@openrouter/agent';
 
 const result = callModel(openrouter, {
   model: 'openai/gpt-5-nano',
-  input: 'Process data',
-  tools: [processTool] as const,
+  input: 'Research the history of the TypeScript language',
+  tools: [searchTool] as const,
   stopWhen: ({ steps }) => {
     // Stop after 20 steps
     if (steps.length >= 20) return true;
@@ -1085,7 +1084,10 @@ const result = callModel(openrouter, {
 ```
 
 ```python title="Python" lines
-from openrouter_agent import call_model
+import asyncio
+import os
+
+from openrouter_agent import OpenRouter, call_model
 
 
 def should_stop(ctx):
@@ -1103,20 +1105,27 @@ def should_stop(ctx):
     return False
 
 
-result = call_model(
-    client,
-    {
-        "model": "openai/gpt-5-nano",
-        "input": "Process data",
-        "tools": [process_tool],
-        "stop_when": should_stop,
-    },
-)
+async def main() -> None:
+    client = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
+
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Research the history of the TypeScript language",
+            "tools": [search_tool],
+            "stop_when": should_stop,
+        },
+    )
+
+    print(await result.get_text())
+
+asyncio.run(main())
 ```
 
 ```go title="Go" lines
-tools := []any{processTool}
-messages := []any{map[string]string{"role": "user", "content": "Process data"}}
+tools := []any{searchTool}
+messages := []any{map[string]string{"role": "user", "content": "Research the history of the TypeScript language"}}
 
 stopWhen := func(steps []Message) bool {
 	// Stop after 20 steps
