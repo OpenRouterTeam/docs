@@ -278,6 +278,19 @@ Request shape for the optional multi-reference path:
 ]
 ```
 
+## Use a face with Seedance 2.x
+
+`bytedance/seedance-2.5` and `bytedance/seedance-2.0` reject reference or frame images and videos that may show a real person. Requests fail with the error `The request failed because the input image 'content[1]' may contain real person`. Photos and videos of real people are not supported on these models through OpenRouter.
+
+To use a face with these models, generate it first:
+
+1. Generate the face with `bytedance-seed/seedream-5-5` or `bytedance-seed/seedream-5-0-lite` via the [image generation API](/api/api-reference/images/generate-an-image).
+2. Within 30 days, send the returned image unmodified as a data URL in place of the rejected one in `input_references` or `frame_images`.
+
+Edited, cropped, or re-hosted copies may fail the check. Output from `bytedance-seed/seedream-4.5` does not qualify.
+
+This workaround only applies to requests that run on OpenRouter's BytePlus account. With your own BytePlus key (BYOK), the face must be generated on that same BytePlus account, so a Seedream image generated through OpenRouter can still be rejected.
+
 ## Step 4: Poll and download
 
 After submission, poll from a server route, worker, or job runner instead of the browser. Poll with a limit, stop on terminal failure, then download the completed video.
