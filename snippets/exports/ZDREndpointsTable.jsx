@@ -1,11 +1,3 @@
-/*
-  Live client component: renders the zero-data-retention (ZDR) endpoints table
-  from the public API at page-render time.
-
-  projects/docs must not import from other packages in the repo, so this fetches
-  the public endpoint directly in the browser instead of importing monorepo code.
-  Source of truth: https://openrouter.ai/api/v1/endpoints/zdr
-*/
 export const ZDREndpointsTable = () => {
   const [endpoints, setEndpoints] = useState(null);
   const [didError, setDidError] = useState(false);

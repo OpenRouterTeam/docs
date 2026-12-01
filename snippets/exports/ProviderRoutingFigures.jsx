@@ -1,12 +1,5 @@
-/*
-  Illustrations for guides/providers/traffic-routing.mdx. Every number and
-  coordinate is an illustrative, precomputed literal; nothing here computes
-  routing. Styles live in style.css under "Provider routing figures".
-  Mintlify snippets cannot share module-level helpers, so each component is
-  self-contained.
-*/
+/* invariant: The figures use illustrative coordinates, not live routing data. Mintlify snippets cannot share module-level helpers. */
 
-/** Color square for one adjusted-price part: price, ttft, rel, 429 or speed. */
 export const RoutingSwatch = ({ part }) => (
   <span
     className={`pr-sw pr-bg-${part}`}
@@ -14,9 +7,7 @@ export const RoutingSwatch = ({ part }) => (
   />
 );
 
-/** Speed against adjusted price for five example endpoints, with the competitive edge and their traffic shares. */
 export const RoutingTradeoff = () => {
-  // Illustrative example, drawn from precomputed coordinates.
   const dots = [
     { name: "Balanced", share: 35, cx: 363.3, cy: 154.5, isCompetitive: true },
     { name: "Fast", share: 34, cx: 468.4, cy: 121.3, isCompetitive: true },
@@ -132,9 +123,7 @@ export const RoutingTradeoff = () => {
   );
 };
 
-/** Traffic preference against distance from the best endpoint: flat inside the competitive edge, steep past it. */
 export const RoutingPreferenceCurve = () => {
-  // Illustrative curve and example endpoints, drawn from precomputed coordinates.
   const dots = [
     { cx: 60, cy: 30.8, isCompetitive: true },
     { cx: 73.5, cy: 36.4, isCompetitive: true },
@@ -184,7 +173,6 @@ export const RoutingPreferenceCurve = () => {
   );
 };
 
-/** A receipt for one request priced at an endpoint's observed effective price. */
 export const RoutingEffectivePrice = () => {
   const torn = Array.from({ length: 38 }, (_, i) => `L${390 - i * 10} ${i % 2 ? 190 : 198}`).join(" ");
   const lines = [
@@ -241,7 +229,6 @@ export const RoutingEffectivePrice = () => {
   );
 };
 
-/** End-to-end speed: TTFT plus streaming time, divided into the output tokens. */
 export const RoutingSpeed = () => (
   <div className="pr-mini">
     <svg
@@ -270,9 +257,7 @@ export const RoutingSpeed = () => (
   </div>
 );
 
-/** An agent session: each step waits for a first token, and tool calls are mostly that wait. */
 export const RoutingTtftSession = () => {
-  // [TTFT start, streaming width] per step.
   const steps = [
     [40, 96],
     [154, 7],
@@ -329,7 +314,6 @@ export const RoutingTtftSession = () => {
   );
 };
 
-/** A 1% error rate times an 8× penalty per error is about 8% on adjusted price. */
 export const RoutingReliability = () => (
   <div
     className="pr-mini pr-mini-row"
@@ -382,7 +366,6 @@ export const RoutingReliability = () => (
   </div>
 );
 
-/** 19 of 20 well-formed tool calls raises adjusted price by about 5%. */
 export const RoutingQuality = () => (
   <div
     className="pr-mini pr-mini-row"
@@ -421,7 +404,6 @@ export const RoutingQuality = () => (
   </div>
 );
 
-/** Where a 429 costs the user time, and how its rate turns that into a small adjusted-price penalty. */
 export const RoutingRateLimits = () => (
   <div
     className="pr-mini pr-mini-row"
