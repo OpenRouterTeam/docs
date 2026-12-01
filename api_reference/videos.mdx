@@ -458,6 +458,26 @@ Each model entry includes capability matrices and pricing units:
         "negativePrompt",
         "conditioningScale",
         "enhancePrompt"
+      ],
+      "input_modalities": [
+        { "type": "text" },
+        {
+          "type": "image",
+          "supported_inputs": {
+            "role": { "type": "enum", "values": ["first_frame", "last_frame"] }
+          }
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "video",
+          "supported_parameters": {
+            "resolution": { "type": "enum", "values": ["720p", "1080p", "4K"] },
+            "aspect_ratio": { "type": "enum", "values": ["16:9", "9:16"] },
+            "duration": { "type": "enum", "values": [4, 6, 8] },
+            "generate_audio": { "type": "boolean" }
+          }
+        }
       ]
     }
   ]
@@ -467,7 +487,7 @@ Each model entry includes capability matrices and pricing units:
 
 ### Parameter support by model
 
-Use the model's entry in `GET /api/v1/videos/models` to choose parameter values before you submit. Each entry describes one endpoint for the model, so treat the lists as discovery hints rather than a guarantee for every provider: if you pin a different provider with `provider`, it can reject a listed value or accept an unlisted one. Unsupported values are usually rejected with `400`, either by OpenRouter before the job is sent or by the provider. Some providers instead ignore a setting they can't apply, for example an `aspect_ratio` on image-to-video that follows the first frame's geometry, so a successful job doesn't guarantee every parameter was used.
+Use the model's entry in `GET /api/v1/videos/models` to choose parameter values before you submit. Each entry includes the flat fields below and may also include optional typed Models V2 `input_modalities` and `output_modalities` descriptors. Keys under `output_modalities[].supported_parameters` match request field names, whereas `input_modalities` descriptor keys do not always match request fields directly (for example, pass values from `image` `supported_inputs.role` as `frame_images[].frame_type`). Each entry describes one endpoint for the model, so treat the lists as discovery hints rather than a guarantee for every provider: if you pin a different provider with `provider`, it can reject a listed value or accept an unlisted one. Unsupported values are usually rejected with `400`, either by OpenRouter before the job is sent or by the provider. Some providers instead ignore a setting they can't apply, for example an `aspect_ratio` on image-to-video that follows the first frame's geometry, so a successful job doesn't guarantee every parameter was used.
 
 | Request parameter | Model field | Rule |
 | --- | --- | --- |

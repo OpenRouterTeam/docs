@@ -32,11 +32,15 @@ OpenRouter provides several endpoints for discovering and inspecting models:
 | `GET` | `/api/v1/models/{author}/{slug}/endpoints` | Optional | Per-provider endpoints for a model with quantization, pricing, context limits, and availability. |
 | `GET` | `/api/v1/models/count` | Optional | Total count of models matching an `output_modalities` filter. |
 | `GET` | `/api/v1/endpoints/zdr` | Optional | Preview of provider endpoints that support Zero Data Retention (ZDR). |
-| `GET` | `/api/v1/images/models` | Optional | Dedicated image generation catalog with resolution and aspect ratio constraints. |
-| `GET` | `/api/v1/videos/models` | Optional | Dedicated video generation catalog with duration, resolution, and SKU pricing. |
-| `GET` | `/api/v1/embeddings/models` | Optional | Dedicated text and multimodal embedding catalog with vector dimensions. |
+| `GET` | `/api/v1/images/models` | Optional | Dedicated image generation catalog with typed `input_modalities`, `output_modalities`, and capability descriptors. |
+| `GET` | `/api/v1/images/models/{author}/{slug}/endpoints` | Optional | Per-provider endpoints for an image generation model with typed modality members, capabilities, and pricing. |
+| `GET` | `/api/v1/videos/models` | Optional | Dedicated video generation catalog with duration, resolution, SKU pricing, and typed `input_modalities` and `output_modalities`. |
+| `GET` | `/api/v1/embeddings/models` | Optional | Dedicated text and multimodal embedding catalog with typed `input_modalities` and `output_modalities`. |
+| `GET` | `/api/v1/rerank/models` | Optional | Dedicated rerank catalog with typed `input_modalities`, `output_modalities`, and input-token or search-unit pricing. |
 | `GET` | `/api/v1/audio/speech/models` | Optional | Dedicated text-to-speech catalog with voices, output formats, and speed ranges. |
 | `GET` | `/api/v1/audio/speech/models/{author}/{slug}` | Optional | Single text-to-speech model with per-endpoint voices and speech parameters. |
+| `GET` | `/api/v1/audio/transcriptions/models` | Optional | Dedicated speech-to-text catalog with typed `input_modalities`, `output_modalities`, and per-endpoint transcription parameters. |
+| `GET` | `/api/v1/audio/transcriptions/models/{author}/{slug}` | Optional | Single speech-to-text model with per-endpoint transcription parameters (`response_format`, `timestamp_granularities`, `diarize`, `keyterms`). |
 
 ## Query parameters (`GET /api/v1/models`)
 
@@ -245,7 +249,7 @@ func main() {
 OpenRouter categorizes audio capabilities into three distinct output modalities:
 
 1. **`speech`**: Dedicated Text-to-Speech (TTS) models that run on the `POST /api/v1/audio/speech` endpoint (e.g. `assemblyai/assemblyai-tts-1`, `heygen/heygen-voice-1`). They return raw binary audio files (MP3, WAV, PCM). To list their voices and speech parameters, use `GET /api/v1/audio/speech/models`.
-2. **`transcription`**: Dedicated Speech-to-Text (STT) models that run on the `POST /api/v1/audio/transcriptions` endpoint (e.g. `x-ai/grok-stt-2.0`, `nvidia/nemotron-3.5-transcribe`, `openai/whisper-large-v3`). They accept audio file uploads and return transcribed text.
+2. **`transcription`**: Dedicated Speech-to-Text (STT) models that run on the `POST /api/v1/audio/transcriptions` endpoint (e.g. `x-ai/grok-stt-2.0`, `nvidia/nemotron-3.5-transcribe`, `openai/whisper-large-v3`). They accept audio file uploads and return transcribed text. To list their supported transcription parameters, use `GET /api/v1/audio/transcriptions/models`.
 3. **`audio`**: General conversational multimodal models that process or emit audio chunks via `POST /api/v1/chat/completions` or `POST /api/v1/responses` (e.g. `openai/gpt-audio`, `openai/gpt-audio-mini`, `google/lyria-3-clip-preview`).
 
 ## Sentinel prices and safe cheapest-model sorting
@@ -254,6 +258,8 @@ When building model selectors or cost optimizers, be aware of two sentinel price
 
 1. **`-1` (Dynamic Router models)**: Routers such as `openrouter/auto`, `openrouter/auto-code`, `openrouter/fusion`, and `typesafe/jev-router` set `pricing.prompt: "-1"` and `pricing.completion: "-1"`. Because these models dynamically delegate to underlying models at runtime, their final cost depends on the selected downstream provider.
 2. **`0` (Free models and variants)**: Models ending in `:free` (e.g. `liquid/lfm-2.5-2.6b:free`) and experimental preview models set prompt and completion pricing to `0`.
+
+For rerank models (`GET /api/v1/rerank/models` or `output_modalities=rerank`), paid models publish either `pricing.prompt` (USD per input token) or `pricing.request` (USD per search unit, where larger requests cost a multiple of this rate). Search-unit counting varies by provider (for example, one query over up to 100 documents on Cohere, or estimated 500-token query/document chunks counted in groups of 100 on Amazon Bedrock, where long documents can count as multiple units). A rerank model with `pricing.prompt: "0"` and a non-zero `pricing.request` is priced per search unit rather than free.
 
 ### The naive sort trap
 
