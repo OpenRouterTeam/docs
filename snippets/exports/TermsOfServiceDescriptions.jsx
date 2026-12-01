@@ -1,11 +1,3 @@
-/*
-  Live client component: renders each provider's terms-of-service (or privacy
-  policy) link from the public API at page-render time.
-
-  projects/docs must not import from other packages in the repo, so this fetches
-  the public endpoint directly in the browser instead of importing monorepo code.
-  Source of truth: https://openrouter.ai/api/frontend/v1/public/catalog/all-providers
-*/
 export const TermsOfServiceDescriptions = () => {
   const [providers, setProviders] = useState(null);
   const [didError, setDidError] = useState(false);
