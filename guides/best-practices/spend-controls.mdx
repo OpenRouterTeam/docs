@@ -106,7 +106,7 @@ A few caveats:
 
 ## Terraform Pattern
 
-If you manage OpenRouter configuration with the [Terraform provider](/guides/overview/terraform), you can manage guardrails and API keys today. Workspace budget resources are not currently available in the provider, so configure workspace budgets through the dashboard or [Management API](/guides/overview/auth/management-api-keys). Full Terraform support for workspace budgets is coming soon.
+If you manage OpenRouter configuration with the [Terraform provider](/guides/overview/terraform), guardrails, workspace budgets, guardrail policies and API keys are all available as resources. Workspace budgets and the guardrail policy resources ship from provider version 0.3.310, while the guardrail resources below predate it; a configuration pinned below 0.3.310 that adds one of the newer resources fails with an unsupported-resource error rather than a plan, so raise the version constraint and run `terraform init -upgrade` for those. `openrouter_workspace_budget` sets a workspace's spend limit and its **Include BYOK spend** setting, and the guardrail resources below are what a request is checked against once they are assigned to a member or key, or set as the workspace default; a guardrail that is neither enforces nothing.
 
 ```hcl
 resource "openrouter_guardrail" "budget_100_weekly" {
@@ -122,7 +122,7 @@ resource "openrouter_guardrail" "budget_500_weekly" {
 }
 ```
 
-Guardrail member and key assignments require the [Management API](/guides/overview/auth/management-api-keys) or dashboard today. Full Terraform support for assigning members and keys to guardrails is coming soon.
+Assignments are resources too. `openrouter_guardrail_member_assignment` and `openrouter_guardrail_key_assignment` attach a guardrail to a member or an API key, and `openrouter_guardrail_policy_member_assignment` and `openrouter_guardrail_policy_api_key_assignment` attach one typed guardrail policy to one subject. A workspace budget is one resource per interval, so a daily and a monthly cap in one workspace are two `openrouter_workspace_budget` resources. **Include BYOK spend** is a workspace-wide setting rather than a per-interval one, so those two resources cannot each set it: in a workspace, either every interval counts BYOK spend or none does.
 
 ## Common Pitfalls
 
