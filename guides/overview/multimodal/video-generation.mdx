@@ -119,6 +119,31 @@ The response returns a `data` array where each model includes:
         "negativePrompt",
         "conditioningScale",
         "enhancePrompt"
+      ],
+      "input_modalities": [
+        { "type": "text" },
+        {
+          "type": "image",
+          "supported_inputs": {
+            "role": { "type": "enum", "values": ["first_frame", "last_frame"] }
+          }
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "video",
+          "supported_parameters": {
+            "resolution": { "type": "enum", "values": ["720p", "1080p", "4K"] },
+            "aspect_ratio": { "type": "enum", "values": ["16:9", "9:16"] },
+            "size": {
+              "type": "enum",
+              "values": ["1280x720", "1080x1920", "1920x1080", "720x1280", "3840x2160", "2160x3840"]
+            },
+            "duration": { "type": "enum", "values": [4, 6, 8] },
+            "generate_audio": { "type": "boolean" },
+            "seed": { "type": "integer" }
+          }
+        }
       ]
     }
   ]
@@ -144,6 +169,8 @@ The response returns a `data` array where each model includes:
 | `creativity` | Supported `creativity` levels (upscaling models), or `null` |
 | `pricing_skus` | Pricing information per SKU |
 | `allowed_passthrough_parameters` | Provider-specific parameters that can be passed through via the `provider` option |
+| `input_modalities` | Optional typed Models V2 input descriptors (`text`, `image` with `supported_inputs.role` values sent as `frame_images[].frame_type`, `video`, `audio`) |
+| `output_modalities` | Optional typed Models V2 `video` output descriptor with request-keyed `supported_parameters` (`resolution`, `aspect_ratio`, `size`, `duration`, `creativity`, `upscale_factor`, `generate_audio`, `seed`) |
 
 The catalog reports current capabilities and prices from one selected provider endpoint per model variant. If you explicitly route to a different provider, its capabilities and prices may differ. The example above shows the response format, not a fixed price or capability guarantee.
 
