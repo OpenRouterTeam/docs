@@ -100,6 +100,7 @@ A group can be mapped to any number of workspaces, with one mapping per group–
 - **Leaving a group**: when someone is removed from a mapped group, workspace access granted by that mapping is removed as well.
 - **Multiple groups**: if a member belongs to several groups mapped to the same workspace, they get the highest role across those mappings (Admin wins over Member).
 - **Deactivation or deletion**: when someone is deactivated or deleted in your identity provider, their organization membership and the API keys they created in the organization are deactivated. See [User Deactivation and Deletion](/guides/features/sso#user-deactivation-and-deletion).
+- **Identity provider IDs**: [List organization members](/api/api-reference/organization/list-organization-members) returns each member's SCIM user ID as `external_id`. It is the ID your identity provider stores for their OpenRouter account (Okta shows it as External ID), so you can match OpenRouter members to your directory. It is `null` for members your directory didn't provision and for members not yet synced. **Refresh from IdP** also syncs it for existing members, but a refresh that can't read your directory leaves the stored values unchanged, so run it again if values are still missing. If a member's value stays missing after another refresh, contact [support@openrouter.ai](mailto:support@openrouter.ai).
 
 ## Changing a Mapping's Role
 
