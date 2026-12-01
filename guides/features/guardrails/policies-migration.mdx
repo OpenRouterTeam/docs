@@ -129,22 +129,25 @@ Send them to `POST /api/v1/guardrails/policies/budget` and `POST /api/v1/guardra
 
 ## Terraform users
 
-The OpenRouter Terraform provider manages guardrails. Those resources keep working the same way, and their changes keep flowing into the matching policies, so your plans stay clean.
+The OpenRouter Terraform provider manages guardrails, and those resources keep working the same way: their changes keep flowing into the matching policies, so your plans stay clean. The provider also manages Guardrail Policies directly, one resource per policy type, in both workspace and account scope.
 
-| Terraform resource | What it maps to in Guardrail Policies |
+| Terraform resource | What it manages |
 | --- | --- |
-| `openrouter_guardrail` | Up to three workspace policies |
-| `openrouter_workspace_default_guardrail` | The workspace-wide policy and workspace defaults created from the workspace default |
-| `openrouter_guardrail_member_assignment` | That member's policy of each type |
-| `openrouter_guardrail_key_assignment` | That API key's policy of each type |
+| `openrouter_guardrail` | A legacy guardrail, enforced as up to three workspace policies |
+| `openrouter_workspace_default_guardrail` | The workspace-wide policy, and the workspace defaults created from the workspace default |
+| `openrouter_guardrail_member_assignment` and `openrouter_guardrail_key_assignment` | One legacy guardrail assigned to a member or an API key |
+| `openrouter_guardrail_policy_budget`, `openrouter_guardrail_policy_model_availability` and `openrouter_guardrail_policy_moderation` | One typed workspace policy each |
+| `openrouter_guardrail_policy_account_budget`, `openrouter_guardrail_policy_account_model_availability` and `openrouter_guardrail_policy_account_moderation` | One typed account-wide policy each |
+| `openrouter_guardrail_policy_member_assignment` and `openrouter_guardrail_policy_api_key_assignment` | One typed policy assigned to one member or one API key |
+
+A workspace policy has two ways to name who it applies to, and one policy wants one method. The workspace policy resources take the subjects in `member_ids` and `api_key_hashes`, and the assignment resources attach a single subject to the same policy. Account-wide policies work differently: they cover workspaces rather than people, so the account resources take `workspace_ids` and the subject attributes and assignment resources do not apply to them. A policy update sends both lists in full, so a policy whose lists the configuration names replaces the stored assignments with what it was handed: a subject an assignment resource added to that policy is dropped by the next update, not only a subject declared twice. Pick one method per policy.
 
 To keep Terraform as your source of truth:
 
-- Don't edit Terraform-managed guardrails in the dashboard or through the Guardrail Policies API. That creates a copy Terraform can't see, so Terraform shows no change while the copy is what gets enforced.
+- Don't edit a Terraform-managed guardrail in the dashboard or through the API. The dashboard saves that change as a new policy, which Terraform can't see, so Terraform shows no change while the new copy is what gets enforced.
+- Don't edit a Terraform-managed policy in the dashboard either. That change lands on the policy Terraform manages, so the next plan reports the difference and applies the configuration back over it.
 - Don't edit a Terraform-managed workspace default guardrail in the dashboard. The dashboard saves that change to a new workspace-wide policy, which Terraform can't see either.
-- Keep using guardrail resources for any workspace you manage with Terraform. The provider doesn't have Guardrail Policies resources yet.
-
-If you do want to use policy-only features such as workspace-wide policies covering many workspaces or per-type assignments in a Terraform-managed workspace, move that workspace's guardrails out of Terraform first (`terraform state rm`), then manage them with the Guardrail Policies API or dashboard.
+- Move a guardrail to the policy resources rather than running both against it. A legacy guardrail resource keeps writing the policies it created, so a policy resource managing the same policy fights it. Removing it from state alone is not enough, because the `openrouter_guardrail` block left in configuration plans to recreate the guardrail: delete the block as well as running `terraform state rm openrouter_guardrail.<name>`. Dependent resources travel with it: `openrouter_guardrail_member_assignment` and `openrouter_guardrail_key_assignment` reference the guardrail's id, so leaving them behind is an undeclared reference, and removing them in the same pass plans to destroy those assignments, which ends that subject's enforcement. Read the plan before applying and keep any binding you mean to preserve. That leaves Terraform managing the guardrail no longer. Taking over the policies it created is not covered here, so keep managing those in the dashboard or through the API until that handoff is documented.
 
 ## FAQ
 
