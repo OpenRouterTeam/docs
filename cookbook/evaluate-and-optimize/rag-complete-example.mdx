@@ -1,0 +1,466 @@
+---
+publish: true
+title: Complete RAG Pipeline
+description: A runnable end-to-end RAG pipeline with OpenRouter embeddings, rerank, and Responses
+seoTitle: 'Complete RAG Pipeline | OpenRouter Cookbook'
+og:site_name: OpenRouter Documentation
+og:title: 'Complete RAG Pipeline'
+og:description: 'A runnable end-to-end RAG pipeline with OpenRouter embeddings, rerank, and Responses'
+og:image: https://openrouter.ai/dynamic-og?title=Complete%20RAG%20Pipeline&description=A%20runnable%20end-to-end%20RAG%20pipeline%20with%20OpenRouter%20embeddings%2C%20rerank%2C%20and%20Responses
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: magnifying-glass-chart
+---
+
+This program combines the four steps of [RAG with Embeddings & Rerank](/cookbook/evaluate-and-optimize/rag): index documents with embeddings, retrieve by cosine similarity, rerank the candidates, and generate an answer with the top results as context.
+
+
+<CodeGroup>
+
+```python title="Python" expandable lines
+import requests
+import numpy as np
+
+OPENROUTER_API_KEY = "<OPENROUTER_API_KEY>"
+EMBEDDING_MODEL = "openai/text-embedding-3-small"
+RERANK_MODEL = "cohere/rerank-v3.5"
+CHAT_MODEL = "~openai/gpt-mini-latest"
+BASE_URL = "https://openrouter.ai/api/v1"
+
+def get_headers():
+    return {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+def embed(texts):
+    """Generate embeddings for a list of texts."""
+    response = requests.post(
+        f"{BASE_URL}/embeddings",
+        headers=get_headers(),
+        json={"model": EMBEDDING_MODEL, "input": texts},
+    )
+    return [item["embedding"] for item in response.json()["data"]]
+
+def cosine_similarity(a, b):
+    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
+
+def retrieve(query_embedding, doc_embeddings, top_n=10):
+    """Find the top N most similar documents by cosine similarity."""
+    scored = [
+        (i, cosine_similarity(query_embedding, emb))
+        for i, emb in enumerate(doc_embeddings)
+    ]
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return scored[:top_n]
+
+def rerank(query, documents, top_n=3):
+    """Rerank documents using a cross-encoder model."""
+    response = requests.post(
+        f"{BASE_URL}/rerank",
+        headers=get_headers(),
+        json={
+            "model": RERANK_MODEL,
+            "query": query,
+            "documents": documents,
+            "top_n": top_n,
+        },
+    )
+    return response.json()["results"]
+
+def generate(query, context_docs):
+    """Generate an answer grounded in the provided context."""
+    context = "\n\n".join(
+        f"[{i+1}] {doc}"
+        for i, doc in enumerate(context_docs)
+    )
+    response = requests.post(
+        f"{BASE_URL}/responses",
+        headers=get_headers(),
+        json={
+            "model": CHAT_MODEL,
+            "instructions": (
+                "Answer the user's question using only the provided context. "
+                "Cite sources with [n]. If the context is insufficient, say so."
+            ),
+            "input": f"Context:\n{context}\n\nQuestion: {query}",
+        },
+    )
+    data = response.json()
+    message = next(item for item in reversed(data["output"]) if item["type"] == "message")
+    return next(part["text"] for part in message["content"] if part["type"] == "output_text")
+
+# --- Pipeline ---
+
+# 1. Index: chunk your knowledge base and embed
+chunks = [
+    "OpenRouter is a unified API gateway for LLMs. It aggregates models from multiple providers into a single OpenAI-compatible interface.",
+    "RAG stands for Retrieval-Augmented Generation. It retrieves relevant documents and uses them as context for LLM generation.",
+    "Embeddings convert text into high-dimensional vectors where semantically similar texts are closer together.",
+    "Reranking uses a cross-encoder to compare each document directly against the query, producing more accurate relevance scores than embedding similarity alone.",
+    "Vector databases like Pinecone, Weaviate, and Qdrant are optimized for storing and querying embedding vectors at scale.",
+    "Prompt caching reduces costs by reusing computations for repeated prompt prefixes across requests.",
+    "OpenRouter supports provider routing to control which upstream providers serve your requests based on cost, latency, or privacy preferences.",
+]
+doc_embeddings = embed(chunks)
+
+# 2. Retrieve: embed the query and find similar chunks
+query = "How does RAG improve LLM responses?"
+query_embedding = embed([query])[0]
+top_matches = retrieve(query_embedding, doc_embeddings, top_n=5)
+retrieved_texts = [chunks[i] for i, _ in top_matches]
+
+# 3. Rerank: re-score with a cross-encoder for better precision
+reranked = rerank(query, retrieved_texts, top_n=3)
+context_texts = [r["document"]["text"] for r in reranked]
+
+# 4. Generate: produce a grounded answer
+answer = generate(query, context_texts)
+print(f"Q: {query}\nA: {answer}")
+```
+
+```typescript title="TypeScript (fetch)" expandable lines
+const OPENROUTER_API_KEY = '<OPENROUTER_API_KEY>';
+const EMBEDDING_MODEL = 'openai/text-embedding-3-small';
+const RERANK_MODEL = 'cohere/rerank-v3.5';
+const CHAT_MODEL = '~openai/gpt-mini-latest';
+const BASE_URL = 'https://openrouter.ai/api/v1';
+
+function getHeaders() {
+  return {
+    'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
+    'Content-Type': 'application/json',
+  };
+}
+
+async function embed(texts: string[]): Promise<number[][]> {
+  const response = await fetch(`${BASE_URL}/embeddings`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ model: EMBEDDING_MODEL, input: texts }),
+  });
+  const data = await response.json();
+  return data.data.map((item: { embedding: number[] }) => item.embedding);
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+  const dot = a.reduce((sum, val, i) => sum + val * b[i], 0);
+  const magA = Math.sqrt(a.reduce((sum, val) => sum + val * val, 0));
+  const magB = Math.sqrt(b.reduce((sum, val) => sum + val * val, 0));
+  return dot / (magA * magB);
+}
+
+function retrieve(
+  queryEmbedding: number[],
+  docEmbeddings: number[][],
+  topN = 10,
+): { index: number; score: number }[] {
+  const scored = docEmbeddings.map((emb, i) => ({
+    index: i,
+    score: cosineSimilarity(queryEmbedding, emb),
+  }));
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, topN);
+}
+
+async function rerank(query: string, documents: string[], topN = 3) {
+  const response = await fetch(`${BASE_URL}/rerank`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({
+      model: RERANK_MODEL,
+      query,
+      documents,
+      top_n: topN,
+    }),
+  });
+  const data = await response.json();
+  return data.results as { index: number; relevance_score: number; document: { text: string } }[];
+}
+
+async function generate(query: string, contextDocs: string[]): Promise<string> {
+  const context = contextDocs
+    .map((doc, i) => `[${i + 1}] ${doc}`)
+    .join('\n\n');
+  const response = await fetch(`${BASE_URL}/responses`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({
+      model: CHAT_MODEL,
+      instructions:
+        "Answer the user's question using only the provided context. " +
+        'Cite sources with [n]. If the context is insufficient, say so.',
+      input: `Context:\n${context}\n\nQuestion: ${query}`,
+    }),
+  });
+  const data = await response.json();
+  return [...data.output]
+    .reverse()
+    .find((item: { type: string }) => item.type === 'message')
+    .content.find((part: { type: string }) => part.type === 'output_text').text;
+}
+
+// --- Pipeline ---
+
+// 1. Index: chunk your knowledge base and embed
+const chunks = [
+  'OpenRouter is a unified API gateway for LLMs. It aggregates models from multiple providers into a single OpenAI-compatible interface.',
+  'RAG stands for Retrieval-Augmented Generation. It retrieves relevant documents and uses them as context for LLM generation.',
+  'Embeddings convert text into high-dimensional vectors where semantically similar texts are closer together.',
+  'Reranking uses a cross-encoder to compare each document directly against the query, producing more accurate relevance scores than embedding similarity alone.',
+  'Vector databases like Pinecone, Weaviate, and Qdrant are optimized for storing and querying embedding vectors at scale.',
+  'Prompt caching reduces costs by reusing computations for repeated prompt prefixes across requests.',
+  'OpenRouter supports provider routing to control which upstream providers serve your requests based on cost, latency, or privacy preferences.',
+];
+const docEmbeddings = await embed(chunks);
+
+// 2. Retrieve: embed the query and find similar chunks
+const query = 'How does RAG improve LLM responses?';
+const queryEmbedding = (await embed([query]))[0];
+const topMatches = retrieve(queryEmbedding, docEmbeddings, 5);
+const retrievedTexts = topMatches.map((m) => chunks[m.index]);
+
+// 3. Rerank: re-score with a cross-encoder for better precision
+const reranked = await rerank(query, retrievedTexts, 3);
+const contextTexts = reranked.map((r) => r.document.text);
+
+// 4. Generate: produce a grounded answer
+const answer = await generate(query, contextTexts);
+console.log(`Q: ${query}\nA: ${answer}`);
+```
+
+```go title="Go" lines
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"math"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+)
+
+const (
+	embeddingModel = "openai/text-embedding-3-small"
+	rerankModel    = "cohere/rerank-v3.5"
+	chatModel      = "~openai/gpt-mini-latest"
+	baseURL        = "https://openrouter.ai/api/v1"
+)
+
+func post(path string, payload any, out any) {
+	body, _ := json.Marshal(payload)
+	req, _ := http.NewRequest("POST", baseURL+path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		log.Fatalf("HTTP %d: %s", resp.StatusCode, b)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func embed(texts []string) [][]float64 {
+	var data struct {
+		Data []struct {
+			Index     int       `json:"index"`
+			Embedding []float64 `json:"embedding"`
+		} `json:"data"`
+	}
+	post("/embeddings", map[string]any{"model": embeddingModel, "input": texts}, &data)
+	out := make([][]float64, len(data.Data))
+	for _, item := range data.Data {
+		out[item.Index] = item.Embedding
+	}
+	return out
+}
+
+func cosineSimilarity(a, b []float64) float64 {
+	var dot, magA, magB float64
+	for i := range a {
+		dot += a[i] * b[i]
+		magA += a[i] * a[i]
+		magB += b[i] * b[i]
+	}
+	return dot / (math.Sqrt(magA) * math.Sqrt(magB))
+}
+
+type match struct {
+	Index int
+	Score float64
+}
+
+func retrieve(queryEmbedding []float64, docEmbeddings [][]float64, topN int) []match {
+	scored := make([]match, len(docEmbeddings))
+	for i, emb := range docEmbeddings {
+		scored[i] = match{i, cosineSimilarity(queryEmbedding, emb)}
+	}
+	sort.Slice(scored, func(i, j int) bool { return scored[i].Score > scored[j].Score })
+	if topN < len(scored) {
+		scored = scored[:topN]
+	}
+	return scored
+}
+
+type RerankResult struct {
+	Index          int     `json:"index"`
+	RelevanceScore float64 `json:"relevance_score"`
+	Document       struct {
+		Text string `json:"text"`
+	} `json:"document"`
+}
+
+func rerank(query string, documents []string, topN int) []RerankResult {
+	var data struct {
+		Results []RerankResult `json:"results"`
+	}
+	post("/rerank", map[string]any{
+		"model": rerankModel, "query": query, "documents": documents, "top_n": topN,
+	}, &data)
+	return data.Results
+}
+
+func generate(query string, contextDocs []string) string {
+	parts := make([]string, len(contextDocs))
+	for i, doc := range contextDocs {
+		parts[i] = fmt.Sprintf("[%d] %s", i+1, doc)
+	}
+	var data struct {
+		Output []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
+	}
+	post("/responses", map[string]any{
+		"model": chatModel,
+		"instructions": "Answer the user's question using only the provided context. " +
+			"Cite sources with [n]. If the context is insufficient, say so.",
+		"input": fmt.Sprintf("Context:\n%s\n\nQuestion: %s", strings.Join(parts, "\n\n"), query),
+	}, &data)
+	for i := len(data.Output) - 1; i >= 0; i-- {
+		if data.Output[i].Type != "message" {
+			continue
+		}
+		for _, part := range data.Output[i].Content {
+			if part.Type == "output_text" {
+				return part.Text
+			}
+		}
+	}
+	return ""
+}
+
+func main() {
+	// 1. Index: chunk your knowledge base and embed
+	chunks := []string{
+		"OpenRouter is a unified API gateway for LLMs. It aggregates models from multiple providers into a single OpenAI-compatible interface.",
+		"RAG stands for Retrieval-Augmented Generation. It retrieves relevant documents and uses them as context for LLM generation.",
+		"Embeddings convert text into high-dimensional vectors where semantically similar texts are closer together.",
+		"Reranking uses a cross-encoder to compare each document directly against the query, producing more accurate relevance scores than embedding similarity alone.",
+		"Vector databases like Pinecone, Weaviate, and Qdrant are optimized for storing and querying embedding vectors at scale.",
+		"Prompt caching reduces costs by reusing computations for repeated prompt prefixes across requests.",
+		"OpenRouter supports provider routing to control which upstream providers serve your requests based on cost, latency, or privacy preferences.",
+	}
+	docEmbeddings := embed(chunks)
+
+	// 2. Retrieve: embed the query and find similar chunks
+	query := "How does RAG improve LLM responses?"
+	queryEmbedding := embed([]string{query})[0]
+	var retrievedTexts []string
+	for _, m := range retrieve(queryEmbedding, docEmbeddings, 5) {
+		retrievedTexts = append(retrievedTexts, chunks[m.Index])
+	}
+
+	// 3. Rerank: re-score with a cross-encoder for better precision
+	var contextTexts []string
+	for _, r := range rerank(query, retrievedTexts, 3) {
+		contextTexts = append(contextTexts, r.Document.Text)
+	}
+
+	// 4. Generate: produce a grounded answer
+	answer := generate(query, contextTexts)
+	fmt.Printf("Q: %s\nA: %s\n", query, answer)
+}
+
+```
+
+```bash title="cURL" lines
+#!/bin/bash
+set -eo pipefail # a failed request or an empty rerank result stops the script
+BASE_URL="https://openrouter.ai/api/v1"
+QUERY="How does RAG improve LLM responses?"
+
+# 1. Index: chunk your knowledge base and embed
+CHUNKS='[
+  "OpenRouter is a unified API gateway for LLMs. It aggregates models from multiple providers into a single OpenAI-compatible interface.",
+  "RAG stands for Retrieval-Augmented Generation. It retrieves relevant documents and uses them as context for LLM generation.",
+  "Embeddings convert text into high-dimensional vectors where semantically similar texts are closer together.",
+  "Reranking uses a cross-encoder to compare each document directly against the query, producing more accurate relevance scores than embedding similarity alone.",
+  "Vector databases like Pinecone, Weaviate, and Qdrant are optimized for storing and querying embedding vectors at scale.",
+  "Prompt caching reduces costs by reusing computations for repeated prompt prefixes across requests.",
+  "OpenRouter supports provider routing to control which upstream providers serve your requests based on cost, latency, or privacy preferences."
+]'
+
+embed() {
+  curl -sS --fail-with-body "$BASE_URL/embeddings" \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+    -d "$(jq -n --argjson input "$1" '{model: "openai/text-embedding-3-small", input: $input}')"
+}
+
+DOC_EMB=$(embed "$CHUNKS")
+
+# 2. Retrieve: embed the query and find the top 5 chunks by cosine similarity
+QUERY_EMB=$(embed "$(jq -n --arg q "$QUERY" '[$q]')" | jq -c '.data[0].embedding')
+RETRIEVED=$(echo "$DOC_EMB" | jq -c --argjson qe "$QUERY_EMB" --argjson chunks "$CHUNKS" '
+  def dot(a; b): [a, b] | transpose | map(.[0] * .[1]) | add;
+  # Pair each vector with its chunk by the index field, not by array position
+  [.data[] | {index, score: (dot(.embedding; $qe) / ((dot(.embedding; .embedding) | sqrt) * (dot($qe; $qe) | sqrt)))}]
+  | sort_by(-.score) | .[:5] | map($chunks[.index])')
+
+# 3. Rerank: re-score with a cross-encoder for better precision
+CONTEXT=$(curl -sS --fail-with-body "$BASE_URL/rerank" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -d "$(jq -n --arg q "$QUERY" --argjson docs "$RETRIEVED" '{model: "cohere/rerank-v3.5", query: $q, documents: $docs, top_n: 3}')" \
+  | jq -er '.results | select(length > 0) | [.[].document.text] | to_entries | map("[\(.key + 1)] \(.value)") | join("\n\n")')
+
+# 4. Generate: produce a grounded answer
+ANSWER=$(curl -sS --fail-with-body "$BASE_URL/responses" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -d "$(jq -n --arg context "$CONTEXT" --arg query "$QUERY" '{
+    model: "~openai/gpt-mini-latest",
+    instructions: "Answer the user'\''s question using only the provided context. Cite sources with [n]. If the context is insufficient, say so.",
+    input: "Context:\n\($context)\n\nQuestion: \($query)"
+  }')" | jq -r '[.output[] | select(.type == "message")] | last | .content[] | select(.type == "output_text") | .text')
+
+echo "Q: $QUERY"
+echo "A: $ANSWER"
+
+```
+
+</CodeGroup>
+
+```text title="Output"
+Q: How does RAG improve LLM responses?
+A: RAG improves LLM responses by first retrieving relevant documents and then using those documents as context for generation, which helps the model answer with more grounded and relevant information [1].
+```
