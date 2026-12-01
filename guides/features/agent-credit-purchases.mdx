@@ -11,7 +11,7 @@ Buying credits requires an organization-scoped **custom** [management key](/guid
 
 This endpoint is in limited availability and only works for accounts that have it enabled.
 
-Bridged USDC (USDC.e) and Open USD (OUSD) use the same MPP purchase flow, with USDC.e offered first. Discover currencies through the OpenAPI operation's `x-payment-info.offers`, then let your MPP client choose a runtime challenge by its `request.currency` contract address. The JSON body contains only `credit_amount_usd`, not a token selector. Production currently refuses OUSD selections and does not issue payable OUSD challenges. Keep the amount and key unchanged on retries; never pay another offer if an earlier payment may have gone out. The [setup guide](https://openrouter.ai/api/v1/credits/purchases/setup) covers wallet setup and recovery.
+**Open USD (OUSD) is the default token on Tempo.** If available, it appears first in the payment response. Bridged USDC (USDC.e) is an alternative. You don't need to specify a token in the request body: your MPP client picks from the available challenges. The [setup guide](https://openrouter.ai/api/v1/credits/purchases/setup) covers wallet setup and recovery.
 
 ## Flow
 
@@ -41,12 +41,13 @@ The first request, with no payment, charges nothing. It creates one Stripe payme
 | `credited` | The credits are on the account. |
 | `failed` | The transfer was rejected, or the payment failed after it landed. `failure_reason` says which when Stripe gives a reason. If the payment fails after the transfer landed, contact support with the purchase ID. |
 
-Retrying with the same `Idempotency-Key` returns the same purchase, so a retry never charges twice or mints credits twice. Send the paid retry within 24 hours of the first request. After that, the key starts a new purchase with a new `402`. Nothing is charged until you sign a credential for it, but poll the original purchase's `Location` instead of retrying an old key.
+The same `Idempotency-Key` and request body reuse the purchase for 24 hours. This does not extend the 10-minute challenge lifetime. If a payment's outcome is unknown, follow the recovery steps below. Do not sign a new offer while the first payment is unresolved: using the same key does not prevent a second transfer. After 24 hours, the same key starts a new purchase.
 
 ## Errors
 
+- `400`: read the error message for what to fix. If an earlier payment may have gone out, do not sign again until you know its outcome.
 - `401`: the request has no management key, or the key is invalid. Regular API keys and cookie sessions can't buy credits this way.
 - `403`: the management key isn't an organization-scoped custom key limited to Billing permissions (for example, it is full read-write, read-only, workspace-scoped, has non-billing permissions, or lacks Billing Read & Write `billing:write` / Billing Read Only `billing:read`), or the account can't buy credits with this payment method.
 - `404`: the account isn't enabled for agent credit purchases, or the purchase doesn't exist.
 - `409`: the amount or quoted price conflicts with the purchase previously created under this `Idempotency-Key` (for example, a fee waiver ended). Currency alternatives share one Tempo quote and deposit address; a card has its own price. Do not pay another offer if an earlier transfer may have gone out; recover or poll the original purchase instead. Use a new key only for a genuinely new purchase.
-- `503`: machine payments are temporarily unavailable, or the outcome of a paid retry is unknown. When the outcome is unknown and the purchase is known, the response names it in a `Location` header and in `error.metadata.purchase_id`. Poll that purchase before signing a new credential: `awaiting_payment` means no transfer has been seen yet. A `503` without a `Location` header names no purchase, so resend the request with the same `Idempotency-Key` instead: with the same credential if you paid by card, and with no credential if you paid with Tempo. Don't pay again after a `503`, even if the resend answers `402`: the first payment may still arrive. `GET /api/v1/credits/purchases/setup` has the full recovery steps for each payment method.
+- `503`: machine payments are temporarily unavailable, or the outcome of a paid retry is unknown. When the outcome is unknown and the purchase is known, the response names it in a `Location` header and in `error.metadata.purchase_id`. Poll that purchase before signing a new credential: `awaiting_payment` means no transfer has been seen yet. If there is no `Location` and the purchase is still within its 24-hour window, resend with the same `Idempotency-Key`: with no credential for Tempo, or with the original credential for card only while it is still valid. Don't pay again after a `503`, even if the resend answers `402`: the first payment may still arrive. `GET /api/v1/credits/purchases/setup` has the full recovery steps for each payment method.
