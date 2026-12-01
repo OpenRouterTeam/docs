@@ -146,7 +146,21 @@ const calculatorTool = tool({
     result: z.number(),
   }),
   execute: async (params) => {
-    const result = eval(params.expression); // Use a safer eval in production
+    // The expression comes from the model: allow only numbers, decimal points, + - * / % and parentheses (write `2 - (-3)`, not `2--3`)
+    if (!/^(?![\s\S]*(?:\*\*|\/\/|\/\*|--|\+\+))[\d+\-*/%(). ]+$/.test(params.expression)) {
+      throw new Error(`Unsupported expression: ${params.expression}`);
+    }
+    // Drop leading zeros so `010` is ten, not legacy octal
+    const expression = params.expression.replace(/(?<![\d.])0+(?=\d)/g, '');
+    let result: number;
+    try {
+      result = Number(new Function(`return (${expression});`)());
+    } catch {
+      throw new Error(`Unsupported expression: ${params.expression}`);
+    }
+    if (!Number.isFinite(result)) {
+      throw new Error(`Expression has no finite result: ${params.expression}`);
+    }
     return { result };
   },
 });
@@ -2345,12 +2359,12 @@ The brand is purely informational: MCP tools still execute locally and serialize
 
 ### Parallel Tool Execution
 
-When the model calls multiple tools, they execute in parallel:
+When the model calls multiple tools, they execute in parallel. The TypeScript tab uses `openrouter` from [Single Tool](#single-tool), and the Python tab reuses the imports and `weather_tool` from Single Tool and creates its own client:
 
 <CodeGroup>
 
 ```typescript lines
-const result = callModel(client, {
+const result = openrouter.callModel({
   model: 'openai/gpt-5-nano',
   input: 'Get weather in Paris, Tokyo, and New York simultaneously',
   tools: [weatherTool] as const,
@@ -2362,6 +2376,7 @@ const text = await result.getText();
 
 ```python title="Python" lines
 async def main():
+    client = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
     result = call_model(
         client,
         {
@@ -2528,12 +2543,12 @@ for _, call := range reply.ToolCalls {
 
 ### Execution Results
 
-Access execution metadata through getResponse():
+Access execution metadata through getResponse(). This example uses `calculatorTool` (`calculator_tool` in Python) from [Regular Tools](#regular-tools) and `weatherTool` from [The tool() Helper](#the-tool-helper). The TypeScript tab uses `openrouter` from [Single Tool](#single-tool), and the Python tab reuses the imports and `weather_tool` from Single Tool and creates its own client:
 
 <CodeGroup>
 
 ```typescript lines
-const result = callModel(client, {
+const result = openrouter.callModel({
   model: 'openai/gpt-5-nano',
   input: 'What is 2+2 and the weather in Paris?',
   tools: [calculatorTool, weatherTool] as const,
@@ -2549,6 +2564,7 @@ console.log('Usage:', response.usage);
 
 ```python title="Python" lines
 async def main():
+    client = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
     result = call_model(
         client,
         {
