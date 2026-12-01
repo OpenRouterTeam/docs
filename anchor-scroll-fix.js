@@ -1,10 +1,4 @@
-/*
- * Deep links (e.g. #response-data-pricing-overrides) can land behind the
- * sticky navbar: the browser scrolls to the anchor before hydration and
- * font loading finish, and the subsequent layout shift moves the target
- * up underneath the header. Re-align the anchor once the page has fully
- * settled, unless the user has already scrolled on their own.
- */
+/* invariant: Hydration and font loading can move an anchor after the browser scrolls to it. */
 let didUserScrollAway = false;
 
 function markUserScrollAway() {
@@ -25,8 +19,6 @@ function realignAnchor() {
     return;
   }
   const target = document.querySelector(`[id="${CSS.escape(anchorIdFromHash())}"]`);
-  // scrollIntoView respects the target's CSS scroll-margin-top,
-  // which Mintlify sets to clear the sticky navbar.
   target?.scrollIntoView();
 }
 

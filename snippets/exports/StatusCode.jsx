@@ -1,28 +1,12 @@
-{/*
-  StatusCode — renders an HTTP status code as inline code with a hover/focus
-  popup showing the official reason phrase and what the status means when
-  returned by the OpenRouter API.
-
-  Usage:
-    import { StatusCode } from '/snippets/exports/StatusCode.jsx';
-    import { HTTPStatus } from '/snippets/exports/constants.mdx';
-
-    <StatusCode code={HTTPStatus.S429_Too_Many_Requests} />
-
-  projects/docs must not import from other packages in the repo, so the
-  status metadata is maintained inline here.
-
-  Note: the info map lives inside the component because Mintlify evaluates
-  each snippet export in isolation — a sibling `export const` is not in
-  scope at render time (it throws ReferenceError in the browser).
-*/}
+{/* invariant: Mintlify evaluates snippet exports in isolation; the status map must stay inside the component. */}
 
 export const StatusCode = ({ code }) => {
   const [popupPosition, setPopupPosition] = useState(null);
 
   const openPopup = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const width = 288; // w-72
+    // oxlint-disable-next-line openrouter/no-comments -- Retain Tailwind output for `w-72`.
+    const width = 288;
     const margin = 8;
     const left = Math.min(
       Math.max(rect.left + rect.width / 2 - width / 2, margin),
