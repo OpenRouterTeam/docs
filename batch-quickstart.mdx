@@ -18,7 +18,7 @@ nofollow: false
 icon: rocket
 ---
 
-This guide submits a batch, waits for it with a webhook or by polling, reads the results, and deletes the batch. For what batch is and when to use it, see the [Batch API overview](/guides/features/batch-api).
+This guide submits a batch, waits for it with a webhook or by polling, reads the results, cancels a running batch, and deletes the batch. For what batch is and when to use it, see the [Batch API overview](/guides/features/batch-api).
 
 Before you start, you need:
 
@@ -592,7 +592,7 @@ Batches are listed newest first. Every API key in a workspace sees the same batc
 
 ## Read the results
 
-When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. A `cancelled` batch can also have `results`; see [Cancel the batch](#cancel-the-batch). For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
+When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. A `cancelled` batch can also have `results`. See [Cancel the batch](#cancel-the-batch). For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
 
 For smaller inline batches, read `batch.results` directly from `GET /api/v1/batches/{id}`:
 
@@ -936,42 +936,90 @@ To list many batches (including in-flight batches), `GET /api/v1/batches` uses I
 ## Cancel the batch
 
 <Note>
-  Cancellation is being rolled out one organization at a time. If it is not enabled for your organization, the request returns `403`. Other account and workspace rules can also return `403`, so read `error.message` for the reason. If cancellation is enabled for your organization and the request still returns `403` with that reason, OpenRouter could not confirm the rollout list at that moment. Nothing was sent to the provider, so send the request again after a few seconds.
+  OpenRouter enables cancellation one organization at a time. Organizations without access receive `403`. Other account and workspace rules can also return `403`, so read `error.message` for the reason. If your organization has access and a request still returns `403` for the rollout check, OpenRouter could not confirm the rollout list. OpenRouter sent nothing to the provider, so send the request again after a few seconds.
 </Note>
 
-To stop a batch that is still running, send `POST /api/v1/batches/{id}/cancel` with no body.
+Send `POST /api/v1/batches/{id}/cancel` with no request body to stop a running batch. OpenRouter supports cancellation on OpenAI and on Google Vertex batches that run as a Vertex batch job. Use the ID of a running OpenAI batch or Google Vertex batch job, because the Anthropic batch created earlier in this guide returns `409`.
+
+<CodeGroup>
 
 ```shell title="Shell" lines
 curl -X POST https://openrouter.ai/api/v1/batches/batch_123/cancel \
   -H "Authorization: Bearer $OPENROUTER_API_KEY"
 ```
 
-A `200` returns the batch in its current status. It means the provider accepted the request, or the batch had already ended at the provider. It does not mean the batch is cancelled:
+```typescript title="TypeScript (fetch)" lines
+const response = await fetch(`https://openrouter.ai/api/v1/batches/${batchId}/cancel`, {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+  },
+});
 
-- The batch stays `in_progress` until the provider confirms. OpenAI can take up to 10 minutes.
-- It then becomes `cancelled`. If the provider finished the batch before it handled your request, it becomes `completed` and is a normal completed batch with results.
-- Keep [polling](#option-b-poll) or wait for the [webhook](#option-a-wait-with-a-webhook) to learn which. Stop on any final status (`completed`, `failed`, `expired`, or `cancelled`), not only on `cancelled`.
+if (!response.ok) {
+  throw new Error((await response.json()).error.message);
+}
+const batch = await response.json();
+```
 
-You can send the request again while the batch is still `in_progress`. A repeat call returns the batch in its current status. Once the batch has ended, the request returns `409`.
+```python title="Python" lines
+import os
+import requests
 
-What a `cancelled` batch returns depends on the provider:
+response = requests.post(
+    f"https://openrouter.ai/api/v1/batches/{batch_id}/cancel",
+    headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+)
+if not response.ok:
+    raise RuntimeError(response.json()["error"]["message"])
+batch = response.json()
+```
 
-| Provider | Requests that finished before the cancellation | Requests that never ran |
-| --- | --- | --- |
-| OpenAI | `results` holds an entry for each one OpenAI returns, read the same way as for a `completed` batch. You are charged for them at the batch price. With your own provider key (BYOK), OpenAI charges your OpenAI account for them and OpenRouter charges its BYOK fee on them when that fee applies. | Not charged. Each counts in `request_counts.failed`. The ones OpenAI lists in its error file have a result entry with `error.type` set to `batch_cancelled`; the rest have no entry, so compare `results` against the `custom_id` values you submitted. A missing entry does not prove the request never ran: OpenAI can leave out a request that finished. |
-| Every other provider, including Google Vertex | Not returned: `results` is `null`. The provider still charges for them. With your own provider key (BYOK), that charge is on your provider account. When the batch wrote its output to your own storage, `GET /api/v1/batches/{id}` can still return that location, and you can read the rows the provider wrote there. | Not charged. |
+</CodeGroup>
 
-If OpenAI returns no result files for a cancelled batch, `results` is `null`. A batch where no request finished can still have `results`: when OpenAI returns an error file, `results` holds a `batch_cancelled` entry for each request listed in that file.
+### What happens after you send a cancel request
 
-Only OpenAI and Google Vertex batches can be cancelled, and on Google Vertex only a batch that runs as a Vertex batch job. The request returns `409` when:
+A `200` response returns the batch in its current status. It means the provider accepted the request, or the batch already ended at the provider. OpenRouter updates the status only after the provider confirms the final state.
 
-| Case | What to do |
-|------|------------|
-| The batch has already ended (`completed`, `failed`, `expired`, or `cancelled`). | Nothing. Read the batch for its final status. A batch the provider has completed can still read `finalizing` for a short time while its results are prepared. Keep polling; do not send the cancel request again. |
-| The batch has not reached the provider yet. This is the short window after submit while the status is `validating`. | Send the request again once the status is `in_progress`. OpenRouter does not remember the first request. |
-| The provider has no cancel call, or the batch does not run as a batch job the provider can cancel. | Wait for the batch to finish. |
-| The batch ran on a BYOK provider key that is now disabled. | Enable the key again and send the request again, or cancel in the provider's console. |
-| The batch ran on a BYOK provider key that has been deleted. | Cancel in the provider's console. OpenRouter can no longer use a deleted key. |
+- **Status stays `in_progress` until confirmation.**
+  - OpenAI can take up to 10 minutes to finish cancelling a batch.
+  - Repeating the cancel call while the batch is `in_progress` is safe and returns the current batch.
+  - Once the batch reaches a final status, a repeat call returns `409`.
+- **Wait for any final status.**
+  - Keep [polling](#option-b-poll) or wait for the [webhook](#option-a-wait-with-a-webhook).
+  - Stop on `completed`, `failed`, `expired`, or `cancelled`.
+  - If the provider finished the batch before it processed your cancel request, the batch ends as `completed` with normal results.
+
+### Results and billing on a cancelled batch
+
+What a `cancelled` batch returns and bills depends on the provider.
+
+- **OpenAI.**
+  - Finished requests stay in `results` when OpenAI returns them, and you read them the same way as a `completed` batch.
+  - OpenRouter charges the batch price for finished requests. With BYOK, OpenAI charges your OpenAI account and OpenRouter charges its BYOK fee when that fee applies.
+  - Requests that did not run have no charge and count in `request_counts.failed`.
+  - Requests that OpenAI lists in its error file appear in `results` with `error.type` set to `batch_cancelled`.
+  - Other unrun requests have no entry in `results`, so compare `results` against the `custom_id` values you submitted. A missing entry does not prove a request never ran, because OpenAI can omit a finished request.
+  - If OpenAI returns no output or error files, `results` is `null`. If no request finished and OpenAI returns an error file, `results` holds only the `batch_cancelled` entries.
+- **Google Vertex and every other provider.**
+  - OpenRouter returns no results (`results` is `null`), including for requests that finished before the cancellation.
+  - The provider still charges for requests that finished. With BYOK, that charge goes to your provider account.
+  - Requests that did not run have no charge.
+  - If the batch wrote output to your own Cloud Storage bucket or BigQuery table, `GET /api/v1/batches/{id}` can still return `output.uri` so you can read the rows the provider wrote there.
+
+### When cancel returns an error
+
+| Status | Cause | What to do |
+|--------|-------|------------|
+| `403` | Cancellation is not enabled for your organization, the rollout list could not be confirmed, or the key cannot cancel this batch. | Read `error.message`. If your organization has access and the error names the rollout check, retry after a few seconds. |
+| `404` | The batch does not exist, was deleted, or is not visible to this key. | Check the batch ID and API key. |
+| `409` | The batch already ended (`completed`, `failed`, `expired`, or `cancelled`). | Read the batch for its final status. A batch the provider just completed can read `finalizing` briefly while results prepare, so keep polling and do not cancel again. |
+| `409` | The batch is still `validating` and has not reached the provider yet. | Retry once the status is `in_progress`. OpenRouter does not save the first cancel request. |
+| `409` | The provider has no cancel API, or the Vertex batch does not run as a Vertex batch job. | Wait for the batch to finish. |
+| `409` | The batch ran on a disabled BYOK provider key. | Enable the key again and retry, or cancel in the provider's console. |
+| `409` | The batch ran on a deleted BYOK provider key. | Cancel in the provider's console. OpenRouter can no longer use a deleted key. |
+| `502` | The upstream provider cancel call failed. | Retry the request. |
+| `503` | OpenRouter could not check caller cancel access. OpenRouter sent nothing to the provider. | Retry the request. |
 
 ---
 
