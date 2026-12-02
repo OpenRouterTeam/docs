@@ -214,6 +214,33 @@ func main() {
 
 ```
 
+```bash title="cURL" lines
+#!/bin/bash
+# Raw HTTP: run the tool-calling loop yourself against the Responses API.
+TOOLS='[{"type":"function","name":"get_weather","description":"Get the current weather in a location","parameters":{"type":"object","properties":{"location":{"type":"string","description":"The city and state, e.g. San Francisco, CA"},"unit":{"type":"string","enum":["celsius","fahrenheit"]}},"required":["location"]}}]'
+INPUT='[{"type":"message","role":"user","content":"What is the weather like in San Francisco?"}]'
+
+respond() {
+  curl -sS https://openrouter.ai/api/v1/responses \
+    -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$(jq -n --argjson input "$1" --argjson tools "$TOOLS" \
+      '{model: "openai/gpt-4o-mini", input: $input, tools: $tools}')"
+}
+
+# 1. The model asks for the tool.
+CALL=$(respond "$INPUT" | jq -c '[.output[] | select(.type == "function_call")][0]')
+
+# 2. Run the tool locally.
+RESULT=$(echo "$CALL" | jq -c '.arguments | fromjson | {location, temperature: (if .unit == "celsius" then 22 else 72 end), unit: (.unit // "fahrenheit"), condition: "sunny"}')
+
+# 3. Send the function_call and its function_call_output back for the final answer.
+NEXT=$(jq -n --argjson input "$INPUT" --argjson call "$CALL" --arg out "$RESULT" \
+  '$input + [$call, {type: "function_call_output", call_id: $call.call_id, output: $out}]')
+respond "$NEXT" | jq -r '.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text'
+
+```
+
 </CodeGroup>
 
 ```text title="Output"
@@ -627,39 +654,74 @@ print(json.dumps(result, indent=2))
 ```
 
 ```go title="Go" lines
-body, _ := json.Marshal(map[string]any{
-	"model": "openai/gpt-4o-mini",
-	"input": []any{
-		map[string]any{
-			"type": "message",
-			"role": "user",
-			"content": []any{
-				map[string]any{"type": "input_text", "text": "Hello, how are you?"},
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+)
+
+func main() {
+	weatherTool := map[string]any{
+		"type":        "function",
+		"name":        "get_weather",
+		"description": "Get the current weather in a location",
+		"strict":      nil,
+		"parameters": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"location": map[string]any{
+					"type":        "string",
+					"description": "The city and state, e.g. San Francisco, CA",
+				},
+				"unit": map[string]any{
+					"type": "string",
+					"enum": []string{"celsius", "fahrenheit"},
+				},
+			},
+			"required": []string{"location"},
+		},
+	}
+
+	body, _ := json.Marshal(map[string]any{
+		"model": "openai/gpt-4o-mini",
+		"input": []any{
+			map[string]any{
+				"type": "message",
+				"role": "user",
+				"content": []any{
+					map[string]any{"type": "input_text", "text": "Hello, how are you?"},
+				},
 			},
 		},
-	},
-	"tools":             []any{weatherTool},
-	"tool_choice":       map[string]any{"type": "function", "name": "get_weather"},
-	"max_output_tokens": 9000,
-})
+		"tools":             []any{weatherTool},
+		"tool_choice":       map[string]any{"type": "function", "name": "get_weather"},
+		"max_output_tokens": 9000,
+	})
 
-req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
-req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
-req.Header.Set("Content-Type", "application/json")
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
 
-resp, err := http.DefaultClient.Do(req)
-if err != nil {
-	panic(err)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer resp.Body.Close()
+
+	data, _ := io.ReadAll(resp.Body)
+	var out bytes.Buffer
+	if err := json.Indent(&out, data, "", "  "); err != nil {
+		fmt.Println(string(data))
+		return
+	}
+	fmt.Println(out.String())
 }
-defer resp.Body.Close()
 
-data, _ := io.ReadAll(resp.Body)
-var out bytes.Buffer
-if err := json.Indent(&out, data, "", "  "); err != nil {
-	fmt.Println(string(data))
-	return
-}
-fmt.Println(out.String())
 ```
 
 ```bash title="cURL" lines

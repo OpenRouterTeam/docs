@@ -142,12 +142,13 @@ console.log('Model used:', data.model);
 ```
 
 ```python title="Python" expandable lines
+import os
 import requests
 
 response = requests.post(
     "https://openrouter.ai/api/v1/responses",
     headers={
-        "Authorization": "Bearer <OPENROUTER_API_KEY>",
+        "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
         "Content-Type": "application/json",
     },
     json={
@@ -179,15 +180,19 @@ import (
 )
 
 func main() {
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"model":  "nvidia/switchyard",
 		"models": []string{"deepseek/deepseek-v3.2", "anthropic/claude-sonnet-4.5"},
-		"messages": []map[string]string{
-			{"role": "user", "content": "Summarize this paragraph in one sentence: The James Webb Space Telescope, launched in December 2021, is the largest optical telescope in space. Its high-resolution infrared instruments let it observe objects too old, distant, or faint for the Hubble Space Telescope, including the first galaxies that formed after the Big Bang and the atmospheres of exoplanets."},
-		},
+		"input":  "Summarize this paragraph in one sentence: The James Webb Space Telescope, launched in December 2021, is the largest optical telescope in space. Its high-resolution infrared instruments let it observe objects too old, distant, or faint for the Hubble Space Telescope, including the first galaxies that formed after the Big Bang and the atmospheres of exoplanets.",
 	})
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
+	if err != nil {
+		log.Fatal(err)
+	}
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
 	req.Header.Set("Content-Type", "application/json")
 
@@ -196,27 +201,48 @@ func main() {
 		log.Fatal(err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		log.Fatalf("HTTP %d: %s", resp.StatusCode, data)
 	}
 
 	var result struct {
-		Model   string `json:"model"`
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+		Model  string `json:"model"`
+		Output []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"output"`
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
 		log.Fatal(err)
 	}
-	if len(result.Choices) == 0 {
-		log.Fatalf("no choices in response: %s", data)
+
+	// Find the output_text of the last message item.
+	text := ""
+	for i := len(result.Output) - 1; i >= 0 && text == ""; i-- {
+		item := result.Output[i]
+		if item.Type != "message" {
+			continue
+		}
+		for _, part := range item.Content {
+			if part.Type == "output_text" {
+				text = part.Text
+				break
+			}
+		}
+	}
+	if text == "" {
+		log.Fatalf("no output_text in response: %s", data)
 	}
 
-	fmt.Println(result.Choices[0].Message.Content)
+	fmt.Println(text)
 	fmt.Println("Model used:", result.Model)
 }
 

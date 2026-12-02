@@ -50,12 +50,13 @@ console.log(result);
 ```
 
 ```python title="Python" lines
+import os
 import requests
 
 response = requests.post(
     'https://openrouter.ai/api/v1/responses',
     headers={
-        'Authorization': 'Bearer YOUR_OPENROUTER_API_KEY',
+        'Authorization': f'Bearer {os.environ["OPENROUTER_API_KEY"]}',
         'Content-Type': 'application/json',
     },
     json={
@@ -65,21 +66,32 @@ response = requests.post(
         'max_output_tokens': 9000,
     }
 )
+response.raise_for_status()
 
 result = response.json()
-print(result)
+for item in result['output']:
+    if item['type'] == 'message':
+        for part in item['content']:
+            if part['type'] == 'output_text':
+                print(part['text'])
+                for annotation in part.get('annotations', []):
+                    if annotation['type'] == 'url_citation':
+                        title = annotation.get('title')
+                        print(f"- {title}: {annotation['url']}" if title else f"- {annotation['url']}")
+
 ```
 
 ```bash title="cURL" lines
-curl -X POST https://openrouter.ai/api/v1/responses \
-  -H "Authorization: Bearer YOUR_OPENROUTER_API_KEY" \
+curl -sS -X POST https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "openai/o3",
     "input": "What is OpenRouter?",
-    "plugins": [{"id": "web", "max_results": 3}],
+    "plugins": [{"id": "web", "engine": "exa", "max_results": 3}],
     "max_output_tokens": 9000
-  }'
+  }' | jq -r '.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text, (.annotations[]? | select(.type == "url_citation") | if .title then "- \(.title): \(.url)" else "- \(.url)" end)'
+
 ```
 
 ```go title="Go" lines

@@ -192,6 +192,8 @@ The submit call returns the job fields immediately. In the QA run, the submitted
 
 If the selected model supports `last_frame`, add both frames so the model can move from a known starting composition to a known ending composition:
 
+<CodeGroup>
+
 ```js lines
 const lastFrameUrl = process.env.LAST_FRAME_URL;
 
@@ -214,6 +216,22 @@ const frameImages = [
   },
 ];
 ```
+
+```bash title="cURL" lines
+if [ -z "$LAST_FRAME_URL" ]; then
+  echo "Set LAST_FRAME_URL to a directly downloadable image URL." >&2
+  exit 1
+fi
+
+# Before submitting, confirm this URL returns 200 with an image content type:
+# curl -I "$LAST_FRAME_URL"
+FRAME_IMAGES=$(jq -n --arg first "$FIRST_FRAME_URL" --arg last "$LAST_FRAME_URL" '[
+  {type: "image_url", image_url: {url: $first}, frame_type: "first_frame"},
+  {type: "image_url", image_url: {url: $last}, frame_type: "last_frame"}
+]')
+```
+
+</CodeGroup>
 
 Then set `frame_images` in the request body to `frameImages`.
 

@@ -559,10 +559,56 @@ A `null` field means the model does not advertise a list, so OpenRouter does not
 
 To list what every model supports:
 
+<CodeGroup>
+
 ```bash
 curl -fsS "https://openrouter.ai/api/v1/videos/models" \
   | jq '.data[] | {id, supported_durations, supported_resolutions, supported_aspect_ratios, supported_sizes, supported_frame_images, generate_audio, seed}'
 ```
+
+```typescript title="TypeScript" lines
+for (const m of models.data) {
+  const { id, supported_durations, supported_resolutions, supported_aspect_ratios, supported_sizes, supported_frame_images, generate_audio, seed } = m;
+  console.log(JSON.stringify({ id, supported_durations, supported_resolutions, supported_aspect_ratios, supported_sizes, supported_frame_images, generate_audio, seed }, null, 2));
+}
+```
+
+```python title="Python" lines
+fields = ["id", "supported_durations", "supported_resolutions", "supported_aspect_ratios", "supported_sizes", "supported_frame_images", "generate_audio", "seed"]
+for model in models["data"]:
+    print(json.dumps({field: model.get(field) for field in fields}, indent=2))
+
+```
+
+```go title="Go" lines
+resp, err := http.Get("https://openrouter.ai/api/v1/videos/models")
+if err != nil {
+	log.Fatal(err)
+}
+defer resp.Body.Close()
+
+var models struct {
+	Data []struct {
+		ID                    string          `json:"id"`
+		SupportedDurations    json.RawMessage `json:"supported_durations"`
+		SupportedResolutions  json.RawMessage `json:"supported_resolutions"`
+		SupportedAspectRatios json.RawMessage `json:"supported_aspect_ratios"`
+		SupportedSizes        json.RawMessage `json:"supported_sizes"`
+		SupportedFrameImages  json.RawMessage `json:"supported_frame_images"`
+		GenerateAudio         json.RawMessage `json:"generate_audio"`
+		Seed                  json.RawMessage `json:"seed"`
+	} `json:"data"`
+}
+if err := json.NewDecoder(resp.Body).Decode(&models); err != nil {
+	log.Fatal(err)
+}
+for _, m := range models.Data {
+	out, _ := json.MarshalIndent(m, "", "  ")
+	fmt.Println(string(out))
+}
+```
+
+</CodeGroup>
 
 To filter models by the job you want to run, follow [Choose a video model](/cookbook/video-generation/choose-video-model).
 

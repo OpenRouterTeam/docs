@@ -447,42 +447,61 @@ print(nitro.text)
 ```
 
 ```go title="Go" lines
-// Find a catalog variant (":free") to look up
-resp, err := http.Get("https://openrouter.ai/api/v1/models")
-if err != nil {
-	log.Fatal(err)
-}
-var list struct {
-	Data []struct {
-		ID string `json:"id"`
-	} `json:"data"`
-}
-json.NewDecoder(resp.Body).Decode(&list)
-resp.Body.Close()
-freeModel := ""
-for _, m := range list.Data {
-	if strings.HasSuffix(m.ID, ":free") {
-		freeModel = m.ID
-		break
-	}
-}
+package main
 
-slugs := []string{
-	"openai/gpt-4o",               // Look up a specific model
-	"anthropic/claude-sonnet-4-5", // Aliases resolve automatically (returns id: "anthropic/claude-sonnet-4.5")
-	freeModel,                     // Catalog variants return their own entry (id keeps the ":free" suffix)
-	"openai/gpt-4o:nitro",         // Routing variants return the base entry (id: "openai/gpt-4o")
-}
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+)
 
-for _, slug := range slugs {
-	resp, err := http.Get("https://openrouter.ai/api/v1/model/" + slug)
+func main() {
+	// Find a catalog variant (":free") to look up
+	resp, err := http.Get("https://openrouter.ai/api/v1/models")
 	if err != nil {
 		log.Fatal(err)
 	}
-	body, _ := io.ReadAll(resp.Body)
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		log.Fatal(err)
+	}
 	resp.Body.Close()
-	fmt.Println(string(body))
+	freeModel := ""
+	for _, m := range list.Data {
+		if strings.HasSuffix(m.ID, ":free") {
+			freeModel = m.ID
+			break
+		}
+	}
+
+	slugs := []string{
+		"openai/gpt-4o",               // Look up a specific model
+		"anthropic/claude-sonnet-4-5", // Aliases resolve automatically (returns id: "anthropic/claude-sonnet-4.5")
+		freeModel,                     // Catalog variants return their own entry (id keeps the ":free" suffix)
+		"openai/gpt-4o:nitro",         // Routing variants return the base entry (id: "openai/gpt-4o")
+	}
+
+	for _, slug := range slugs {
+		if slug == "" {
+			continue
+		}
+		resp, err := http.Get("https://openrouter.ai/api/v1/model/" + slug)
+		if err != nil {
+			log.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		fmt.Println(string(body))
+	}
 }
+
 ```
 
 </CodeGroup>
