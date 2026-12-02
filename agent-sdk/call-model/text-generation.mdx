@@ -160,13 +160,28 @@ const result = callModel(openrouter, {
 ```
 
 ```python title="Python" lines
-result = call_model(
-    openrouter,
-    {
-        "model": "openai/gpt-5-nano",
-        "input": "What is the speed of light?",
-    },
-)
+import asyncio
+import os
+
+from openrouter_agent import OpenRouter, call_model
+
+
+async def main() -> None:
+    openrouter = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
+
+    result = call_model(
+        openrouter,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "What is the speed of light?",
+        },
+    )
+
+    text = await result.get_text()
+    print(text)
+
+
+asyncio.run(main())
 
 ```
 
@@ -203,7 +218,23 @@ result=$(curl -s https://openrouter.ai/api/v1/responses \
   }')
 ```
 
+```bash title="cURL" lines
+result=$(curl -s https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/gpt-5-nano",
+    "input": "What is the speed of light?"
+  }')
+```
+
 </CodeGroup>
+
+```text title="Output"
+In vacuum, the speed of light is exactly 299,792,458 meters per second (often written as c ≈ 3.00×10^8 m/s).
+
+In other media, light travels slower: v = c / n, where n is the refractive index of the material. For example, in water (n ≈ 1.33) it's about 0.75c.
+```
 
 ### Message Array
 
@@ -705,10 +736,20 @@ Specify a model by its OpenRouter ID:
 <CodeGroup>
 
 ```typescript lines
-const result = openrouter.callModel({
+import { OpenRouter, callModel } from '@openrouter/agent';
+
+const openrouter = new OpenRouter({
+  apiKey: process.env.OPENROUTER_API_KEY,
+});
+
+const result = callModel(openrouter, {
   model: 'anthropic/claude-sonnet-4.5',
   input: 'Hello!',
 });
+
+const text = await result.getText();
+console.log(text);
+
 ```
 
 ```python title="Python" lines
@@ -754,7 +795,22 @@ result=$(curl -s https://openrouter.ai/api/v1/responses \
   }')
 ```
 
+```bash title="cURL" lines
+curl -s https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "anthropic/claude-sonnet-4.5",
+    "input": "Hello!"
+  }' | jq -r '.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text'
+
+```
+
 </CodeGroup>
+
+```text title="Output"
+Hello! How can I help you today?
+```
 
 ### Model Fallback
 
@@ -810,6 +866,16 @@ result=$(curl -s https://openrouter.ai/api/v1/responses \
     "models": ["anthropic/claude-sonnet-4.5", "openai/gpt-5.2"],
     "input": "Hello!"
   }')
+```
+
+```bash title="cURL" lines
+curl -s https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "models": ["anthropic/claude-sonnet-4.5", "openai/gpt-5.2"],
+    "input": "Hello!"
+  }' | jq -r '.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text'
 ```
 
 </CodeGroup>
@@ -952,6 +1018,16 @@ Returns the full response object including usage data:
 <CodeGroup>
 
 ```typescript lines
+import { OpenRouter } from '@openrouter/sdk';
+import { callModel } from '@openrouter/agent';
+
+const openrouter = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'What is the speed of light?',
+});
+
 const response = await result.getResponse();
 
 console.log(response.output);     // Full output array
@@ -961,6 +1037,7 @@ console.log(response.usage);      // Token usage information
 // - inputTokens: tokens in the prompt
 // - outputTokens: tokens generated
 // - cachedTokens: tokens served from cache (cost savings)
+
 ```
 
 ```python title="Python" lines
@@ -997,25 +1074,53 @@ asyncio.run(main())
 ```
 
 ```go title="Go" lines
-if resp.StatusCode != http.StatusOK {
-	log.Fatalf("unexpected status: %s", resp.Status)
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+)
+
+func main() {
+	body, _ := json.Marshal(map[string]any{
+		"model": "openai/gpt-5-nano",
+		"input": "What is the speed of light?",
+	})
+
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Fatalf("unexpected status: %s", resp.Status)
+	}
+
+	var response struct {
+		Output json.RawMessage `json:"output"`
+		Usage  json.RawMessage `json:"usage"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println(string(response.Output)) // Full output array
+	fmt.Println(string(response.Usage))  // Token usage information
+
+	// Usage includes:
+	// - input_tokens: tokens in the prompt
+	// - output_tokens: tokens generated
+	// - input_tokens_details.cached_tokens: tokens served from cache (cost savings)
 }
 
-var response struct {
-	Output json.RawMessage `json:"output"`
-	Usage  json.RawMessage `json:"usage"`
-}
-if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
-	log.Fatal(err)
-}
-
-fmt.Println(string(response.Output)) // Full output array
-fmt.Println(string(response.Usage))  // Token usage information
-
-// Usage includes:
-// - input_tokens: tokens in the prompt
-// - output_tokens: tokens generated
-// - input_tokens_details.cached_tokens: tokens served from cache (cost savings)
 ```
 
 ```bash title="cURL" lines
@@ -1036,6 +1141,22 @@ echo "$result" | jq '.usage'   # Token usage information
 # - input_tokens: tokens in the prompt
 # - output_tokens: tokens generated
 # - input_tokens_details.cached_tokens: tokens served from cache (cost savings)
+```
+
+```bash title="cURL" lines
+curl -s https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/gpt-5-nano",
+    "input": "What is the speed of light?"
+  }' | jq '.output, .usage'
+
+# Usage includes:
+# - input_tokens: tokens in the prompt
+# - output_tokens: tokens generated
+# - input_tokens_details.cached_tokens: tokens served from cache (cost savings)
+
 ```
 
 </CodeGroup>
@@ -1216,41 +1337,45 @@ curl -s https://openrouter.ai/api/v1/responses \
 </CodeGroup>
 
 ```text title="Output"
-**The Whispering Grove**
+**Title: The Clockmaker's Secret**
 
-In a small village nestled between rolling hills and a shimmering lake, there stood a grove of ancient trees known as the Whispering Grove. The villagers believed that the trees could communicate with one another and with those who ventured into their embrace. The leaves rustled with secrets, and the wind carried stories from the past, making the grove a place of wonder and mystery.
+In the quaint village of Eldergrove, nestled between emerald hills and shimmering streams, there lived a clockmaker named Elias. His shop, a charming little place with a sign that read "Timekeepers & Whispers," was filled with the soft ticking of clocks, each one telling its own story. The villagers often remarked that Elias had a peculiar talent; not only did he repair and create clocks, but he also seemed to understand the very fabric of time itself.
 
-Among the villagers was a young girl named Elara. With wild curls that danced in the breeze and eyes that sparkled like the stars above, she was known for her insatiable curiosity. Every day after finishing her chores, Elara would sneak away to the Whispering Grove, eager to uncover its secrets. She would sit beneath the tallest tree, a magnificent oak known as Elden, and listen intently to the whispers that floated through the air.
+Elias was a man of few words, but his eyes sparkled with a wisdom that seemed beyond his years. He had inherited the shop from his father, who had whispered tales of a magical clock hidden deep within the forest—a clock that could manipulate time itself. This clock, however, was said to be guarded by a riddle that only the pure of heart could solve.
 
-One sunny afternoon, as Elara nestled against Elden’s gnarled roots, she heard a faint voice among the rustling leaves. “Help us,” it seemed to say, a melody of sorrow woven into the wind. Elara’s heart raced. She had never heard a voice so clear before. “Who’s there?” she called out, her voice trembling with a mix of excitement and trepidation.
+One crisp autumn morning, a young girl named Lila entered the shop, her golden curls bouncing with each step. She had always been fascinated by the clocks and their intricate workings. “Mr. Elias,” she said, her voice a soft melody, “do you think time can be changed?”
 
-“Come closer, dear child,” the voice beckoned, gentle yet urgent. “We are the guardians of this grove, and we need your help.”
+Elias looked up from the gears he was polishing. “Time is like a river, Lila. It flows in one direction, but sometimes, we can find a way to dip our toes into its waters and change how we see it.”
 
-Elara’s curiosity overcame her fear, and she moved closer to the trunk of Elden. “What do you need?” she asked, her eyes wide with anticipation.
+Intrigued, Lila asked, “What do you mean?”
 
-“The balance of our grove is in peril,” the voice replied, resonating through the leaves like a soft chime. “A darkness has crept into the heart of the forest, and it threatens to consume us. Only a pure heart can mend the rift.”
+Elias smiled, a glimmer of mischief in his eyes. “Come, I will show you something.” He led her to the back of the shop, where a dusty old clock stood, its hands frozen at midnight. “This is the Midnight Clock,” he explained. “It holds the secret to the riddle.”
 
-Elara felt a surge of determination. “What must I do?”
+Lila's eyes widened with curiosity. “What’s the riddle?”
 
-“Follow the path of the silver moonlight,” the voice instructed. “Deep within the grove lies a hidden glade. There, you will find a stone, the Heart of the Grove. It pulses with our life force. You must cleanse it of the darkness that has settled upon it.”
+Elias took a deep breath and recited:
 
-With a nod, Elara set off, her heart pounding with excitement and purpose. She followed the dappled light filtering through the leaves, guided by the whispers of the grove. The deeper she ventured, the more vibrant the colors around her became, as if the trees were encouraging her onward.
+*“To find the clock that bends the hour,*
 
-After what felt like hours, she stumbled upon the glade. It was a breathtaking sight: flowers of every hue blossomed in harmony, and a gentle stream wound its way through the center. In the middle of it all stood a stone, large and imposing, pulsing with a faint, sickly glow.
+*Seek the place where dreams devour.*
 
-Elara approached the stone, feeling the weight of its sorrow. She placed her hands on its surface, and the darkness swirled around her, cold and heavy. With a deep breath, she closed her eyes and thought of all the beauty the grove had shared with her—the laughter of the village children, the warmth of the sun filtering through the leaves, and the stories whispered by Elden.
+*In shadows deep, where wishes dwell,*
 
-“Light, love, and hope,” she murmured, channeling her feelings into the stone. “You do not belong here. You are not welcome!”
+*Only the brave can break the spell.”*
 
-Suddenly, a bright light erupted from her hands, enveloping the stone in a warm glow. The darkness writhed and twisted, but Elara held her ground, pouring every ounce of her spirit into the cleansing. The light grew brighter, and with a final surge, the darkness was banished, dissipating into the air like smoke.
+Determined to uncover the truth, Lila decided to embark on a quest to find the magical clock. With a heart full of hope, she ventured into the forest, guided by the whispers of the wind. The trees towered above her like ancient guardians, their leaves dancing in the soft sunlight.
 
-The stone pulsed with renewed vigor, its glow now a radiant white. The grove responded, the trees swaying gently as if in gratitude. Elara opened her eyes, breathless and triumphant.
+After wandering for hours, Lila stumbled upon a hidden glade, where the air shimmered with a golden glow. In the center stood a magnificent clock, its face adorned with stars and moons, ticking softly as if it were alive. Lila approached it, her heart racing. This must be the clock of legends!
 
-“You have done it, dear child,” the voice of Elden whispered, echoing with joy. “You have restored the balance. The grove will thrive once more, and we will forever remember your bravery.”
+But as she reached out to touch it, a voice echoed through the glade. “Only those with a pure heart may unlock the power of time. Answer me this: What is the most precious moment of your life?”
 
-Elara smiled, her heart swelling with pride. She knew she would return to the grove, not just as a curious girl, but as its protector—a guardian of its whispers and wonders.
+Lila thought for a moment, her mind racing through memories. She remembered the laughter of her friends, the warmth of her mother’s embrace, and the time she had saved a tiny bird with a broken wing. “The most precious moment,” she began, “is the moment I choose to help others. Time spent in kindness is never wasted.”
 
-From that day on, the villagers spoke of the brave girl who saved the Whispering Grove. And as for Elara, she continued to visit Elden, sharing her own stories with the trees, knowing that they would always listen and that their whispers would guide her, no matter where life led her next.
+The clock’s hands began to spin, and a soft glow enveloped Lila. In that moment, she felt time stretch and bend around her, revealing glimpses of the past and future. She saw herself growing up, helping others, and spreading joy throughout Eldergrove.
+
+As the glow faded, Lila realized that the true magic of the clock was not in changing time but in understanding its value. She returned to Elias’s shop, her heart filled with newfound wisdom.
+
+“Did you find it?” Elias asked, his eyes twinkling.
 ```
 
 ## Response Format

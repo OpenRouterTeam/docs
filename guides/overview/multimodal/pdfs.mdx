@@ -724,7 +724,7 @@ if file_annotations:
         },
         {
             "role": "user",
-            "content": "Can you elaborate on the second point?"
+            "content": "Summarize the document in one sentence."
         }
     ]
 
@@ -841,7 +841,7 @@ async function processDocument() {
           },
           {
             role: 'user',
-            content: 'Can you elaborate on the second point?',
+            content: 'Summarize the document in one sentence.',
           },
         ],
       }),
@@ -1313,6 +1313,25 @@ extract_file_annotations() {
       | map(select(type == "object" and .type == "file" and (.file.hash? | type) == "string"))
       | reduce .[] as $a ([]; if any(.[]; .file.hash == $a.file.hash) then . else . + [$a] end)
     end'
+}
+```
+
+```bash title="cURL" lines
+# FileAnnotation is the shape defined under "File Annotations Schema" above.
+# Usage: extract_file_annotations response.json
+extract_file_annotations() {
+  jq '
+    def is_file_annotation:
+      type == "object" and .type == "file" and ((.file // {}).hash | type) == "string";
+
+    if type != "object" then [] else
+      ((.choices // [])[0]) as $first
+      | (if ($first | type) == "object" then (($first.message // {}).annotations // []) else [] end) as $from_message
+      | (((.error // {}).metadata // {}).file_annotations // []) as $from_error
+      | reduce ($from_message + $from_error)[] as $a ([];
+          if ($a | is_file_annotation) and (any(.[]; .file.hash == $a.file.hash) | not)
+          then . + [$a] else . end)
+    end' "$1"
 }
 ```
 
