@@ -732,17 +732,34 @@ else:
 ```
 
 ```bash title="cURL" lines
-curl https://openrouter.ai/api/v1/audio/speech \
-  --fail \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
-  -d '{
-    "model": "mistralai/voxtral-mini-tts-2603",
-    "input": "Hello! This is a text-to-speech test.",
-    "voice": "en_paul_neutral",
-    "response_format": "mp3",
-    "output_delivery": "url"
-  }'
+(
+  body=$(mktemp) || exit 1
+  trap 'rm -f "$body"' EXIT
+  if ! content_type=$(curl https://openrouter.ai/api/v1/audio/speech \
+    --fail \
+    -o "$body" \
+    -w '%{content_type}' \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+    -d '{
+      "model": "mistralai/voxtral-mini-tts-2603",
+      "input": "Hello! This is a text-to-speech test.",
+      "voice": "en_paul_neutral",
+      "response_format": "mp3",
+      "output_delivery": "url"
+    }'); then
+    echo "TTS request failed" >&2
+    exit 1
+  elif [[ "$content_type" == application/json* ]]; then
+    cat "$body"
+  elif [[ "$content_type" == audio/mpeg* ]]; then
+    # No URL was stored (zero-data-retention or no workspace): the body is the audio itself
+    mv "$body" output.mp3
+  else
+    echo "Unexpected response type: $content_type" >&2
+    exit 1
+  fi
+)
 ```
 
 </CodeGroup>
