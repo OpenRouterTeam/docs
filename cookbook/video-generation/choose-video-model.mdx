@@ -1070,6 +1070,8 @@ content-type: image/jpeg
 
 ## Step 5: Submit when ready
 
+Set `OPENROUTER_API_ORIGIN` to `https://eu.openrouter.ai` or `https://us.openrouter.ai` for regional routing. Leave it unset to use `https://openrouter.ai`.
+
 ```js lines
 const apiKey = process.env.OPENROUTER_API_KEY;
 
@@ -1077,8 +1079,14 @@ if (!apiKey) {
   throw new Error("Set OPENROUTER_API_KEY before submitting a video job.");
 }
 
-const generation = await fetch("https://openrouter.ai/api/v1/videos", {
+const apiOrigin = process.env.OPENROUTER_API_ORIGIN || "https://openrouter.ai";
+if (!["https://openrouter.ai", "https://eu.openrouter.ai", "https://us.openrouter.ai"].includes(apiOrigin)) {
+  throw new Error("Invalid OpenRouter API origin.");
+}
+
+const generation = await fetch(`${apiOrigin}/api/v1/videos`, {
   method: "POST",
+  redirect: "error",
   headers: {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",

@@ -36,16 +36,55 @@ The Video Generation API consists of four endpoints:
 Video generation follows three sequential steps:
 
 1. **Submit**: Send a generation request with a video model and prompt to `POST /api/v1/videos`. Receive a job ID (`id`) and an absolute polling URL (`polling_url`) on the job's regional host; use it as returned.
-2. **Poll**: Query `GET /api/v1/videos/{jobId}` at regular intervals (recommended: every 10–30 seconds) until `status` reaches a terminal value: `completed`, `failed`, `cancelled` or `expired`. Alternatively, supply a `callback_url` to receive a webhook notification upon completion.
-3. **Download**: Once completed, retrieve the generated video using either the signed storage URL (`urls[0]`) or the authenticated content proxy endpoint (`unsigned_urls[0]`).
+2. **Poll**: Send a GET to the returned `polling_url` every 10–30 seconds until the job is `completed`, `failed`, `cancelled`, or `expired`. Alternatively, supply a `callback_url` to receive a webhook notification.
+3. **Download**: When the job completes, use the returned `unsigned_urls` entry for the output you want, with your API key. If you use a signed link from `urls` instead, follow its redirect without sending your API key.
+
+Set `OPENROUTER_API_ORIGIN` to `https://eu.openrouter.ai` or `https://us.openrouter.ai` for regional routing, or leave it unset for `https://openrouter.ai`. Submit to that origin, then use the returned URLs without rebuilding them from the job ID. Before attaching your bearer token, verify that each polling or authenticated download URL matches your configured OpenRouter origin. The examples download the first output by default; set `VIDEO_OUTPUT_INDEX` to select a different zero-based entry.
 
 In a multi-user app, one API key can poll, download, and continue every job the app created. Record which end user owns each job ID, and check that ownership before you act on a job ID supplied by a client.
 
 ### cURL example
 
+Install `jq` before running this Bash example.
+
 ```bash
+set -euo pipefail
+
+command -v jq >/dev/null || { echo "Install jq before submitting a video job" >&2; exit 1; }
+
+API_ORIGIN="${OPENROUTER_API_ORIGIN:-https://openrouter.ai}"
+case "$API_ORIGIN" in
+  https://openrouter.ai|https://eu.openrouter.ai|https://us.openrouter.ai) ;;
+  *) echo "Invalid OpenRouter API origin" >&2; exit 1 ;;
+esac
+OUTPUT_INDEX="${VIDEO_OUTPUT_INDEX:-0}"
+[[ "$OUTPUT_INDEX" =~ ^(0|[1-9][0-9]*)$ ]] || exit 1
+
+openrouter_get() {
+  case "$1" in
+    "$API_ORIGIN"/api/v1/videos/*) ;;
+    *) echo "Expected a video URL on $API_ORIGIN" >&2; return 1 ;;
+  esac
+  local body status
+  body=$(mktemp) || return 1
+  if ! status=$(
+    curl -q -fgsS -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+      --output "$body" --write-out '%{http_code}' "$1"
+  ) || [[ "$status" != 2?? ]]; then
+    rm -f -- "$body"
+    echo "OpenRouter request failed (HTTP ${status:-unknown})" >&2
+    return 1
+  fi
+  if [[ $# -eq 2 ]]; then
+    mv -- "$body" "$2"
+  else
+    cat -- "$body"
+    rm -f -- "$body"
+  fi
+}
+
 # Step 1: Submit a video generation job (Veo 3.1 supports durations: 4, 6, 8)
-SUBMIT_RESPONSE=$(curl -fsS -X POST "https://openrouter.ai/api/v1/videos" \
+SUBMIT_RESPONSE=$(curl -q -fsS -X POST "$API_ORIGIN/api/v1/videos" \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -56,11 +95,8 @@ SUBMIT_RESPONSE=$(curl -fsS -X POST "https://openrouter.ai/api/v1/videos" \
     "aspect_ratio": "16:9"
   }')
 
-JOB_ID=$(echo "$SUBMIT_RESPONSE" | bun -e 'const j = await Bun.stdin.json(); console.log(j.id ?? "");')
-if [ -z "$JOB_ID" ] || [ "$JOB_ID" = "null" ]; then
-  echo "Submission failed: $SUBMIT_RESPONSE" >&2
-  exit 1
-fi
+JOB_ID=$(jq -er '.id' <<< "$SUBMIT_RESPONSE")
+POLLING_URL=$(jq -er '.polling_url' <<< "$SUBMIT_RESPONSE")
 echo "Submitted job: $JOB_ID"
 
 # Step 2: Poll until completion (capped at 40 iterations = 10 minutes)
@@ -68,13 +104,9 @@ POLL_COUNT=0
 while [ "$POLL_COUNT" -lt 40 ]; do
   sleep 15
   POLL_COUNT=$((POLL_COUNT + 1))
-  STATUS_RESPONSE=$(curl -fsS "https://openrouter.ai/api/v1/videos/$JOB_ID" \
-    -H "Authorization: Bearer $OPENROUTER_API_KEY") || {
-      echo "Polling request failed (HTTP error)" >&2
-      exit 1
-    }
+  STATUS_RESPONSE=$(openrouter_get "$POLLING_URL")
 
-  STATUS=$(echo "$STATUS_RESPONSE" | bun -e 'const j = await Bun.stdin.json(); console.log(j.status ?? "");')
+  STATUS=$(jq -er '.status' <<< "$STATUS_RESPONSE")
   echo "Current status: $STATUS"
 
   if [ "$STATUS" = "completed" ]; then
@@ -91,9 +123,8 @@ if [ "$STATUS" != "completed" ]; then
 fi
 
 # Step 3: Download video using the authenticated content endpoint
-curl -fsS "https://openrouter.ai/api/v1/videos/$JOB_ID/content" \
-  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
-  -o output.mp4
+CONTENT_URL=$(jq -er --argjson index "$OUTPUT_INDEX" '.unsigned_urls[$index]' <<< "$STATUS_RESPONSE")
+openrouter_get "$CONTENT_URL" output.mp4
 
 echo "Saved video to output.mp4"
 ```
@@ -110,6 +141,18 @@ const headers = {
   Authorization: `Bearer ${apiKey}`,
   'Content-Type': 'application/json',
 };
+
+const apiOrigin = process.env.OPENROUTER_API_ORIGIN || 'https://openrouter.ai';
+if (!['https://openrouter.ai', 'https://eu.openrouter.ai', 'https://us.openrouter.ai'].includes(apiOrigin)) {
+  throw new Error('Invalid OpenRouter API origin');
+}
+
+function openrouterGet(link: string | undefined): Promise<Response> {
+  if (!link?.startsWith(`${apiOrigin}/api/v1/videos/`)) {
+    throw new Error(`Expected a video URL on ${apiOrigin}`);
+  }
+  return fetch(link, { headers, redirect: 'error' });
+}
 
 type VideoJobStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled' | 'expired';
 
@@ -129,9 +172,10 @@ interface VideoJobResponse {
 }
 
 // Step 1: Submit job (Veo 3.1 supports durations: 4, 6, 8)
-const submitRes = await fetch('https://openrouter.ai/api/v1/videos', {
+const submitRes = await fetch(`${apiOrigin}/api/v1/videos`, {
   method: 'POST',
   headers,
+  redirect: 'error',
   body: JSON.stringify({
     model: 'google/veo-3.1',
     prompt: 'A gentle ocean wave washing over golden sand in slow motion',
@@ -159,7 +203,7 @@ while (!completedJob) {
   }
 
   await new Promise((resolve) => setTimeout(resolve, 15000));
-  const pollRes = await fetch(`https://openrouter.ai/api/v1/videos/${job.id}`, { headers });
+  const pollRes = await openrouterGet(job.polling_url);
   if (!pollRes.ok) {
     const errorText = await pollRes.text();
     throw new Error(`Polling failed with HTTP ${pollRes.status}: ${errorText}`);
@@ -176,9 +220,8 @@ while (!completedJob) {
 }
 
 // Step 3: Stream video bytes to file or downstream response
-const videoRes = await fetch(`https://openrouter.ai/api/v1/videos/${job.id}/content`, {
-  headers: { Authorization: `Bearer ${apiKey}` },
-});
+const outputIndex = Number(process.env.VIDEO_OUTPUT_INDEX || '0');
+const videoRes = await openrouterGet(completedJob.unsigned_urls?.[outputIndex]);
 
 if (!videoRes.ok) {
   throw new Error(`Video download failed (${videoRes.status})`);
@@ -204,10 +247,24 @@ headers = {
     "Content-Type": "application/json",
 }
 
+api_origin = os.getenv("OPENROUTER_API_ORIGIN") or "https://openrouter.ai"
+if api_origin not in ("https://openrouter.ai", "https://eu.openrouter.ai", "https://us.openrouter.ai"):
+    raise ValueError("Invalid OpenRouter API origin")
+
+def openrouter_get(link):
+    if not link.startswith(f"{api_origin}/api/v1/videos/"):
+        raise ValueError(f"Expected a video URL on {api_origin}")
+    response = requests.get(link, headers=headers, allow_redirects=False)
+    if response.is_redirect:
+        raise RuntimeError("Unexpected redirect from the OpenRouter API")
+    response.raise_for_status()
+    return response
+
 # Step 1: Submit video job (Veo 3.1 supports durations: 4, 6, 8)
 submit_res = requests.post(
-    "https://openrouter.ai/api/v1/videos",
+    f"{api_origin}/api/v1/videos",
     headers=headers,
+    allow_redirects=False,
     json={
         "model": "google/veo-3.1",
         "prompt": "An architect sketching a modern house on parchment, pencil strokes forming 3D walls",
@@ -227,8 +284,7 @@ polls = 0
 while polls < max_polls:
     time.sleep(15)
     polls += 1
-    poll_res = requests.get(f"https://openrouter.ai/api/v1/videos/{job_id}", headers=headers)
-    poll_res.raise_for_status()
+    poll_res = openrouter_get(job["polling_url"])
     poll_data = poll_res.json()
     status = poll_data["status"]
     print(f"Job status: {status}")
@@ -241,11 +297,10 @@ else:
     raise TimeoutError(f"Video job {job_id} did not finish within 10 minutes")
 
 # Step 3: Download video binary
-download_res = requests.get(
-    f"https://openrouter.ai/api/v1/videos/{job_id}/content",
-    headers={"Authorization": f"Bearer {api_key}"},
-)
-download_res.raise_for_status()
+output_index = int(os.getenv("VIDEO_OUTPUT_INDEX") or "0")
+if output_index < 0:
+    raise ValueError("VIDEO_OUTPUT_INDEX must be nonnegative")
+download_res = openrouter_get(poll_data["unsigned_urls"][output_index])
 
 with open("output.mp4", "wb") as f:
     f.write(download_res.content)
@@ -325,7 +380,7 @@ Each URL in the response is absolute and points at the job's regional host; use 
 - **Authentication**: Requires `Authorization: Bearer <OPENROUTER_API_KEY>`.
 - **Validity**: Permanent for as long as the generation record is retained.
 - **Use case**: Server-side processing, archival pipelines, or backend streaming proxies when `urls` is absent or expired.
-- **Streaming in web apps**: Because browser `<video>` tags cannot attach custom `Authorization` headers, never send `unsigned_urls` directly to the client browser with client-side API keys. Instead, implement a thin server-side proxy route in your web framework (e.g., Next.js `app/api/videos/[id]/route.ts`) that verifies the user session, checks that the requested job belongs to that user (your API key can read every job your app created), fetches `GET /api/v1/videos/{jobId}/content` using your server's `OPENROUTER_API_KEY`, and pipes the `video/mp4` response back to the client.
+- **Streaming in web apps**: Browser `<video>` tags cannot attach custom `Authorization` headers. Use a server-side proxy that verifies the user session and job ownership, then selects the output from the job's returned `unsigned_urls`. Check that the URL matches the job's configured OpenRouter origin before fetching it with your server's API key. Disable redirects and stream the video response to the browser without exposing the key.
 
 ## Request parameters
 
@@ -574,7 +629,7 @@ When `callback_url` is configured on the request (or set as the workspace defaul
 
 ### Webhook payload example
 
-A completed webhook carries `unsigned_urls`, which need your API key to download. It has no signed `urls`; if you need a signed link, poll the job's `polling_url` from the submit response on the same host you submitted to.
+A completed webhook carries `unsigned_urls`, which need your API key to download. It has no signed `urls`; if you need a signed link, poll the `polling_url` from the submit response as returned.
 
 ```json
 {
