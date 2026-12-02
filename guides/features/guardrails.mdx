@@ -96,6 +96,14 @@ By default, only OpenRouter credit spend counts toward a guardrail's budget. Set
 
 For guidance on structuring workspace budgets alongside guardrails, and how to set up tiered per-member budget policies, see the [Spend Controls best practices guide](/guides/best-practices/spend-controls).
 
+### Spend windows and workspace scope
+
+Budget windows are UTC calendar periods, the same boundaries as [workspace budgets](/guides/features/workspaces/workspace-budgets). A monthly limit resets at midnight UTC on the first of the month, a weekly limit on Monday at midnight UTC, and a daily limit at midnight UTC. Differences between a guardrail budget figure and a rolling 30-day analytics total are usually this boundary rather than a discrepancy in the underlying usage.
+
+A member budget is measured per workspace. A key's spend belongs to the workspace the key lives in, so a member with keys in several workspaces gets the allowance once in each of them, and no single guardrail budget caps that person's total across the organization. Use the per-workspace view for each workspace. For one person's total across workspaces, query the analytics API grouped by `user` with an organization-scoped management key, since a workspace-scoped key returns results for its own workspace only.
+
+A workspace-owned key created by an administrator has no member attribution, so no member budget applies to it. Give that key its own guardrail assignment, or let the workspace default guardrail and the workspace budget cap it. [Budget Attribution and Key Ownership](/guides/best-practices/spend-controls#budget-attribution-and-key-ownership) covers both cases.
+
 **Example 1: Member guardrail with \$50/day limit**
 
 You assign a guardrail with a \$50/day budget to three team members: Alice, Bob, and Carol. Each member gets their own \$50/day allowance. If Alice spends \$50, she is blocked, but Bob and Carol can still spend up to \$50 each.
