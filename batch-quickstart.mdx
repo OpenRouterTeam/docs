@@ -592,13 +592,16 @@ Batches are listed newest first. Every API key in a workspace sees the same batc
 
 ## Read the results
 
-When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
+When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. A `cancelled` batch can also have `results`; see [Cancel the batch](#cancel-the-batch). For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
 
 For smaller inline batches, read `batch.results` directly from `GET /api/v1/batches/{id}`:
 
 ```typescript title="Read the results" lines
 const batch = await waitForBatch(batchId);
-if (batch.status !== 'completed') {
+// A cancelled batch has results when the provider kept the requests that finished.
+const isReadable =
+  batch.status === 'completed' || (batch.status === 'cancelled' && batch.results !== null);
+if (!isReadable) {
   throw new Error(batch.error?.message ?? `Batch ended as ${batch.status}`);
 }
 
@@ -623,6 +626,11 @@ for (const result of batch.results) {
     continue;
   }
   save(result.custom_id, text);
+}
+// A cancelled batch can have no entry for a request. Retry those too.
+const returned = new Set(batch.results.map((result: { custom_id: string }) => result.custom_id));
+for (const review of reviews) {
+  if (!returned.has(review.id)) retry.push(review.id);
 }
 console.log(`Cost $${batch.usage.cost}. ${retry.length} requests to retry.`);
 ```
@@ -946,7 +954,14 @@ A `200` returns the batch in its current status. It means the provider accepted 
 
 You can send the request again while the batch is still `in_progress`. A repeat call returns the batch in its current status. Once the batch has ended, the request returns `409`.
 
-OpenRouter returns no result rows for a `cancelled` batch, including for the requests that finished before the cancellation. The provider still charges for those requests. With your own provider key (BYOK), that charge is on your provider account. When the batch wrote its output to your own storage, `GET /api/v1/batches/{id}` can still return that location, and you can read the rows the provider wrote there.
+What a `cancelled` batch returns depends on the provider:
+
+| Provider | Requests that finished before the cancellation | Requests that never ran |
+| --- | --- | --- |
+| OpenAI | `results` holds an entry for each one OpenAI returns, read the same way as for a `completed` batch. You are charged for them at the batch price. With your own provider key (BYOK), OpenAI charges your OpenAI account for them. | Not charged. Each counts in `request_counts.failed`. The ones OpenAI lists in its error file have a result entry with `error.type` set to `batch_cancelled`; the rest have no entry, so compare `results` against the `custom_id` values you submitted. A missing entry does not prove the request never ran: OpenAI can leave out a request that finished. |
+| Every other provider, including Google Vertex | Not returned: `results` is `null`. The provider still charges for them. With your own provider key (BYOK), that charge is on your provider account. When the batch wrote its output to your own storage, `GET /api/v1/batches/{id}` can still return that location, and you can read the rows the provider wrote there. | Not charged. |
+
+If OpenAI returns no result files for a cancelled batch, `results` is `null`. A batch where no request finished can still have `results`: when OpenAI returns an error file, `results` holds a `batch_cancelled` entry for each request listed in that file.
 
 Only OpenAI and Google Vertex batches can be cancelled, and on Google Vertex only a batch that runs as a Vertex batch job. The request returns `409` when:
 

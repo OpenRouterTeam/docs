@@ -190,7 +190,7 @@ validating → in_progress → finalizing → completed
 | `completed` | The batch finished. Some requests in it can still have errors. |
 | `failed` | A check failed, or the provider rejected the batch. `error.message` says why. |
 | `expired` | The provider did not finish before `expires_at`. |
-| `cancelled` | The provider cancelled the batch, after [a cancel request](/batch-quickstart#cancel-the-batch) or a cancel made in the provider's own console. A cancelled batch returns no results. |
+| `cancelled` | The provider cancelled the batch, after [a cancel request](/batch-quickstart#cancel-the-batch) or a cancel made in the provider's own console. On OpenAI, `results` holds the requests that finished before the cancellation when OpenAI returns them. It can also hold requests that never ran; each of those has `error.type` set to `batch_cancelled`. On every other provider a cancelled batch returns no results. |
 
 <Note>
   A completed batch can contain failed requests. Each result has either a `response` or an `error`. Check `request_counts.failed` before you assume every request worked.
@@ -207,7 +207,7 @@ Before OpenRouter accepts a batch, it estimates the cost. If the estimate is mor
 | Not supported | What to do instead |
 |---------------|--------------------|
 | Cancel a batch on a provider other than OpenAI or Google Vertex, or in an organization where [cancellation](/batch-quickstart#cancel-the-batch) is not enabled yet | Wait for the batch to finish, then [delete it](/batch-quickstart#delete-the-batch). |
-| Results from a cancelled batch | None are returned, including for requests that finished before the cancellation. The provider still charges for those. |
+| Results from a cancelled batch on a provider other than OpenAI | None are returned, including for requests that finished before the cancellation. The provider still charges for those. |
 | Image or audio output | Use the sync API. Batch returns text and embeddings. |
 | Base64 images, audio input, and video other than YouTube | Send public image URLs, or use the sync API. See [Images and files](/batch-quickstart#add-images-and-files). |
 | OpenRouter web search (`:online`, the `web` plugin) | Use the provider's own search tool on a model that supports it. |
