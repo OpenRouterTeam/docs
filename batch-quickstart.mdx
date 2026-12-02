@@ -1125,12 +1125,34 @@ A model covered by an exclusive key (`is_exclusive`) runs only on a covering exc
 
     The same field takes a BigQuery table: `"input": { "uri": "bq://your-project.your_dataset.your_table" }`. The URI names one table by project, dataset, and table: no wildcard. The same account enablement, the same three endpoints (chat completions, responses, and messages), and the same account-level limits apply as for an input file. The project ID, dataset ID, and table ID can hold only the characters Google documents for unquoted names: a table name with other Unicode characters is refused. These rules replace the file rules above:
 
-    - The table is in Vertex's own Gemini batch table format (a `request` column per row), with a `custom_id` column that is unique per row. It has no column named `response` or `status`: Google reserves both for the output table. A table without a `request` or `custom_id` column, or with a `response` or `status` column, ends the batch `failed` without creating a Vertex job, and `error.message` names the column.
+    - The table has a `request` column, in Vertex's own Gemini batch table format (one request per row), and a `custom_id` column. Every row has its own non-empty `custom_id`. The example after this list shows how to add one.
+    - The table has no column named `response` or `status`. Google reserves both for the output table.
+    - OpenRouter checks the column names before the job is created, not the rows. A table with no `request` or `custom_id` column, or with a `response` or `status` column, ends the batch `failed` without creating a Vertex job, and `error.message` names the column.
     - The table's dataset is in the region the batch job runs in, and is not a multi-region dataset. Google requires this for a table job. When the dataset is in a different single region, the batch ends `failed` without creating a Vertex job. Other mismatches fail in Vertex.
     - The service account of your provider key can read the table's metadata (`bigquery.tables.get`). OpenRouter uses it to check, before the job is created, that the table exists and that the row count BigQuery reports for it is within Google's limit on requests in one batch job (200,000 rows when this page was written). A table that is missing, unreadable, or reports more rows than the limit ends the batch `failed` without creating a Vertex job. BigQuery does not report a count for every table type and does not count rows still in the streaming buffer, so Vertex's own limit still applies.
     - Vertex writes the output to a new table named `openrouter_<batch id>` in the same project and dataset as the input table, with the dashes of the batch ID written as underscores. You do not name the output table, and each batch gets its own. The identity Vertex runs the job as must be able to create that table and write to it, and the service account of your provider key must be able to read it. That service account also needs `bigquery.tables.get` on the dataset, because OpenRouter looks up the output table name before the job is created. If a table with that name already exists, the batch ends `failed` without creating a Vertex job.
     - The table stays unchanged and readable until the batch ends. OpenRouter checks only its metadata and passes the URI on, so Vertex reads whatever rows the table holds when the job starts.
     - OpenRouter does not delete the output table.
+
+    **Match each answer to its row with `custom_id`**
+
+    Vertex does not return answers in input order, and a BigQuery table has no row order. `custom_id` is the link between a row you send and the answer you read. Vertex copies the column to the output table, and each row of [`/results`](#paginating-large-batch-results) carries the `custom_id` of the row it answers.
+
+    You do not need a new ID. Alias a column you already have as `custom_id` when you build the input table. Use a `STRING` column that holds a different, non-empty value on every row. Cast a key of another type: `CAST(product_id AS STRING) AS custom_id`.
+
+    ```sql title="Build the input table"
+    CREATE TABLE `your-project.your_dataset.batch_input_20260115` AS
+    SELECT
+      product_id AS custom_id,
+      request
+    FROM `your-project.your_dataset.product_requests`;
+    ```
+
+    Submit `bq://your-project.your_dataset.batch_input_20260115` as the `input`. Give each batch its own table, because Vertex reads the table when the job starts. When the batch completes, the row of `/results` with `"custom_id": "prod_8f3k2"` is the answer for that product.
+
+    OpenRouter does not check the values. In `/results`, a row whose `custom_id` is null, empty, or a nested value such as a `STRUCT` is named by its position in the output, not in your table. When rows share a `custom_id`, one answer keeps it and the others get a suffix, and you cannot tell which row each answer belongs to.
+
+    If no column is unique, `GENERATE_UUID() AS custom_id` gives each row its own ID. Keep the generated ID next to your source columns, in the input table or in a table of your own, so that each ID leads back to a row.
 
     No batch has been run against a real BigQuery table yet, so the permissions above are what the code needs, not a tested setup. The same holds for what this section says about billing and the output location of a table batch.
 

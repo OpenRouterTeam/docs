@@ -83,6 +83,8 @@ Submitting `POST /api/v1/videos` starts a real video generation job and may spen
 
 ## Step 1: Submit the video job
 
+Set `OPENROUTER_API_ORIGIN` to `https://eu.openrouter.ai` or `https://us.openrouter.ai` for regional routing. Leave it unset to use `https://openrouter.ai`.
+
 Add a server-side submit step that sends `POST /api/v1/videos` with the chosen model, prompt, duration, resolution, and aspect ratio. Store the returned job object because the next step needs its `id`, `status`, and `polling_url`. Validate those values against the selected model's supported fields from the [video models API](/api/api-reference/video-generation/list-all-video-generation-models) before submitting. Unsupported values return a 400 with the supported values.
 
 Adapt this submit shape in the server route, queue, or worker that owns video generation:
@@ -94,25 +96,28 @@ if (!apiKey) {
   throw new Error("Set OPENROUTER_API_KEY first.");
 }
 
-async function openrouter(path: string, init: RequestInit = {}) {
-  const response = await fetch(`https://openrouter.ai/api/v1${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      ...init.headers,
-    },
-  });
+const apiOrigin = process.env.OPENROUTER_API_ORIGIN || "https://openrouter.ai";
+if (!["https://openrouter.ai", "https://eu.openrouter.ai", "https://us.openrouter.ai"].includes(apiOrigin)) {
+  throw new Error("Invalid OpenRouter API origin.");
+}
 
+async function openrouterRequest(link: string | undefined, init: RequestInit = {}): Promise<Response> {
+  const endpoint = `${apiOrigin}/api/v1/videos`;
+  if (!link || (link !== endpoint && !link.startsWith(`${endpoint}/`))) {
+    throw new Error(`Expected a video URL on ${apiOrigin}.`);
+  }
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${apiKey}`);
+  const response = await fetch(link, { ...init, headers, redirect: "error" });
   if (!response.ok) {
     throw new Error(await response.text());
   }
-
   return response;
 }
 
-const submitResponse = await openrouter("/videos", {
+const submitResponse = await openrouterRequest(`${apiOrigin}/api/v1/videos`, {
   method: "POST",
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     model: "google/veo-3.1-lite",
     prompt:
@@ -158,19 +163,7 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
 
   await new Promise((resolve) => setTimeout(resolve, 30_000));
 
-  if (!status.polling_url) {
-    throw new Error("Video job did not include a polling_url.");
-  }
-
-  const pollingUrl = new URL(status.polling_url, "https://openrouter.ai");
-  const pollResponse = await fetch(pollingUrl, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-
-  if (!pollResponse.ok) {
-    throw new Error(await pollResponse.text());
-  }
-
+  const pollResponse = await openrouterRequest(job.polling_url);
   status = await pollResponse.json();
   console.log(`Status: ${status.status}`);
 }
@@ -188,21 +181,12 @@ Status: completed
 
 ## Step 3: Download the video
 
-When polling returns `completed`, download the first generated asset. The content endpoint is the most direct path; if you use a URL from `unsigned_urls`, include the bearer token when the URL points back to the OpenRouter API.
+When polling returns `completed`, download the selected `unsigned_urls` entry as returned, with your API key. Change the array index to select a different output. If you use a signed link from `urls` instead, follow its redirect without sending your API key.
 
 In Node.js, import `writeFile` from `node:fs/promises` or replace the file write with the storage layer your app uses.
 
 ```ts lines
-const videoResponse = await fetch(
-  `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`,
-  {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  },
-);
-
-if (!videoResponse.ok) {
-  throw new Error(await videoResponse.text());
-}
+const videoResponse = await openrouterRequest(status.unsigned_urls?.[0]);
 
 const videoBuffer = Buffer.from(await videoResponse.arrayBuffer());
 await writeFile("greenhouse.mp4", videoBuffer);
@@ -214,30 +198,6 @@ The QA run saved the finished video after polling completed:
 
 ```text lines
 Saved greenhouse.mp4
-```
-
-If your completed job includes `unsigned_urls`, this is the adaptable download shape:
-
-```ts lines
-const videoUrl = status.unsigned_urls?.[0];
-
-const downloadUrl =
-  videoUrl ?? `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`;
-
-const videoResponse = await fetch(downloadUrl, {
-  headers: downloadUrl.startsWith("https://openrouter.ai/api/")
-    ? { Authorization: `Bearer ${apiKey}` }
-    : undefined,
-});
-
-if (!videoResponse.ok) {
-  throw new Error(await videoResponse.text());
-}
-
-const videoBuffer = Buffer.from(await videoResponse.arrayBuffer());
-await writeFile("greenhouse.mp4", videoBuffer);
-
-console.log("Saved greenhouse.mp4");
 ```
 
 ## Step 4: Put the sequence in your app
@@ -253,32 +213,39 @@ if (!apiKey) {
   throw new Error("Set OPENROUTER_API_KEY first.");
 }
 
-async function postJson(path: string, body: unknown) {
-  const response = await fetch(`https://openrouter.ai/api/v1${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
+const apiOrigin = process.env.OPENROUTER_API_ORIGIN || "https://openrouter.ai";
+if (!["https://openrouter.ai", "https://eu.openrouter.ai", "https://us.openrouter.ai"].includes(apiOrigin)) {
+  throw new Error("Invalid OpenRouter API origin.");
+}
 
+async function openrouterRequest(link: string | undefined, init: RequestInit = {}): Promise<Response> {
+  const endpoint = `${apiOrigin}/api/v1/videos`;
+  if (!link || (link !== endpoint && !link.startsWith(`${endpoint}/`))) {
+    throw new Error(`Expected a video URL on ${apiOrigin}.`);
+  }
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${apiKey}`);
+  const response = await fetch(link, { ...init, headers, redirect: "error" });
   if (!response.ok) {
     throw new Error(await response.text());
   }
-
-  return response.json();
+  return response;
 }
 
-const job = await postJson("/videos", {
-  model: "google/veo-3.1-lite",
-  prompt:
-    "A cinematic 4-second shot of a glass greenhouse at sunrise, soft mist, slow dolly-in camera movement",
-  duration: 4,
-  resolution: "720p",
-  aspect_ratio: "16:9",
-  generate_audio: false,
+const submitResponse = await openrouterRequest(`${apiOrigin}/api/v1/videos`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    model: "google/veo-3.1-lite",
+    prompt:
+      "A cinematic 4-second shot of a glass greenhouse at sunrise, soft mist, slow dolly-in camera movement",
+    duration: 4,
+    resolution: "720p",
+    aspect_ratio: "16:9",
+    generate_audio: false,
+  }),
 });
+const job = await submitResponse.json();
 
 console.log(`Submitted video job: ${job.id}`);
 
@@ -299,19 +266,7 @@ for (let attempt = 1; attempt <= 60; attempt += 1) {
 
   await new Promise((resolve) => setTimeout(resolve, 30_000));
 
-  if (!status.polling_url) {
-    throw new Error("Video job did not include a polling_url.");
-  }
-
-  const pollingUrl = new URL(status.polling_url, "https://openrouter.ai");
-  const pollResponse = await fetch(pollingUrl, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-  });
-
-  if (!pollResponse.ok) {
-    throw new Error(await pollResponse.text());
-  }
-
+  const pollResponse = await openrouterRequest(job.polling_url);
   status = await pollResponse.json();
   console.log(`Status: ${status.status}`);
 }
@@ -320,19 +275,7 @@ if (status.status !== "completed") {
   throw new Error("Video generation did not complete after 60 attempts.");
 }
 
-const videoUrl = status.unsigned_urls?.[0];
-const downloadUrl =
-  videoUrl ?? `https://openrouter.ai/api/v1/videos/${job.id}/content?index=0`;
-
-const videoResponse = await fetch(downloadUrl, {
-  headers: downloadUrl.startsWith("https://openrouter.ai/api/")
-    ? { Authorization: `Bearer ${apiKey}` }
-    : undefined,
-});
-
-if (!videoResponse.ok) {
-  throw new Error(await videoResponse.text());
-}
+const videoResponse = await openrouterRequest(status.unsigned_urls?.[0]);
 
 const videoBuffer = Buffer.from(await videoResponse.arrayBuffer());
 await writeFile("greenhouse.mp4", videoBuffer);
