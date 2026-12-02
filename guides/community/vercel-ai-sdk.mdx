@@ -330,6 +330,44 @@ func main() {
 
 ```
 
+```bash title="cURL" lines
+#!/bin/bash
+# Stream a chat completion and print the text as it arrives
+stream() {
+  curl -sN https://openrouter.ai/api/v1/chat/completions \
+    -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$1" |
+    sed -n 's/^data: //p' | grep -v '^\[DONE\]' |
+    jq -rj '.choices[0].delta.content // empty'
+  echo
+}
+
+# Lasagna recipe
+stream '{"model":"openai/gpt-4o-mini","stream":true,"messages":[{"role":"user","content":"Write a vegetarian lasagna recipe for 4 people."}]}'
+
+# Weather with a tool call
+TOOLS='[{"type":"function","function":{"name":"getCurrentWeather","description":"Get the current weather in a given location","parameters":{"type":"object","properties":{"location":{"type":"string","description":"The city and state, e.g. San Francisco, CA"},"unit":{"type":"string","enum":["celsius","fahrenheit"]}},"required":["location"]}}}]'
+MSGS='[{"role":"user","content":"What is the weather in San Francisco, CA in Fahrenheit?"}]'
+
+MSG=$(curl -s https://openrouter.ai/api/v1/chat/completions \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "$(jq -n --argjson t "$TOOLS" --argjson m "$MSGS" '{model:"openai/gpt-4o-mini",messages:$m,tools:$t}')" |
+  jq '.choices[0].message')
+CALL=$(echo "$MSG" | jq '.tool_calls[0]')
+
+# Mock weather tool
+RESULT=$(echo "$CALL" | jq -r '.function.arguments | fromjson | . as $a
+  | {"Boston, MA":{celsius:"15°C",fahrenheit:"59°F"},"San Francisco, CA":{celsius:"18°C",fahrenheit:"64°F"}}[$a.location] as $w
+  | if $w then "The current weather in \($a.location) is \($w[$a.unit // "celsius"])."
+    else "Weather data for \($a.location) is not available." end')
+
+stream "$(jq -n --argjson t "$TOOLS" --argjson m "$MSGS" --argjson msg "$MSG" --argjson c "$CALL" --arg r "$RESULT" \
+  '{model:"openai/gpt-4o-mini",stream:true,tools:$t,messages:($m + [$msg, {role:"tool",tool_call_id:$c.id,content:$r}])}')"
+
+```
+
 </CodeGroup>
 
 ```text title="Output"

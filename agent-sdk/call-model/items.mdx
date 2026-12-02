@@ -165,6 +165,14 @@ done
 
 ```
 
+```bash title="cURL" lines
+# Each iteration yields a complete item with the same ID but updated content
+for text in "Hello" "Hello world" "Hello world!"; do
+  jq -nc --arg t "$text" '{id: "msg_123", type: "message", content: [{type: "output_text", text: $t}]}'
+done
+
+```
+
 </CodeGroup>
 
 ```text title="Output"
@@ -217,62 +225,72 @@ console.log('Final text:', await result.getText());
 ```
 
 ```python title="Python" lines
-import asyncio
+import json
 import os
-from pydantic import BaseModel
-from openrouter_agent import OpenRouter, call_model, tool
 
+import requests
 
-class SearchInput(BaseModel):
-    query: str
+# Stream a real Responses API call and rebuild the function_call item as it
+# grows. Each iteration has the same call_id, and its arguments string gets
+# longer as more tokens stream in.
+response = requests.post(
+    "https://openrouter.ai/api/v1/responses",
+    headers={
+        "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
+        "Content-Type": "application/json",
+    },
+    json={
+        "model": "openai/gpt-4o-mini",
+        "input": "Use the search tool to look up the weather in Paris.",
+        "tools": [
+            {
+                "type": "function",
+                "name": "search",
+                "description": "Search the web",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"query": {"type": "string"}},
+                    "required": ["query"],
+                },
+            }
+        ],
+        "tool_choice": "required",
+        "stream": True,
+    },
+    stream=True,
+)
+response.raise_for_status()
+response.encoding = "utf-8"
 
+items = {}
+iteration = 0
+for line in response.iter_lines(decode_unicode=True):
+    if not line or not line.startswith("data: "):
+        continue
+    data = line[len("data: "):]
+    if data == "[DONE]":
+        break
+    event = json.loads(data)
+    event_type = event.get("type")
 
-def field(item, key):
-    value = item.get(key) if isinstance(item, dict) else getattr(item, key, None)
-    # Enum-valued fields (e.g. item type) expose their wire string via .value
-    return getattr(value, "value", value)
+    if event_type == "response.output_item.added" and event["item"].get("type") == "function_call":
+        item = event["item"]
+        snapshot = {
+            "type": "function_call",
+            "call_id": item.get("call_id"),
+            "arguments": item.get("arguments") or "",
+        }
+        items[event.get("output_index")] = snapshot
+    elif event_type == "response.function_call_arguments.delta":
+        snapshot = items.get(event.get("output_index"))
+        if snapshot is None:
+            continue
+        snapshot["arguments"] += event.get("delta", "")
+    else:
+        continue
 
-
-async def main() -> None:
-    client = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
-
-    search_tool = tool(
-        name="search",
-        description="Search the web",
-        input_schema=SearchInput,
-        execute=lambda params, ctx: {"results": [f"Result for {params.query}"]},
-    )
-
-    result = call_model(
-        client,
-        {
-            "model": "openai/gpt-4o-mini",
-            "input": "Use the search tool to look up the weather in Paris.",
-            "tools": [search_tool],
-        },
-    )
-
-    # The same function_call item is emitted repeatedly with the same call_id,
-    # each time carrying the arguments accumulated so far.
-    iterations: dict[str, int] = {}
-    async for item in result.get_items_stream():
-        item_type = field(item, "type")
-        call_id = field(item, "call_id")
-        if item_type == "function_call" or (call_id and field(item, "arguments") is not None):
-            n = iterations.get(call_id, 0) + 1
-            iterations[call_id] = n
-            print(f"// Iteration {n}", {
-                "type": "function_call",
-                "call_id": call_id,
-                "arguments": field(item, "arguments"),
-            })
-        else:
-            print("// Item", item_type)
-
-    print("Final text:", await result.get_text())
-
-
-asyncio.run(main())
+    iteration += 1
+    print(f"# Iteration {iteration}", json.dumps(snapshot, indent=2))
 
 ```
 
