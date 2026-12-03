@@ -186,6 +186,8 @@ Optional:
 | `ORI_KEY_LIMIT`, `ORI_KEY_LIMIT_RESET` | Every key Ori uses must have a credit limit at or below this amount, in USD. Keys with no limit are refused. The reset setting sets how often the limit resets (`daily`, `weekly`, `monthly`). |
 | `ORI_ENABLED_COMMANDS` | Limits which top-level `ori` commands run. |
 
+Ori Desktop reads `ORI_REQUIRED_ORGANIZATION_ID` and `ORI_REQUIRED_WORKSPACE_ID` only from this policy, never from the Managed Machines page. From the first Ori Desktop release after 0.17.5, with either one set, it refuses a browser sign-in outside them and refuses pasted API keys, so engineers sign in through the browser.
+
 ## 3. Test it on one machine
 
 Write the policy as a machine file, sign in, and check the result. If the machine already has a policy file, back it up first. Replace the IDs with your own, and delete the `ORI_REQUIRED_WORKSPACE_ID` line if you don't restrict Ori to one workspace. On macOS and Linux:
@@ -304,6 +306,7 @@ sudo rm /etc/ori/config.json
 - Turning off a sign-in method doesn't delete keys it already saved. The organization requirement refuses keys from anyone else, and `ori logout --all` removes them from the machine, but they keep working at OpenRouter until someone deletes them at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
 - The policy covers the credential Ori gives the agents it launches. An engineer who runs `claude` directly with their own Anthropic account isn't covered.
 - Someone who steals an access token, or reads the session and its key from disk on today's unsigned releases, can use it for about 24 hours. Revoking the sign-in stops new tokens, not ones already issued.
+- Saving Required organization or Required workspace on the Managed Machines page doesn't lock a machine. A machine gets those settings only after Ori there uses a key from that workspace, a later download with another key can remove them, and Ori Desktop ignores them. Put them in this policy.
 - Engineers on personal machines can use the engineer prompt with the same organization and workspace, so OpenRouter's server-side settings still apply to them. The device policy doesn't.
 
 ## FAQ
