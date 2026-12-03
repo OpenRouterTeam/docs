@@ -16,7 +16,7 @@ Entries on this page are generated automatically from [OpenAPI specification](/a
 
 {/* api-changelog:entries */}
 
-<Update label="December 3, 2026" tags={["Guardrail Policies"]} rss="5 new endpoints, 7 new schemas.">
+<Update label="December 3, 2026" tags={["Guardrail Policies","Private Endpoints"]} rss="10 new endpoints, 4 modified endpoints, 17 new schemas, 4 modified schemas.">
 
 ## New endpoints
 
@@ -25,6 +25,18 @@ Entries on this page are generated automatically from [OpenAPI specification](/a
 - [`PATCH /guardrails/policies/assignments/scim-groups/{mapping_id}`](/api/api-reference/guardrail-policies/update-a-scim-group-policy-assignment): Update a SCIM group policy assignment
 - [`GET /guardrails/policies/assignments/scim-groups/{mapping_id}/opt-outs`](/api/api-reference/guardrail-policies/list-opt-outs-from-a-scim-group-policy-assignment): List opt-outs from a SCIM group policy assignment
 - [`DELETE /guardrails/policies/assignments/scim-groups/{mapping_id}/opt-outs`](/api/api-reference/guardrail-policies/restore-a-member-to-a-scim-group-policy): Restore a member to a SCIM group policy
+- [`GET /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/list-capacity-policies): List capacity policies
+- [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy): Create a capacity policy
+- [`GET /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/get-a-capacity-policy): Get a capacity policy
+- [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy): Update a capacity policy
+- [`DELETE /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/delete-a-capacity-policy): Delete a capacity policy
+
+## Modified endpoints
+
+- [`GET /guardrails/policies/assignments/api-keys/{hash}`](/api/api-reference/guardrail-policies/get-an-api-key-policy-assignment): description updated
+- [`GET /guardrails/policies/assignments/members/{member_id}`](/api/api-reference/guardrail-policies/get-a-member-policy-assignment): description updated
+- [`POST /private-endpoints`](/api/api-reference/private-endpoints/create-a-private-endpoint): description updated
+- [`POST /private-endpoints/{id}/validate`](/api/api-reference/private-endpoints/validate-a-draft-private-endpoint): description updated
 
 ## New schemas
 
@@ -42,6 +54,49 @@ Entries on this page are generated automatically from [OpenAPI specification](/a
   - Used by [`GET /guardrails/policies/assignments/scim-groups/{mapping_id}`](/api/api-reference/guardrail-policies/get-a-scim-group-policy-assignment), [`PATCH /guardrails/policies/assignments/scim-groups/{mapping_id}`](/api/api-reference/guardrail-policies/update-a-scim-group-policy-assignment)
 - `UpdateScimGroupPolicyAssignmentRequest`
   - Used by [`PATCH /guardrails/policies/assignments/scim-groups/{mapping_id}`](/api/api-reference/guardrail-policies/update-a-scim-group-policy-assignment)
+- `CapacityGuardrailPolicy`
+  - Used by [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy), [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy)
+- `CapacityGuardrailPolicyDetail`
+  - Used by [`GET /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/get-a-capacity-policy)
+- `CapacityGuardrailPolicyDetailResponse`
+  - Used by [`GET /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/get-a-capacity-policy)
+- `CapacityGuardrailPolicyResponse`
+  - Used by [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy), [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy)
+- `CapacityGuardrailPolicySummary`
+  - Used by [`GET /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/list-capacity-policies)
+- `CreateCapacityGuardrailPolicyRequest`
+  - Used by [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy)
+- `GuardrailCapacityLimit`
+
+  <Expandable title="4 endpoints using this schema">
+    - [`GET /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/list-capacity-policies)
+    - [`GET /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/get-a-capacity-policy)
+    - [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy)
+    - [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy)
+  </Expandable>
+- `GuardrailCapacityPolicyConfig`
+
+  <Expandable title="4 endpoints using this schema">
+    - [`GET /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/list-capacity-policies)
+    - [`GET /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/get-a-capacity-policy)
+    - [`POST /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/create-a-capacity-policy)
+    - [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy)
+  </Expandable>
+- `ListCapacityGuardrailPoliciesResponse`
+  - Used by [`GET /guardrails/policies/capacity`](/api/api-reference/guardrail-policies/list-capacity-policies)
+- `UpdateCapacityGuardrailPolicyRequest`
+  - Used by [`PUT /guardrails/policies/capacity/{id}`](/api/api-reference/guardrail-policies/update-a-capacity-policy)
+
+## Modified schemas
+
+- `ChangeGuardrailPolicyAssignmentRequest`: description updated
+  - Used by [`PUT /guardrails/policies/assignments/api-keys/{hash}`](/api/api-reference/guardrail-policies/change-an-api-key-policy-assignment), [`PUT /guardrails/policies/assignments/members/{member_id}`](/api/api-reference/guardrail-policies/change-a-member-policy-assignment)
+- `CreateBudgetGuardrailPolicyRequest`: new property `move_existing_assignments`
+  - Used by [`POST /guardrails/policies/budget`](/api/api-reference/guardrail-policies/create-a-budget-policy)
+- `CreateModelAvailabilityGuardrailPolicyRequest`: new property `move_existing_assignments`
+  - Used by [`POST /guardrails/policies/model-availability`](/api/api-reference/guardrail-policies/create-a-model-availability-policy)
+- `CreateModerationGuardrailPolicyRequest`: new property `move_existing_assignments`
+  - Used by [`POST /guardrails/policies/moderation`](/api/api-reference/guardrail-policies/create-a-moderation-policy)
 
 </Update>
 
