@@ -16,8 +16,6 @@ nofollow: false
 icon: triangle-exclamation
 ---
 
-import { HTTPStatus } from '/snippets/exports/constants.mdx';
-
 For errors, OpenRouter returns a JSON response with the following shape:
 
 ```typescript lines
@@ -35,7 +33,7 @@ The HTTP Response will have the same status code as `error.code`, forming a requ
 - Your original request is invalid
 - Your API key/account is out of credits
 
-Otherwise, the returned HTTP response status will be <code>{HTTPStatus.S200_OK}</code> and any error occurred while the LLM is producing the output will be emitted in the response body or as an SSE data event.
+Otherwise, the returned HTTP response status will be <code>200</code> and any error occurred while the LLM is producing the output will be emitted in the response body or as an SSE data event.
 
 Example code for printing errors in JavaScript:
 
@@ -211,14 +209,14 @@ Hello! How can I assist you today?
 
 ## Error codes
 
-- **{HTTPStatus.S400_Bad_Request}**: Bad Request (invalid or missing params, CORS)
-- **{HTTPStatus.S401_Unauthorized}**: Invalid credentials (OAuth session expired, disabled/invalid API key)
-- **{HTTPStatus.S402_Payment_Required}**: Your account or API key has insufficient credits. Add more credits and retry the request.
-- **{HTTPStatus.S403_Forbidden}**: Forbidden (insufficient permissions, guardrail block, or moderation flag)
-- **{HTTPStatus.S408_Request_Timeout}**: Your request timed out
-- **{HTTPStatus.S429_Too_Many_Requests}**: You are being rate limited
-- **{HTTPStatus.S502_Bad_Gateway}**: Your chosen model is down or we received an invalid response from it
-- **{HTTPStatus.S503_Service_Unavailable}**: There is no available model provider that meets your routing requirements
+- **400**: Bad Request (invalid or missing params, CORS)
+- **401**: Invalid credentials (OAuth session expired, disabled/invalid API key)
+- **402**: Your account or API key has insufficient credits. Add more credits and retry the request.
+- **403**: Forbidden (insufficient permissions, guardrail block, or moderation flag)
+- **408**: Your request timed out
+- **429**: You are being rate limited
+- **502**: Your chosen model is down or we received an invalid response from it
+- **503**: There is no available model provider that meets your routing requirements
 
 If `POST /api/v1/chat/completions` rejects your video-only model, submit a new request to `POST /api/v1/videos` without a `messages` array. To generate a video from text, send a top-level `prompt`. To upscale a video, send the source video in `input_references` as shown in the [video upscale request example](/guides/overview/multimodal/video-generation#submitting-a-video-upscale-request). Runway video upscale requires one `video_url` entry and rejects `prompt`. The [Video Generation guide](/guides/overview/multimodal/video-generation#submitting-a-video-generation-request) shows how to submit a job, poll for completion, and download the video.
 
@@ -226,14 +224,14 @@ The asynchronous video API has its own statuses for job retrieval, such as `404`
 
 ## Retry-After header
 
-On <code>{HTTPStatus.S429_Too_Many_Requests}</code> and <code>{HTTPStatus.S503_Service_Unavailable}</code> responses, and on <code>{HTTPStatus.S402_Payment_Required}</code> responses whose `error.metadata.limit_source` is `openrouter_in_flight_budget` (see [In-flight spending budget](/api_reference/limits#in-flight-spending-budget)), OpenRouter may include a standard HTTP `Retry-After` response header indicating how many seconds to wait before retrying. A <code>{HTTPStatus.S402_Payment_Required}</code> without the header is not a wait-and-retry case; see [Handling 402 errors](/api_reference/limits#handling-402-errors).
+On <code>429</code> and <code>503</code> responses, and on <code>402</code> responses whose `error.metadata.limit_source` is `openrouter_in_flight_budget` (see [In-flight spending budget](/api_reference/limits#in-flight-spending-budget)), OpenRouter may include a standard HTTP `Retry-After` response header indicating how many seconds to wait before retrying. A <code>402</code> without the header is not a wait-and-retry case; see [Handling 402 errors](/api_reference/limits#handling-402-errors).
 
 ```http lines
 HTTP/1.1 429 Too Many Requests
 Retry-After: 60
 ```
 
-The OpenAI SDK, Anthropic SDK, Vercel AI SDK, and OpenRouter SDK already respect this header for backoff on the statuses each SDK retries automatically. None of them retries a <code>{HTTPStatus.S402_Payment_Required}</code> on its own, so for the in-flight budget case catch the error, read `Retry-After`, and retry explicitly. If you're using `fetch` directly, honor it before retrying:
+The OpenAI SDK, Anthropic SDK, Vercel AI SDK, and OpenRouter SDK already respect this header for backoff on the statuses each SDK retries automatically. None of them retries a <code>402</code> on its own, so for the in-flight budget case catch the error, read `Retry-After`, and retry explicitly. If you're using `fetch` directly, honor it before retrying:
 
 <CodeGroup>
 
@@ -648,44 +646,44 @@ The HTTP status each `error_type` maps to is listed in the tables below.
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `context_length_exceeded` | {HTTPStatus.S400_Bad_Request} | The combined input and output tokens exceed the model's context window. |
-| `max_tokens_exceeded` | {HTTPStatus.S400_Bad_Request} | Generation stopped because the output token limit (`max_output_tokens` on the Responses API, `max_tokens` or `max_completion_tokens` on Chat Completions) was reached. |
-| `token_limit_exceeded` | {HTTPStatus.S400_Bad_Request} | A token budget enforced by OpenRouter (e.g. credit-based cap) was exceeded. |
-| `string_too_long` | {HTTPStatus.S400_Bad_Request} | A single string field in the request (system prompt, user message, etc.) exceeded the provider's per-field character limit. |
+| `context_length_exceeded` | 400 | The combined input and output tokens exceed the model's context window. |
+| `max_tokens_exceeded` | 400 | Generation stopped because the output token limit (`max_output_tokens` on the Responses API, `max_tokens` or `max_completion_tokens` on Chat Completions) was reached. |
+| `token_limit_exceeded` | 400 | A token budget enforced by OpenRouter (e.g. credit-based cap) was exceeded. |
+| `string_too_long` | 400 | A single string field in the request (system prompt, user message, etc.) exceeded the provider's per-field character limit. |
 
 ### Authentication and authorization
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `authentication` | {HTTPStatus.S401_Unauthorized} | The API key is missing, invalid, or revoked. If OpenRouter rejected your OpenRouter credential, see [Troubleshooting 401 errors](/api_reference/authentication#troubleshooting-401-errors) for what each message means. |
-| `permission_denied` | {HTTPStatus.S403_Forbidden} | The key is valid but lacks the required permission or the request was blocked by a [guardrail](/guides/features/guardrails). |
-| `payment_required` | {HTTPStatus.S402_Payment_Required} | The account or API key has insufficient credits. [Add credits](https://openrouter.ai/credits) and retry. |
+| `authentication` | 401 | The API key is missing, invalid, or revoked. If OpenRouter rejected your OpenRouter credential, see [Troubleshooting 401 errors](/api_reference/authentication#troubleshooting-401-errors) for what each message means. |
+| `permission_denied` | 403 | The key is valid but lacks the required permission or the request was blocked by a [guardrail](/guides/features/guardrails). |
+| `payment_required` | 402 | The account or API key has insufficient credits. [Add credits](https://openrouter.ai/credits) and retry. |
 
 ### Rate limiting and availability
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `rate_limit_exceeded` | {HTTPStatus.S429_Too_Many_Requests} | Request- or token-level rate limit hit. Respect the `Retry-After` header before retrying. |
-| `provider_overloaded` | {HTTPStatus.S503_Service_Unavailable} | The upstream provider is temporarily overloaded. Retry after a short delay. |
-| `provider_unavailable` | {HTTPStatus.S502_Bad_Gateway} | The upstream provider returned an invalid or empty response. OpenRouter may auto-retry with another provider if fallback routing is enabled. |
+| `rate_limit_exceeded` | 429 | Request- or token-level rate limit hit. Respect the `Retry-After` header before retrying. |
+| `provider_overloaded` | 503 | The upstream provider is temporarily overloaded. Retry after a short delay. |
+| `provider_unavailable` | 502 | The upstream provider returned an invalid or empty response. OpenRouter may auto-retry with another provider if fallback routing is enabled. |
 
 ### Request validation
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `invalid_request` | {HTTPStatus.S400_Bad_Request} | A request parameter is malformed or missing. |
-| `invalid_prompt` | {HTTPStatus.S400_Bad_Request} | A specific message in the request (`input` on the Responses API, `messages` on Chat Completions) is invalid (e.g. unsupported role, empty content). |
-| `not_found` | {HTTPStatus.S404_Not_Found} | The requested resource (model, file, etc.) does not exist. |
-| `precondition_failed` | {HTTPStatus.S412_Precondition_Failed} | A precondition header (e.g. `If-Match`) was not satisfied. |
-| `payload_too_large` | {HTTPStatus.S413_Payload_Too_Large} | The request body exceeds the maximum allowed size. |
-| `unprocessable` | {HTTPStatus.S422_Unprocessable_Entity} | The request is syntactically valid but semantically unprocessable. |
+| `invalid_request` | 400 | A request parameter is malformed or missing. |
+| `invalid_prompt` | 400 | A specific message in the request (`input` on the Responses API, `messages` on Chat Completions) is invalid (e.g. unsupported role, empty content). |
+| `not_found` | 404 | The requested resource (model, file, etc.) does not exist. |
+| `precondition_failed` | 412 | A precondition header (e.g. `If-Match`) was not satisfied. |
+| `payload_too_large` | 413 | The request body exceeds the maximum allowed size. |
+| `unprocessable` | 422 | The request is syntactically valid but semantically unprocessable. |
 
 ### Content policy
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `content_policy_violation` | {HTTPStatus.S403_Forbidden} | The input or output was flagged by a content filter that runs separately from the model (provider- or OpenRouter-level), such as Gemini's `SAFETY` block. |
-| `refusal` | {HTTPStatus.S403_Forbidden} | The provider reported a model refusal as an error rather than as output (e.g. Anthropic's "refused to respond" / usage-policy error envelopes). `error.message` carries the provider's explanation when one is available. |
+| `content_policy_violation` | 403 | The input or output was flagged by a content filter that runs separately from the model (provider- or OpenRouter-level), such as Gemini's `SAFETY` block. |
+| `refusal` | 403 | The provider reported a model refusal as an error rather than as output (e.g. Anthropic's "refused to respond" / usage-policy error envelopes). `error.message` carries the provider's explanation when one is available. |
 
 Both policy types share one status: the request was understood and declined, so it is a 403 regardless of whether the model or a filter around it made the call, and regardless of the provider's own wire status. The two `error_type` values only tell you which mechanism declined it. `metadata.provider_name`, `metadata.provider_code`, and `metadata.raw` identify who declined and carry the provider's verbatim payload. The status is the same for every provider and skin, whether the block is the HTTP response or arrives mid-stream (in which case it is the `code` inside the error body, since the HTTP line was already committed).
 
@@ -695,20 +693,20 @@ A refusal that the model produces as its own completed output is not an error. W
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `invalid_image` | {HTTPStatus.S400_Bad_Request} | An image in the request is corrupt or unreadable. |
-| `image_too_large` | {HTTPStatus.S400_Bad_Request} | An image exceeds the provider's maximum file size or pixel dimensions. |
-| `image_too_small` | {HTTPStatus.S400_Bad_Request} | An image is below the provider's minimum pixel dimensions. |
-| `unsupported_image_format` | {HTTPStatus.S400_Bad_Request} | The image format is not supported by the provider. |
-| `image_not_found` | {HTTPStatus.S404_Not_Found} | The referenced image URL or file ID could not be resolved. |
-| `image_download_failed` | {HTTPStatus.S400_Bad_Request} | OpenRouter could not download the image from the provided URL (DNS failure, timeout, non-200 response, etc.). |
+| `invalid_image` | 400 | An image in the request is corrupt or unreadable. |
+| `image_too_large` | 400 | An image exceeds the provider's maximum file size or pixel dimensions. |
+| `image_too_small` | 400 | An image is below the provider's minimum pixel dimensions. |
+| `unsupported_image_format` | 400 | The image format is not supported by the provider. |
+| `image_not_found` | 404 | The referenced image URL or file ID could not be resolved. |
+| `image_download_failed` | 400 | OpenRouter could not download the image from the provided URL (DNS failure, timeout, non-200 response, etc.). |
 
 ### Generic
 
 | `error_type` | HTTP Status | Description |
 |---|---|---|
-| `server` | {HTTPStatus.S500_Internal_Server_Error} | An unexpected internal error. The upstream error message is masked on this type. |
-| `timeout` | {HTTPStatus.S504_Gateway_Timeout} | The provider did not respond within the allowed time. |
-| `unmapped` | {HTTPStatus.S500_Internal_Server_Error} | An upstream error that doesn't map to any known category. `error.metadata.provider_code` may contain the original code. |
+| `server` | 500 | An unexpected internal error. The upstream error message is masked on this type. |
+| `timeout` | 504 | The provider did not respond within the allowed time. |
+| `unmapped` | 500 | An upstream error that doesn't map to any known category. `error.metadata.provider_code` may contain the original code. |
 
 ## Skin-specific error formats
 
