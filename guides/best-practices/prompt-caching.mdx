@@ -16,20 +16,6 @@ nofollow: false
 icon: database
 ---
 
-import {
-  ALIBABA_CACHE_READ_MULTIPLIER,
-  ALIBABA_CACHE_WRITE_MULTIPLIER,
-  ANTHROPIC_CACHE_READ_MULTIPLIER,
-  ANTHROPIC_CACHE_WRITE_MULTIPLIER,
-  DEEPSEEK_CACHE_READ_MULTIPLIER,
-  GOOGLE_CACHE_MIN_TOKENS_2_5_FLASH,
-  GOOGLE_CACHE_MIN_TOKENS_2_5_PRO,
-  GOOGLE_CACHE_READ_MULTIPLIER,
-  GROK_CACHE_READ_MULTIPLIER,
-  GROQ_CACHE_READ_MULTIPLIER,
-  MOONSHOT_CACHE_READ_MULTIPLIER,
-} from '/snippets/exports/constants.mdx';
-
 To save on inference costs, you can enable prompt caching on supported providers and models.
 
 Most providers automatically enable prompt caching, but note that some (see Alibaba and Anthropic below) require you to enable it on a per-message basis.
@@ -305,7 +291,7 @@ The same `prompt_cache_options` field works on the Responses API. Prompts under 
 Caching price changes:
 
 - **Cache writes**: no cost
-- **Cache reads**: charged at {GROK_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache reads**: charged at 0.25x the price of the original input pricing
 
 [Click here to view Grok's cache pricing per model.](https://docs.x.ai/docs/models#models-and-pricing)
 
@@ -316,7 +302,7 @@ Prompt caching with Grok is automated and does not require any additional config
 Caching price changes:
 
 - **Cache writes**: no cost
-- **Cache reads**: charged at {MOONSHOT_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache reads**: charged at 0.25x the price of the original input pricing
 
 Prompt caching with Moonshot AI is automated and does not require any additional configuration.
 
@@ -325,7 +311,7 @@ Prompt caching with Moonshot AI is automated and does not require any additional
 Caching price changes:
 
 - **Cache writes**: no cost
-- **Cache reads**: charged at {GROQ_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache reads**: charged at 0.5x the price of the original input pricing
 
 Prompt caching with Groq is automated and does not require any additional configuration. Currently available on Kimi K2 models.
 
@@ -335,8 +321,8 @@ Prompt caching with Groq is automated and does not require any additional config
 
 Caching price changes for explicit caching:
 
-- **Cache writes**: charged at {ALIBABA_CACHE_WRITE_MULTIPLIER}x the price of the original input pricing
-- **Cache reads**: charged at {ALIBABA_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache writes**: charged at 1.25x the price of the original input pricing
+- **Cache reads**: charged at 0.1x the price of the original input pricing
 
 Alibaba prompt caching requires explicit cache breakpoints. Add `cache_control: { "type": "ephemeral" }` to content blocks you want to cache, using the same syntax as Anthropic explicit caching. Cache writes use a 5-minute TTL.
 
@@ -376,9 +362,9 @@ Alibaba explicit caching is available on `deepseek/deepseek-v3.2`, `qwen/qwen3-m
 
 Caching price changes:
 
-- **Cache writes (5-minute TTL)**: charged at {ANTHROPIC_CACHE_WRITE_MULTIPLIER}x the price of the original input pricing
+- **Cache writes (5-minute TTL)**: charged at 1.25x the price of the original input pricing
 - **Cache writes (1-hour TTL)**: charged at 2x the price of the original input pricing
-- **Cache reads**: charged at {ANTHROPIC_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache reads**: charged at 0.1x the price of the original input pricing
 
 There are two ways to enable prompt caching with Anthropic:
 
@@ -536,7 +522,7 @@ User message caching example with 1-hour TTL:
 Caching price changes:
 
 - **Cache writes**: charged at the same price as the original input pricing
-- **Cache reads**: charged at {DEEPSEEK_CACHE_READ_MULTIPLIER}x the price of the original input pricing
+- **Cache reads**: charged at 0.1x the price of the original input pricing
 
 Prompt caching with DeepSeek is automated and does not require any additional configuration.
 
@@ -564,9 +550,9 @@ Gemini 2.5 series models and newer support **implicit caching**, providing autom
 Pricing Changes:
 
 - No cache write or storage costs.
-- Cached tokens are charged at {GOOGLE_CACHE_READ_MULTIPLIER}x the original input token cost.
+- Cached tokens are charged at 0.25x the original input token cost.
 
-Note that the TTL is on average 3-5 minutes, but will vary. Requests must also meet a minimum prompt size to be eligible for caching, which varies by model: {GOOGLE_CACHE_MIN_TOKENS_2_5_FLASH} tokens for Gemini 2.5 Flash and {GOOGLE_CACHE_MIN_TOKENS_2_5_PRO} tokens for Gemini 2.5 Pro.
+Note that the TTL is on average 3-5 minutes, but will vary. Requests must also meet a minimum prompt size to be eligible for caching, which varies by model: 1024 tokens for Gemini 2.5 Flash and 4096 tokens for Gemini 2.5 Pro.
 
 [Official announcement from Google](https://developers.googleblog.com/en/gemini-2-5-models-now-support-implicit-caching/)
 
@@ -582,7 +568,7 @@ Note that the TTL is on average 3-5 minutes, but will vary. Requests must also m
 Cache write cost = Input token price + (Cache storage price × (5 minutes / 60 minutes))
 ```
 
-- **Cache Reads:** Charged at {GOOGLE_CACHE_READ_MULTIPLIER}× the original input token cost.
+- **Cache Reads:** Charged at 0.25× the original input token cost.
 
 ### Supported Models and Limitations:
 
@@ -590,7 +576,7 @@ Only certain Gemini models support caching. Please consult Google's [Gemini API 
 
 Cache Writes have a 5 minute Time-to-Live (TTL) that does not update. After 5 minutes, the cache expires and a new cache must be written.
 
-Gemini models have typically have a 4096 token minimum for cache write to occur. Cached tokens count towards the model's maximum token usage. Gemini 2.5 Pro has a minimum of {GOOGLE_CACHE_MIN_TOKENS_2_5_PRO} tokens, and Gemini 2.5 Flash has a minimum of {GOOGLE_CACHE_MIN_TOKENS_2_5_FLASH} tokens.
+Gemini models have typically have a 4096 token minimum for cache write to occur. Cached tokens count towards the model's maximum token usage. Gemini 2.5 Pro has a minimum of 4096 tokens, and Gemini 2.5 Flash has a minimum of 1024 tokens.
 
 ### How Gemini Prompt Caching works on OpenRouter:
 
