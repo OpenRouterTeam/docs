@@ -110,12 +110,199 @@ Use the role selector on any mapping row to switch between **Member** and **Admi
 
 Click the delete button on a mapping row. Because members may have been added to the workspace by this mapping, you'll be asked what should happen to them:
 
-- **Keep members**: the mapping is removed, but members added by it stay in the workspace. Their memberships become manually managed (keeping their current role), so group changes in your identity provider no longer affect them.
+- **Keep members**: the mapping is removed, and current members of the group stay in the workspace as manually managed members, so group changes in your identity provider no longer affect them. They keep Admin only if the deleted mapping's role was also Admin; otherwise they become Members. SCIM-managed members who are no longer in the group, or whose group was deleted in your identity provider, are removed.
 - **Remove members**: the mapping is removed, and members whose access came from this mapping are removed from the workspace
 
 <Warning>
   Members who belong to another group still mapped to the same workspace keep their access either way. Only access that came solely from the deleted mapping is affected.
 </Warning>
+
+To remove a mapping with the API, see [Remove a mapping](#remove-a-mapping).
+
+## Managing Mappings with the Management API
+
+You can manage groups, workspace mappings, organization role mappings, and refreshes from your identity provider with an organization-scoped [Management API key](/guides/overview/auth/management-api-keys); a workspace-scoped key gets `403`. Enabling provisioning, rotating the SCIM API key, and turning on organization role mapping stay in the dashboard. All routes live under `https://openrouter.ai/api/v1/scim`:
+
+| Route | Purpose | Permissions |
+| --- | --- | --- |
+| [`GET /groups`](/api/api-reference/scim/list-scim-groups) | List groups your identity provider pushed | `scim:view` |
+| [`GET /group-mappings`](/api/api-reference/scim/list-scim-group-mappings) | List group-to-workspace mappings | `scim:view` |
+| [`POST /group-mappings`](/api/api-reference/scim/create-a-scim-group-mapping) | Map a group to a workspace | `scim:create` (plus `scim:view` to re-apply an existing mapping) |
+| [`GET /group-mappings/{id}`](/api/api-reference/scim/get-a-scim-group-mapping) | Read one mapping | `scim:view` |
+| [`PATCH /group-mappings/{id}`](/api/api-reference/scim/update-a-scim-group-mapping) | Change a mapping's role | `scim:view`, `scim:update` |
+| [`DELETE /group-mappings/{id}`](/api/api-reference/scim/delete-a-scim-group-mapping) | Remove a mapping | `scim:delete` |
+| [`GET /organization-role-mappings`](/api/api-reference/scim/list-scim-organization-role-mappings) | List group-to-organization-role mappings | `scim:view` |
+| [`POST /organization-role-mappings`](/api/api-reference/scim/create-a-scim-organization-role-mapping) | Map a group to an organization role | `scim:create` |
+| [`DELETE /organization-role-mappings/{id}`](/api/api-reference/scim/delete-a-scim-organization-role-mapping) | Remove an organization role mapping | `scim:delete` |
+| [`POST /sync-jobs`](/api/api-reference/scim/start-a-scim-directory-sync) | Refresh groups from your identity provider | `scim:create` |
+| [`GET /sync-jobs/{id}`](/api/api-reference/scim/get-scim-directory-sync-status) | Check a refresh's status | `scim:view` |
+
+`GET /groups` and `GET /group-mappings` are paginated with `offset` and `limit` (default 50, maximum 100), and every list returns `total_count`. Mapping changes made with the API appear in the [audit log](#audit-log) with the API key that made them.
+
+### Find a Group
+
+[List SCIM groups](/api/api-reference/scim/list-scim-groups) to get the `id` of a group. Filter by exact `display_name` or by `external_id`, the group's ID at your identity provider (such as its Entra ID object ID):
+
+```bash lines
+curl "https://openrouter.ai/api/v1/scim/groups?display_name=Engineering" \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+```json lines
+{
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "organization_id": "org_123456",
+      "external_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "display_name": "Engineering",
+      "created_at": "2025-08-24T10:30:00.000Z",
+      "updated_at": "2025-08-24T10:30:00.000Z"
+    }
+  ],
+  "total_count": 1
+}
+```
+
+If a group you just pushed is missing, [refresh groups](#refresh-groups-from-your-identity-provider) first.
+
+### Create a Mapping
+
+[Create a SCIM group mapping](/api/api-reference/scim/create-a-scim-group-mapping) with the group's `id`, the workspace ID, and a `role` of `member` or `admin`. Everyone in the group is granted the role in that workspace, as with [Creating a Mapping](#creating-a-mapping) in the dashboard.
+
+```bash lines
+curl -X POST https://openrouter.ai/api/v1/scim/group-mappings \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "scim_group_id": "SCIM_GROUP_ID",
+    "workspace_id": "WORKSPACE_ID",
+    "role": "member"
+  }'
+```
+
+The response's `data.id` is the mapping ID used by the other mapping routes. Creating a mapping that already exists with the same role succeeds and re-applies it to the group's members, as long as the key also has `scim:view`; without it, the retry returns `409`. Asking for a different role returns `409`, so [change the role](#change-a-mappings-role) instead.
+
+### List and Read Mappings
+
+[List SCIM group mappings](/api/api-reference/scim/list-scim-group-mappings) returns every mapping with its `id`, `scim_group_id`, `workspace_id` and `role`. [Get a SCIM group mapping](/api/api-reference/scim/get-a-scim-group-mapping) returns one.
+
+```bash lines
+curl https://openrouter.ai/api/v1/scim/group-mappings \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+### Change a Mapping's Role
+
+[Update the SCIM group mapping](/api/api-reference/scim/update-a-scim-group-mapping) with the new `role`. Members are updated to their new effective role, and the [highest role still wins](#changing-a-mappings-role).
+
+```bash lines
+curl -X PATCH https://openrouter.ai/api/v1/scim/group-mappings/MAPPING_ID \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "role": "admin" }'
+```
+
+### Remove a Mapping
+
+[Delete the SCIM group mapping](/api/api-reference/scim/delete-a-scim-group-mapping). The required `keep_members` query parameter makes the same choice as [Removing a Mapping](#removing-a-mapping) in the dashboard:
+
+- `keep_members=true`: **Keep members**
+- `keep_members=false`: **Remove members**
+
+`keep_members` has no default. A request without it returns `400`, so members are never removed by accident.
+
+```bash lines
+curl -X DELETE "https://openrouter.ai/api/v1/scim/group-mappings/MAPPING_ID?keep_members=true" \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+```json lines
+{
+  "deleted": true
+}
+```
+
+The delete returns `404` if the mapping doesn't exist in your organization. If the mapping has guardrail policies attached, it returns `403` unless the key also has `guardrails:update` and SCIM group policies are turned on for your organization, in which case the policies are removed along with the mapping.
+
+### Map Groups to Organization Roles
+
+Organization role mappings set a member's organization role (`admin` or `member`) from their groups, like the admin group you choose when you [set up provisioning](#set-up-provisioning). Turn on **Set organization roles from groups** in **SCIM settings** on the SCIM Mappings tab first; until then, creating or deleting an organization role mapping returns `409`. [List SCIM organization role mappings](/api/api-reference/scim/list-scim-organization-role-mappings) shows whether it is on in `role_mapping_enabled`.
+
+```bash lines
+curl https://openrouter.ai/api/v1/scim/organization-role-mappings \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+```json lines
+{
+  "data": [
+    {
+      "id": "scimgrm_2abc123",
+      "scim_group_id": "550e8400-e29b-41d4-a716-446655440000",
+      "scim_group_display_name": "Engineering",
+      "role": "member",
+      "precedence": 1,
+      "created_at": "2025-08-24T10:30:00.000Z",
+      "updated_at": "2025-08-24T10:30:00.000Z"
+    }
+  ],
+  "role_mapping_enabled": true,
+  "total_count": 1
+}
+```
+
+When a member is in several mapped groups, the mapping with the lowest `precedence` wins.
+
+[Create a SCIM organization role mapping](/api/api-reference/scim/create-a-scim-organization-role-mapping) to map a group. Its members get the role on the next sync from your identity provider.
+
+```bash lines
+curl -X POST https://openrouter.ai/api/v1/scim/organization-role-mappings \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "scim_group_id": "SCIM_GROUP_ID",
+    "role": "member"
+  }'
+```
+
+[Delete a SCIM organization role mapping](/api/api-reference/scim/delete-a-scim-organization-role-mapping) by its `id`. Deleting the last `admin` mapping returns `409`, so the organization always has a group that grants Admin.
+
+```bash lines
+curl -X DELETE https://openrouter.ai/api/v1/scim/organization-role-mappings/ROLE_MAPPING_ID \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+### Refresh Groups from Your Identity Provider
+
+[Start a SCIM directory sync](/api/api-reference/scim/start-a-scim-directory-sync) to do what **Refresh from IdP** does. The request returns `202` with the job and a `Location` header to poll. If a sync is already running, you get that job instead of a new one; reading it needs `scim:view`, otherwise the request returns `403`.
+
+```bash lines
+curl -X POST https://openrouter.ai/api/v1/scim/sync-jobs \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+```json lines
+{
+  "data": {
+    "id": "8a1b2c3d-4e5f-4a6b-9c7d-0e1f2a3b4c5d",
+    "status": "queued",
+    "synced_groups": null,
+    "deleted_groups": null,
+    "error_message": null,
+    "created_at": "2025-08-24T10:30:00.000Z",
+    "started_at": null,
+    "finished_at": null
+  }
+}
+```
+
+[Get the sync's status](/api/api-reference/scim/get-scim-directory-sync-status) until `status` is `succeeded` or `failed`. A succeeded job reports `synced_groups` and `deleted_groups`. A failed job's `error_message` is a message code for the failure. A succeeded job can also have an `error_message` of `external_ids_not_stored` or `external_ids_partially_stored`: its groups synced, but some or all members' identity-provider IDs weren't saved, so check it if you rely on those IDs.
+
+```bash lines
+curl https://openrouter.ai/api/v1/scim/sync-jobs/SYNC_JOB_ID \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
 
 ## Audit Log
 
