@@ -39,7 +39,7 @@ A project file beats your home file, matching how most tools treat local configu
 
 Two groups of settings don't follow this list everywhere:
 
-- **Administrator-only settings.** `ORI_REQUIRED_ORGANIZATION_ID`, `ORI_REQUIRED_WORKSPACE_ID`, `ORI_REQUIRED_REGION`, and `ORI_CREDENTIAL_STORAGE` are read only from macOS managed preferences and the machine policy file. Ori ignores them in your shell, a flag, or either `config.json`, and `ori doctor` names each copy it ignored. See [Configuring managed machines](#configuring-managed-machines).
+- **Administrator-only settings.** `ORI_REQUIRED_ORGANIZATION_ID`, `ORI_REQUIRED_WORKSPACE_ID`, `ORI_REQUIRED_REGION`, and `ORI_CREDENTIAL_STORAGE` are read only from macOS managed preferences, the machine policy file and, for the `ori` CLI, the settings it downloads from your workspace's Managed Machines page. Ori Desktop reads them only from the first two. Ori ignores them in your shell, a flag, or either `config.json`, and `ori doctor` names each copy it ignored. See [Configuring managed machines](#configuring-managed-machines).
 - **Settings that choose where a credential goes.** `ORI_OPENROUTER_BASE_URL`, `ORI_OPENROUTER_ENDPOINT`, `ORI_RELEASE_BASE_URL`, `ORI_OPENROUTER_OIDC_ISSUER`, and `ORI_OPENROUTER_OIDC_CLIENT_ID` are ignored in a project's `.ori/config.json`, so a cloned repository can't send your key or your sign-in somewhere else. Set them in your shell, `~/.ori/config.json`, or an administrator source.
 
 A missing file is fine, and a malformed one contributes nothing. A value Ori cannot make sense of is skipped per setting, so one bad entry does not discard the rest of a file, and the next source down answers instead.
@@ -113,6 +113,8 @@ Set `ORI_REQUIRED_ORGANIZATION_ID`, `ORI_REQUIRED_WORKSPACE_ID`, or both to requ
 - **`ORI_REQUIRED_ORGANIZATION_ID`.** Your OpenRouter organization ID. A personal key is refused even when the person who created it belongs to the organization.
 - **`ORI_REQUIRED_WORKSPACE_ID`.** An OpenRouter workspace UUID. Browser sign-in asks OpenRouter for a key in that workspace. When you set both keys, a key must match both.
 
+Saved on the Managed Machines page, either one reaches a machine only when Ori there downloads the workspace's settings with a key from that workspace, and a later download with another key can remove it, so it can't lock a machine on its own. Ori Desktop ignores the page's value. To lock a machine from the first sign-in, set them in managed preferences or the machine policy file.
+
 Ori looks the owner up live at least once per command, with a five-second timeout, and never saves the answer to disk. A failed lookup refuses the key; it doesn't fall back to an earlier answer. The restriction applies to Ori's own sign-in only. A credential that a harness gets through its own sign-in isn't checked, and Ori interns are unaffected.
 
 ### Lock Ori to one region
@@ -161,7 +163,7 @@ Run `ori auth` to see the account and region policy, which administrator sources
 
 Deploy an Ori release that understands a setting before you deploy the setting:
 
-- `ORI_REQUIRED_ORGANIZATION_ID` and `ORI_REQUIRED_WORKSPACE_ID` need Ori 0.15.1 or later. Earlier releases ignore them.
+- `ORI_REQUIRED_ORGANIZATION_ID` and `ORI_REQUIRED_WORKSPACE_ID` need Ori 0.15.1 or later. Earlier releases ignore them. Saved on the Managed Machines page, they need Ori 0.15.7 or later, the first release that downloads workspace settings.
 - `ORI_REQUIRED_REGION`, `ORI_CREDENTIAL_STORAGE`, `ORI_DISABLE_OIDC_LOGIN`, and the fixed Windows path need a release later than 0.15.5. A release that doesn't know `ORI_REQUIRED_REGION` reads it as a misspelled restriction and refuses every key, and one that doesn't know `ORI_CREDENTIAL_STORAGE` ignores it.
 
 Keep API keys and management credentials out of every profile and policy file.
@@ -210,7 +212,7 @@ Leave out `ORI_REQUIRED_WORKSPACE_ID` to allow any workspace in the organization
 
 ## Settings reference
 
-Every name below works as an environment variable, as an `env` entry in any config file, as a managed-preferences key, and in the machine policy file. The exceptions are the [administrator-only settings](#configuring-managed-machines), which work only in managed preferences and the machine policy file, and the settings that choose where a credential goes, which Ori ignores in a project's `.ori/config.json`.
+Every name below works as an environment variable, as an `env` entry in any config file, as a managed-preferences key, and in the machine policy file. The exceptions are the [administrator-only settings](#configuring-managed-machines), which work only in managed preferences, the machine policy file and the Managed Machines page, and the settings that choose where a credential goes, which Ori ignores in a project's `.ori/config.json`.
 
 <Note>
   Ori 0.14 and earlier read less than that. Config files and the machine policy file carry the update and installation settings plus the sign-in method Ori remembers, every other name comes from the environment only, and macOS managed preferences are not read at all, so a profile you deploy to those versions has no effect. Export the setting in the environment until the fleet is on a newer build.
@@ -246,7 +248,7 @@ Every name below works as an environment variable, as an `env` entry in any conf
 
 ### Administrator-only
 
-These settings work only in macOS managed preferences and the machine policy file. See [Configuring managed machines](#configuring-managed-machines).
+These settings work only in macOS managed preferences, the machine policy file and, for the `ori` CLI, the Managed Machines page. See [Configuring managed machines](#configuring-managed-machines).
 
 | Setting | Accepts | What it does |
 | --- | --- | --- |

@@ -366,7 +366,7 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 | `response_format` | string | No | Audio output format: `mp3`, `pcm`, or `wav`. Defaults to `pcm`. `wav` is supported only by Gemini TTS (24 kHz mono, up to 32 MiB of audio); other models return a 400 for it. HeyGen Voice and Gemini TTS don't support `mp3` and return a 400 for it. MiniMax returns `pcm` only after the whole clip is synthesized, while its `mp3` streams; MiniMax `pcm` clips longer than about 2.5 minutes return a 502, so use `mp3` or shorter inputs for long clips |
 | `output_delivery` | string | No | Audio delivery mode: `stream` (default) returns a raw audio byte stream; `url` stores the generated audio and returns a JSON response with a signed download `url` (expires after 24 hours), `expires_at`, and `media_type`. Falls back to raw audio streaming when zero-data-retention applies or the request has no workspace |
 | `speed` | number | No | Playback speed multiplier. Honored by models that support it (e.g., OpenAI TTS). Other providers either ignore it or return a 400 for a non-default value when the model has no speed control. Defaults to `1.0` |
-| `input_references` | array | No | Reference content for stateless voice cloning or voice design: one to three `input_audio` parts (each optionally paired with a `text` transcript), optionally plus one `image_url` scene image on providers that support it, or exactly one `image_url` part on its own. See [Voice Cloning](#voice-cloning) below |
+| `input_references` | array | No | Reference content for stateless voice cloning or voice design: one to three `input_audio` parts (each optionally paired with a `text` transcript), optionally plus one `image_url` scene image on providers that support it, exactly one `image_url` part on its own, or exactly one `video_url` part on its own. See [Voice Cloning](#voice-cloning) below |
 | `provider` | object | No | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`), data policy routing preferences (`zdr`, `data_collection`), and provider-specific passthrough options under `provider.options`. With `zdr: true`, the request only routes to [Zero Data Retention](/guides/features/zdr) endpoints |
 | `user` | string | No | Stable identifier for your end-user, forwarded to Broadcast and private logging as the end-user ID; never sent to the provider |
 | `session_id` | string | No | Unique identifier (max 256 characters) for grouping related requests in Broadcast and private logging; never sent to the provider. Overrides the `x-session-id` header if both are set. |
@@ -526,12 +526,30 @@ Some models can design a voice from a picture instead of an audio sample. Send e
 
 Seed Audio's voice-design mode accepts only an image, with no `input_audio` clips alongside it; providers with `supports_image_reference` and `supports_voice_cloning` take one image together with the clips (see [Scene Image](#scene-image)). `@AudioN` placeholders are rejected when no audio clip is present.
 
+#### Video References
+
+Some models, such as [Seed Audio 1.5](https://openrouter.ai/bytedance-seed/seed-audio-1-5), generate audio for a video: speech, sound effects and ambience matched to the footage, with the same length as the clip. Send exactly one `video_url` part, with no other parts, as a public `http(s)` URL. The provider downloads the video itself; OpenRouter does not fetch it, and data URIs are rejected with a 400. Use `input` to describe the sound you want:
+
+```json lines
+{
+  "model": "bytedance-seed/seed-audio-1-5",
+  "input": "A rabbit wakes up in a sunny meadow and stretches, birds singing nearby.",
+  "response_format": "mp3",
+  "input_references": [
+    { "type": "video_url", "video_url": { "url": "https://example.com/clips/meadow.mp4" } }
+  ]
+}
+```
+
+Endpoints that accept a video list `video` in the model's `input_modalities` and bill the generated seconds at their video rate, shown as a separate line in the model's pricing; `pricing.completion` reports only the rate without video. A video cannot be combined with `input_audio`, `image_url` or `text` parts, or with `voice`.
+
 #### Limits and Requirements
 
 - Supported audio formats for reference clips are provider-specific.
-- `input_references` accepts one to three `input_audio` parts (each optionally paired with a `text` transcript), at most one `image_url` part, or both together on providers that support it; two images are rejected. An empty array is treated as no reference.
-- Each inline reference is limited to 20 MiB of base64 (15 MiB of decoded media); a larger `data` value is rejected with a 400. Remote downloads are capped at the same 15 MiB and a larger file is rejected with a 413.
-- Remote `url` values must be public `http(s)` URLs of at most 2048 characters. OpenRouter fetches them server-side and forwards only the bytes, never the URL.
+- `input_references` accepts one to three `input_audio` parts (each optionally paired with a `text` transcript), at most one `image_url` part, or both together on providers that support it; two images are rejected. A `video_url` part must be the only part. An empty array is treated as no reference.
+- Each inline audio or image reference is limited to 20 MiB of base64 (15 MiB of decoded media); a larger `data` value is rejected with a 400. Remote downloads are capped at the same 15 MiB and a larger file is rejected with a 413.
+- Remote audio and image `url` values must be public `http(s)` URLs of at most 2048 characters. OpenRouter fetches them server-side and forwards only the bytes, never the URL.
+- A `video_url` URL is also limited to 2048 characters, but OpenRouter does not fetch it: the provider receives the URL as sent and downloads the video itself, so do not send a URL whose query string carries credentials you would not share with the provider.
 - A `text` transcript is limited to 10,000 characters.
 - Seed Audio 1.0 treats both `voice` (a Seed speaker ID) and `input_references` as the reference voice, so a request that sends both is rejected with a 400. Use one or the other.
 
@@ -770,7 +788,7 @@ else:
 
 ## Pricing
 
-Most TTS models are priced **per character** of input text. Some audio generation models, such as Seed Audio 1.0, are priced **per second** of generated audio instead. Pricing varies by model and provider. You can check the per-character or per-second cost for each model on the [Models page](/guides/overview/models) or via the [Models API](/api/api-reference/models/list-all-models-and-their-properties), where per-second models report their rate under `pricing.completion`.
+Most TTS models are priced **per character** of input text. Some audio generation models, such as Seed Audio 1.0, are priced **per second** of generated audio instead. Pricing varies by model and provider. You can check the per-character or per-second cost for each model on the [Models page](/guides/overview/models) or via the [Models API](/api/api-reference/models/list-all-models-and-their-properties), where per-second models report their rate under `pricing.completion`. That rate excludes video: a request with a [video reference](#video-references) bills at the endpoint's separate video rate (for Seed Audio 1.5, $0.015 per second instead of $0.0025), shown as its own line in the model's pricing. Before the request runs, OpenRouter checks your balance against the longest audio the model can generate (360 seconds, $5.40 at the video rate). You are billed only for the seconds generated, so a 10-second clip costs $0.15, but the request needs enough credit to cover the full check.
 
 ## OpenAI SDK Compatibility
 
