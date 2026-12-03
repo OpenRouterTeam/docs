@@ -548,7 +548,7 @@ Control output dimensions with `resolution`, `aspect_ratio`, or the convenience 
 }
 ```
 
-- `resolution`: normalized tier (`512`, `768`, `1K`, `1.5K`, `2K`, `4K`). Concrete pixel dimensions are derived per-provider.
+- `resolution`: normalized tier (`512`, `768`, `1K`, `1.5K`, `2K`, `2.5K`, `3.5K`, `4K`, `8K`). Concrete pixel dimensions are derived per-provider.
 - `aspect_ratio`: normalized ratio. Pass `auto` to let the provider choose. Common values include `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `5:4`, and extended ratios like `1:2`, `2:1`, `1:4`, `4:1`, `1:8`, `8:1`, `9:21`, `21:9`. Providers clamp to their supported subset. Check the model's `supported_parameters` for accepted values.
 - `size`: convenience shorthand. Pass a tier (`"2K"`) or explicit pixels (`"2048x2048"`). A tier size is equivalent to setting `resolution` and combines with `aspect_ratio`. Explicit pixel sizes are provider-dependent: providers that accept them treat the value as authoritative and reject a mismatched `resolution` or `aspect_ratio` alongside it with a 400. xAI and Sourceful V2/V2.5 reject explicit pixel sizes (use `resolution` and `aspect_ratio` there); Sourceful V2.6 supports them within its dimension limits and does not allow combining them with `resolution` or `aspect_ratio`.
 
@@ -566,7 +566,8 @@ Check the model's `supported_parameters` to see which values each endpoint accep
 }
 ```
 
-- `quality` &mdash; `auto`, `low`, `medium`, or `high`. Providers without a quality knob ignore this.
+- `quality` &mdash; `auto`, `low`, `medium`, `high`, `xhigh`, or `max`. Providers without a quality knob ignore this.
+  - `black-forest-labs/flux-3-1-image` accepts only `low` and `high`, and returns a 400 for other values. `low` selects Black Forest Labs' `fast` mode and `high` selects its `quality` mode. Omitting `quality` uses `high`. The model accepts the `1K`, `1.5K`, `2K`, `2.5K`, `3.5K` and `4K` resolution tiers, defaults to `1K`, and bills a flat per-image price for each mode and tier.
 - `output_format` &mdash; `png`, `jpeg`, `webp`, `svg` (vectorization models only), or `gif` (animation-capable models only, e.g. OpenAI gpt-image-2.6). If omitted, the provider's default applies.
 - `frame_count` and `frame_duration_ms` &mdash; animation length (2-64 frames; each model accepts its own range and returns its own error for values outside it) and per-frame display time (20-2000 ms) when `output_format` is `gif`. Ignored by models that do not produce animations. OpenAI renders every frame onto one sprite sheet with a fixed pixel budget, so a bare `aspect_ratio` is shaped to the largest frame that fits (for example `1:1` at 9 frames is 928x928); an explicit `size` is forwarded as-is and can be rejected upstream when the sheet does not fit.
 - `markup` &mdash; a transparent PNG overlay (same dimensions as the first reference image) that marks where an edit applies. Image-to-image only; honored by models with markup-guided editing (OpenAI gpt-image-2.6).
@@ -1140,10 +1141,10 @@ Paid Image API requests are subject to your account credit balance, per-key cred
 | `model` | string | Yes | Model slug (e.g. `bytedance-seed/seedream-4.5`) |
 | `prompt` | string | Yes | Text description of the desired image |
 | `n` | integer | No | Upper bound on images to generate (1-10); providers may return fewer, and single-image providers reject `n > 1` |
-| `resolution` | string | No | Resolution tier (`512`, `768`, `1K`, `1.5K`, `2K`, `4K`) |
+| `resolution` | string | No | Resolution tier (`512`, `768`, `1K`, `1.5K`, `2K`, `2.5K`, `3.5K`, `4K`, `8K`) |
 | `aspect_ratio` | string | No | Aspect ratio (`1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `1:4`, `4:1`, etc.) |
 | `size` | string | No | Convenience shorthand &mdash; a tier, or explicit pixels (`"2048x2048"`) where the provider accepts them (xAI and Sourceful V2/V2.5 reject pixel sizes with a 400; Sourceful V2.6 accepts them within its dimension limits) |
-| `quality` | string | No | `auto`, `low`, `medium`, or `high` |
+| `quality` | string | No | `auto`, `low`, `medium`, `high`, `xhigh`, or `max` |
 | `output_format` | string | No | `png`, `jpeg`, `webp`, `svg`, or `gif`. When omitted, the provider default applies. |
 | `frame_count` | integer | No | Animation frames (2-64) for `gif` output; animation-capable models only, each with its own accepted range |
 | `frame_duration_ms` | integer | No | Per-frame display time (20-2000 ms) for `gif` output |
