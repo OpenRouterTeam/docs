@@ -983,6 +983,12 @@ If you have ZDR enforcement enabled (either via [account settings](https://openr
 - Ensure your prompt is appropriate and within model guidelines
 - Check that any reference images are accessible and in supported formats
 
+**Submit returns `402` while your balance is positive?**
+- Each video job holds its estimated cost against your [in-flight spending budget](/api_reference/limits#in-flight-spending-budget) from submit until the job finishes, so jobs that are still rendering count against it
+- If `error.metadata.reason` is `in_flight_budget_exhausted`, wait for the `Retry-After` header and retry, or let running jobs finish first
+- If `error.metadata.reason` is `weight_exceeds_budget`, this one job costs more than your whole budget: add credits, or, on models whose price depends on `duration` and `resolution`, request a shorter or lower-resolution video (upscale models such as FLUX Video Upscale use a fixed estimate, so only adding credits helps)
+- `GET /api/v1/key` (`limit_remaining` and `effective_budget`) rules out a key limit or configured budget, but does not show in-flight capacity: you can see headroom there and still get `in_flight_budget_exhausted` while other jobs render
+
 **Model not found?**
 - Use the [Video Models API](#via-the-video-models-api) or the [Models page](/guides/overview/models) to find available video generation models
 - Verify the model slug is correct (e.g., `google/veo-3.1`)
