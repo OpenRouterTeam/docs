@@ -17,14 +17,6 @@ icon: file-pdf
 sidebarTitle: PDFs
 ---
 
-import {
-  API_KEY_REF,
-  DEFAULT_PDF_ENGINE,
-  MISTRAL_OCR_USER_COST_PER_1K_PAGE_DOLLARS as MISTRAL_OCR_COST,
-  MISTRAL_OCR_US_USER_COST_PER_1K_PAGE_DOLLARS as MISTRAL_OCR_US_COST,
-  PDFParserEngine,
-} from '/snippets/exports/constants.mdx';
-
 OpenRouter supports PDF processing through the [Responses API](/api_reference/responses/overview) (`/api/v1/responses`) and Chat Completions (`/api/v1/chat/completions`). On the Responses API, PDFs can be sent as **direct URLs** (`file_url`) or **base64-encoded data URLs** (`file_data`) in the `input` array, via the `input_file` content type; on Chat Completions they go in a `file` content part. This feature works on **any** model on OpenRouter. The examples on this page use the Responses API except where noted.
 
 **URL support**: Send publicly accessible PDFs directly without downloading or encoding **Base64 support**: Required for local files or private documents that aren't publicly accessible
@@ -58,9 +50,9 @@ To configure PDF processing, use the `plugins` parameter in your request. OpenRo
 
 OpenRouter provides several PDF processing engines:
 
-1. <code>"{PDFParserEngine.MistralOCR}"</code>: Best for scanned documents or PDFs with images (\${MISTRAL_OCR_COST} per 1,000 pages). Requests pinned to the US data region use Mistral's US regional endpoint and the US rate (\${MISTRAL_OCR_US_COST} per 1,000 pages), which includes Mistral's 10% regional upcharge.
-2. <code>"{PDFParserEngine.CloudflareAI}"</code>: Converts PDFs to markdown using Cloudflare Workers AI (Free).
-3. <code>"{PDFParserEngine.Native}"</code>: Only available for models that support file input natively (charged as input tokens).
+1. <code>"mistral-ocr"</code>: Best for scanned documents or PDFs with images (\$2 per 1,000 pages). Requests pinned to the US data region use Mistral's US regional endpoint and the US rate (\$2.2 per 1,000 pages), which includes Mistral's 10% regional upcharge.
+2. <code>"cloudflare-ai"</code>: Converts PDFs to markdown using Cloudflare Workers AI (Free).
+3. <code>"native"</code>: Only available for models that support file input natively (charged as input tokens).
 
 <Info>
   The `"pdf-text"` engine is deprecated and automatically redirected to `"cloudflare-ai"`. Existing requests using `"pdf-text"` will continue to work.
@@ -70,11 +62,11 @@ OpenRouter provides several PDF processing engines:
   OCR costs apply to all requests, including BYOK. OpenRouter uses its own Mistral key for OCR (not your BYOK key), so the per-page fee is always billed to your OpenRouter account.
 </Warning>
 
-If you don't explicitly specify an engine, OpenRouter will default first to the model's native file processing capabilities, and if that's not available, we will use the <code>"{DEFAULT_PDF_ENGINE}"</code> engine.
+If you don't explicitly specify an engine, OpenRouter will default first to the model's native file processing capabilities, and if that's not available, we will use the <code>"mistral-ocr"</code> engine.
 
 ## OCR Image Limits
 
-When the <code>"{PDFParserEngine.MistralOCR}"</code> engine extracts images from a PDF, OpenRouter requests at most **8 images per PDF** from Mistral via the OCR API's `image_limit` parameter, and forwards no more than 8 images per request to the downstream model. Surplus images are dropped while all extracted text is preserved in full.
+When the <code>"mistral-ocr"</code> engine extracts images from a PDF, OpenRouter requests at most **8 images per PDF** from Mistral via the OCR API's `image_limit` parameter, and forwards no more than 8 images per request to the downstream model. Surplus images are dropped while all extracted text is preserved in full.
 
 This cap exists because per-prompt image limits vary significantly across providers. Some reject requests with more than 8 images outright, and even providers with higher caps often fail with context-length errors when a long PDF emits one image per page. Capping at 8 keeps requests within the limits of every supported provider.
 
@@ -1162,7 +1154,7 @@ Chat Completions returns the parsed file as a reusable `file` annotation on the 
 
 If OpenRouter successfully parses your PDF but every inference provider then fails to generate a completion, the error response still includes the parsed annotations under `error.metadata.file_annotations`. The shape matches the success-path `FileAnnotation` documented above, so you can hand the same array straight back to OpenRouter on a retry to skip re-parsing.
 
-This applies to the <code>"{PDFParserEngine.MistralOCR}"</code> and <code>"{PDFParserEngine.CloudflareAI}"</code> engines, which parse the PDF before sending it to a model. The <code>"{PDFParserEngine.Native}"</code> engine doesn't produce annotations because the file is forwarded directly to the model.
+This applies to the <code>"mistral-ocr"</code> and <code>"cloudflare-ai"</code> engines, which parse the PDF before sending it to a model. The <code>"native"</code> engine doesn't produce annotations because the file is forwarded directly to the model.
 
 ```json lines
 {
