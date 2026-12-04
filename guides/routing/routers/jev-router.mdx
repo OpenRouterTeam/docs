@@ -443,7 +443,7 @@ For example, `models: ["anthropic/*"]` prefers Anthropic, but can fall back to a
 - **Exclusions are never ignored.** If `excluded_models` removes every pool model, the request fails with `404` instead of routing to an excluded model.
 - **The lists can lower the capability tier.** When a hard request needs stronger models than the lists leave, the router can lower its capability requirement. The stage reports this as `list_tier_cap`; it is not the `low`/`medium`/`high` cost tier.
 
-If no eligible model remains in the pool, the request fails with `404`. The error names the fields you sent, such as `widen allowed_models` or `remove excluded_models`.
+If your restrictions leave no eligible model, the request fails with `404`, and the error names the fields you sent, such as `widen allowed_models` or `remove excluded_models`. If no eligible pool model's context length or `max_prompt_tokens` can fit the input (at least 20% of the input when input compression is enabled), the request fails with `400`.
 
 ## Seeing what the router did
 
@@ -660,8 +660,8 @@ Jev Router is available only in the global data region and only in workspaces th
 
 | Status | Examples |
 | --- | --- |
-| `400` | Unknown cost tier or plugin field, unsupported reasoning settings, regional routing, or combining router models. |
-| `404` | No eligible model remains after applying model preferences and request requirements, or you don't have access to the router. |
+| `400` | Unknown cost tier or plugin field, unsupported reasoning settings, regional routing, combining router models, or an input that no eligible pool model's context length or `max_prompt_tokens` can fit (at least 20% of the input when input compression is enabled; sets `error_type: context_length_exceeded` on surfaces that emit `error_type`). |
+| `404` | No eligible model remains after applying model preferences and request requirements other than context length or `max_prompt_tokens`, or you don't have access to the router. |
 | `503` | Jev Router is unavailable. |
 
 ## Related
