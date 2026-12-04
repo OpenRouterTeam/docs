@@ -607,6 +607,8 @@ Pass one or more reference images via `input_references` to edit an existing ima
 }
 ```
 
+Some models also limit the size of each reference image: `min_edge` is the smallest accepted shorter side in pixels, and `max_pixels` is the largest accepted width × height. When a field is absent, the catalog does not advertise that limit; the provider may still reject an image outside its own limits. For example, once its endpoint declares them, FLUX.3 klein lists `{ "type": "range", "min": 0, "max": 10, "min_edge": 256, "max_pixels": 16777216 }`.
+
 To list all models that accept `input_references` along with each model's allowed `min` and `max` reference count (`min: 1` indicates an edit model that requires at least one source image), filter `GET /api/v1/images/models` by `supported_parameters.input_references`:
 
 <CodeGroup>
