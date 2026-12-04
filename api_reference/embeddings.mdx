@@ -941,62 +941,49 @@ func main() {
 
 </CodeGroup>
 
-```text title="Output"
+Example `data` array with selected fields:
+
+```json title="Output"
 [
   {
-    id: "cohere/embed-5-fast",
-    canonical_slug: "cohere/embed-5-fast-20261029",
-    hugging_face_id: null,
-    name: "Cohere: Embed 5 Fast",
-    created: 1793739025,
-    description: "Embed 5 Fast is the lower-latency, cost-efficient tier of Cohere's Embed 5 family of multimodal embedding models (about 1B parameters). It embeds text, images, and interleaved text and image content...",
-    context_length: 128000,
-    architecture: {
-      modality: "text+image->embeddings",
-      input_modalities: [Array ...],
-      output_modalities: [Array ...],
-      tokenizer: "Cohere",
-      instruct_type: null,
+    "id": "cohere/embed-5-fast",
+    "canonical_slug": "cohere/embed-5-fast-20261029",
+    "hugging_face_id": null,
+    "context_length": 128000,
+    "architecture": {
+      "input_modalities": ["text", "image"],
+      "output_modalities": ["embeddings"]
     },
-    pricing: {
-      prompt: "0.00000008",
-      completion: "0",
-      image_token: "0.0000004",
-    },
-    top_provider: {
-      context_length: 128000,
-      max_completion_tokens: null,
-      is_moderated: true,
-    },
-    per_request_limits: null,
-    supported_parameters: [],
-    default_parameters: {},
-    supported_voices: null,
-    knowledge_cutoff: null,
-    expiration_date: null,
-    links: {
-      details: "/api/v1/models/cohere/embed-5-fast-20261029/endpoints",
-    },
-    endpoints: [ "/api/v1/embeddings" ],
-    input_modalities: [
+    "endpoints": ["/api/v1/embeddings"],
+    "input_modalities": [
       {
-        type: "text",
-        supported_inputs: { max_context_length: { value: 128000, unit: "token" } },
+        "type": "text",
+        "supported_inputs": {
+          "max_context_length": { "value": 128000, "unit": "token" }
+        }
       },
-      { type: "image" },
-    ],
-    output_modalities: [
       {
-        type: "embeddings",
-        supported_parameters: {
-          encoding_format: { type: "enum", values: [ "float", "base64" ] },
-        },
-      },
+        "type": "image"
+      }
     ],
-  }, {
-    id: "cohere/embed-5-pro",
-    canonical_slug: "cohere/embed-5-pro-20261029",
-    hugging_face_id: null,
+    "output_modalities": [
+      {
+        "type": "embeddings",
+        "supported_parameters": {
+          "encoding_format": {
+            "type": "enum",
+            "values": ["float", "base64"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "cohere/embed-5-pro",
+    "canonical_slug": "cohere/embed-5-pro-20261029",
+    "hugging_face_id": null
+  }
+]
 ```
 
 Entries can also include optional top-level typed `input_modalities` (including `max_context_length` on `text` inputs when published) and `output_modalities` (with `supported_parameters.encoding_format`) alongside the existing `architecture` fields; check that the arrays are present before iterating over them.

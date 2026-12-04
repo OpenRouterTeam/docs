@@ -28,10 +28,6 @@ OpenRouter supports both **direct URLs** and **base64-encoded data URLs** for vi
 **Important:** Video URL support varies by provider. OpenRouter only sends video URLs to providers that explicitly support them. For example, Google Gemini on AI Studio only supports YouTube links (not Vertex AI).
 </Info>
 
-<Warning>
-**API Only:** Video inputs are currently only supported via the API. Video uploads are not available in the OpenRouter chatroom interface at this time.
-</Warning>
-
 ## Video Inputs
 
 You can send video files to compatible models through the [Responses API](/api_reference/responses/overview) (`/api/v1/responses`) using the `input_video` content type. The `video_url` can be either a URL or a base64-encoded data URL. Only models with video processing capabilities handle these requests.
@@ -232,47 +228,32 @@ curl https://openrouter.ai/api/v1/responses \
 
 </CodeGroup>
 
-```text title="Output"
+Example Responses API output with selected fields:
+
+```json title="Output"
 {
-  background: false,
-  completedAt: 1794950523,
-  createdAt: 1794950518,
-  error: null,
-  frequencyPenalty: 0,
-  id: "gen-1794950518-s8gKcRZEJ7WZ5t2P6qJZ",
-  incompleteDetails: null,
-  instructions: null,
-  maxOutputTokens: null,
-  maxToolCalls: null,
-  metadata: {},
-  model: "google/gemini-2.5-flash",
-  object: "response",
-  output: [
+  "id": "gen-1794950518-s8gKcRZEJ7WZ5t2P6qJZ",
+  "object": "response",
+  "created_at": 1794950518,
+  "completed_at": 1794950523,
+  "model": "google/gemini-2.5-flash",
+  "status": "completed",
+  "output": [
     {
-      content: [Array ...],
-      id: "msg_tmp_ybefuitna0f",
-      role: "assistant",
-      status: "completed",
-      type: "message",
+      "id": "msg_tmp_ybefuitna0f",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "The video shows Rick Astley singing and dancing in the music video for Never Gonna Give You Up.",
+          "annotations": []
+        }
+      ]
     }
-  ],
-  parallelToolCalls: true,
-  presencePenalty: 0,
-  previousResponseId: null,
-  promptCacheKey: null,
-  promptCacheOptions: null,
-  reasoning: null,
-  safetyIdentifier: null,
-  serviceTier: "default",
-  status: "completed",
-  store: false,
-  temperature: 1,
-  text: {
-    format: {
-      type: "text",
-    },
-  },
-  toolChoice: "auto",
+  ]
+}
 ```
 
 ### Using Base64 Encoded Videos
@@ -418,7 +399,7 @@ console.log(data);
 ### Video Processing Mode
 
 <Note>
-Video processing modes are currently a **Google Gemini** feature. When a processing mode is set, OpenRouter routes the request to an endpoint that supports it. Other providers ignore the `processing` field.
+Video processing modes are currently a **Google Gemini** feature. When you set a processing mode, OpenRouter filters out endpoints known not to support it if other endpoints remain. If that would remove every endpoint, OpenRouter keeps the original candidates, so the request can still reach an endpoint that doesn't support the mode. Other providers ignore the `processing` field.
 </Note>
 
 Google Gemini's [agentic video understanding](https://ai.google.dev/gemini-api/docs/video-understanding#agentic-video) lets the model dynamically navigate a video, loading only the frames, transcript, and audio it needs based on your prompt, instead of sampling the whole video at a fixed frame rate.
@@ -590,47 +571,32 @@ curl https://openrouter.ai/api/v1/responses \
 
 </CodeGroup>
 
-```text title="Output"
+Example Responses API output with selected fields:
+
+```json title="Output"
 {
-  id: "gen-1794950603-wHQbBrFr2beyWCOFlF9O",
-  object: "response",
-  created_at: 1794950603,
-  model: "google/gemini-2.5-flash",
-  status: "completed",
-  completed_at: 1794950631,
-  output: [
+  "id": "gen-1794950603-wHQbBrFr2beyWCOFlF9O",
+  "object": "response",
+  "created_at": 1794950603,
+  "completed_at": 1794950631,
+  "model": "google/gemini-2.5-flash",
+  "status": "completed",
+  "output": [
     {
-      id: "msg_tmp_t8n7r209dmg",
-      type: "message",
-      role: "assistant",
-      status: "completed",
-      content: [Array ...],
+      "id": "msg_tmp_t8n7r209dmg",
+      "type": "message",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "The Metropolitan Cathedral of Rio de Janeiro is about 75 meters tall.",
+          "annotations": []
+        }
+      ]
     }
-  ],
-  error: null,
-  incomplete_details: null,
-  access_programs: null,
-  tools: [],
-  tool_choice: "auto",
-  parallel_tool_calls: true,
-  max_output_tokens: null,
-  temperature: 1,
-  top_p: 1,
-  presence_penalty: 0,
-  frequency_penalty: 0,
-  top_logprobs: 0,
-  max_tool_calls: null,
-  metadata: {},
-  background: false,
-  previous_response_id: null,
-  service_tier: "default",
-  truncation: "disabled",
-  store: false,
-  instructions: null,
-  text: {
-    format: {
-      type: "text",
-    },
+  ]
+}
 ```
 
 #### Chat Completions API
@@ -792,47 +758,31 @@ curl https://openrouter.ai/api/v1/chat/completions \
 
 </CodeGroup>
 
-```text title="Output"
+Example Chat Completions API output with selected fields:
+
+```json title="Output"
 {
-  id: "gen-1794950680-TK3AV7Rt07WL0UkqPB4U",
-  object: "chat.completion",
-  created: 1794950680,
-  model: "google/gemini-2.5-flash",
-  provider: "Google AI Studio",
-  system_fingerprint: null,
-  service_tier: "default",
-  choices: [
+  "id": "gen-1794950680-TK3AV7Rt07WL0UkqPB4U",
+  "object": "chat.completion",
+  "created": 1794950680,
+  "model": "google/gemini-2.5-flash",
+  "provider": "Google AI Studio",
+  "choices": [
     {
-      index: 0,
-      logprobs: null,
-      finish_reason: "stop",
-      native_finish_reason: "STOP",
-      message: [Object ...],
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "The Metropolitan Cathedral of Rio de Janeiro is about 75 meters tall."
+      }
     }
   ],
-  usage: {
-    prompt_tokens: 10,
-    completion_tokens: 10,
-    total_tokens: 20,
-    cost: 0.00002557,
-    is_byok: false,
-    prompt_tokens_details: {
-      cached_tokens: 9,
-      cache_write_tokens: 0,
-      audio_tokens: 0,
-      video_tokens: 0,
-    },
-    cost_details: {
-      upstream_inference_cost: 0.00002557,
-      upstream_inference_prompt_cost: 5.7e-7,
-      upstream_inference_completions_cost: 0.000025,
-    },
-    completion_tokens_details: {
-      reasoning_tokens: 0,
-      image_tokens: 0,
-      audio_tokens: 0,
-    },
-  },
+  "usage": {
+    "prompt_tokens": 10,
+    "completion_tokens": 10,
+    "total_tokens": 20
+  }
+}
 ```
 
 #### Response handling per API
