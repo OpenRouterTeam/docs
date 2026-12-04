@@ -530,6 +530,8 @@ Cache prices are first-class SKUs in a modality's `pricing` array. Multiple entr
 
 `ttl_seconds` is the cache lifetime the price applies to. It is a qualifier field, not part of the `type` string, so providers can add lifetimes without expanding the pricing type enum. `implicit` marks provider-initiated caching that the request does not ask for and defaults to `false`. Explicit and implicit cache modes can coexist on one model.
 
+An explicit `cache_write` with no `ttl_seconds` or with `ttl_seconds: 300` is the 5-minute write price, and one with `ttl_seconds: 3600` is the 1-hour write price. OpenRouter currently ingests the base 1-hour price from V2 feeds only for Alibaba; overrides on a 1-hour entry, and 1-hour entries from other providers, are accepted but ignored. Other lifetimes and implicit writes are accepted but not billed.
+
 Cache pricing is input-side. Prompt caching stores and re-reads input tokens, so cache entries belong on input modality entries and never on outputs. The word `write` describes writing to the prompt cache, not generated output.
 
 Cache prices are base entries, not overrides. Overrides remain reserved for request-conditional pricing on generation parameters. A provider may take TTL as a request parameter and the price is still modeled as a cache SKU rather than an override. A cache entry may itself carry overrides for genuinely request-conditional pricing, such as a long-context tier raising the cache write rate, but never for TTL differences.
