@@ -1064,7 +1064,7 @@ OpenRouter also deletes provider-side files, whatever `upstream.status` says:
 
 This includes input left behind by a submission that failed.
 
-`upstream` is left out when no provider was assigned. A `200` means every cleanup step finished, and a later `GET` returns `404`. A `5xx` means cleanup stopped part-way. Send the same request again to resume.
+`upstream` is left out when no provider was assigned. A `200` means your OpenRouter-stored batch data and any native upstream batch record were deleted, and a later `GET` returns `404`; if a provider's file-deletion API fails transiently, OpenRouter retries upstream file cleanup in the background for up to 30 days (or until the original BYOK key is removed, if you delete that key earlier). A `5xx` means local cleanup, native batch deletion, or saving the background retry marker stopped part-way (even if local artifacts were already removed). Send the same request again to resume.
 
 Deleting a batch does not refund it. Billing, generation, and audit records stay. To delete a BYOK batch, the provider key it ran on must still be enabled. Otherwise the request returns `409`.
 
