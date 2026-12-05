@@ -261,7 +261,12 @@ if (response.status !== 'completed') {
 }
 
 const message = response.output.find((item) => item.type === 'message');
-console.log(message?.content.find((part) => part.type === 'output_text')?.text);
+const text = message?.content.find((part) => part.type === 'output_text')?.text;
+if (!text) {
+  // A completed response can still carry no text. Handle it instead of showing a blank.
+  throw new Error(`Empty reply (response ${response.id})`);
+}
+console.log(text);
 ```
 
 ```python title="Python" lines
@@ -278,8 +283,15 @@ with OpenRouter(api_key=os.getenv("OPENROUTER_API_KEY")) as client:
         message = response.error.message if response.error else f"Response ended as {response.status}"
         raise RuntimeError(message)
 
-    message = next(item for item in response.output if item.type == "message")
-    print(next(part.text for part in message.content if part.type == "output_text"))
+    text = "".join(
+        part.text
+        for item in response.output if item.type == "message"
+        for part in item.content if part.type == "output_text"
+    )
+    if not text:
+        # A completed response can still carry no text. Handle it instead of showing a blank.
+        raise RuntimeError(f"Empty reply (response {response.id})")
+    print(text)
 ```
 
 ```go title="Go" lines
@@ -340,12 +352,14 @@ func main() {
 			continue
 		}
 		for _, part := range item.Content {
-			if part.Type == "output_text" {
+			if part.Type == "output_text" && part.Text != "" {
 				fmt.Println(part.Text)
 				return
 			}
 		}
 	}
+	// A completed response can still carry no text. Handle it instead of showing a blank.
+	log.Fatal("Empty reply")
 }
 
 ```
@@ -357,7 +371,7 @@ curl -sS https://openrouter.ai/api/v1/responses \
   -d '{
   "model": "~openai/gpt-sol-latest",
   "input": "What is the meaning of life?"
-}' | jq -er 'if .status != "completed" then error(.error.message // "Response ended as \(.status)") else .output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text end'
+}' | jq -er 'if .status != "completed" then error(.error.message // "Response ended as \(.status)") else [.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text] | join("") | if . == "" then error("Empty reply") else . end end'
 ```
 
 </CodeGroup>
@@ -625,6 +639,16 @@ async function main() {
     input: 'What is the meaning of life?',
   });
 
+  if (response.status !== 'completed') {
+    throw new Error(
+      response.error?.message ??
+        `Response ended as ${response.status}${response.incomplete_details ? `: ${response.incomplete_details.reason}` : ''}`,
+    );
+  }
+  if (!response.output_text) {
+    // A response can carry no text. Handle it instead of showing a blank.
+    throw new Error(`Empty reply (response ${response.id})`);
+  }
   console.log(response.output_text);
 }
 
@@ -648,6 +672,14 @@ response = client.responses.create(
   input="What is the meaning of life?"
 )
 
+if response.status != "completed":
+    if response.error:
+        raise RuntimeError(response.error.message)
+    reason = f": {response.incomplete_details.reason}" if response.incomplete_details else ""
+    raise RuntimeError(f"Response ended as {response.status}{reason}")
+if not response.output_text:
+    # A response can carry no text. Handle it instead of showing a blank.
+    raise RuntimeError(f"Empty reply (response {response.id})")
 print(response.output_text)
 ```
 
@@ -681,6 +713,10 @@ func main() {
 	defer resp.Body.Close()
 
 	var response struct {
+		Status            string `json:"status"`
+		IncompleteDetails *struct {
+			Reason string `json:"reason"`
+		} `json:"incomplete_details"`
 		Error *struct {
 			Message string `json:"message"`
 		} `json:"error"`
@@ -695,8 +731,14 @@ func main() {
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		log.Fatal(err)
 	}
-	if response.Error != nil {
-		log.Fatal(response.Error.Message)
+	if response.Status != "completed" {
+		if response.Error != nil {
+			log.Fatal(response.Error.Message)
+		}
+		if response.IncompleteDetails != nil {
+			log.Fatalf("Response ended as %s: %s", response.Status, response.IncompleteDetails.Reason)
+		}
+		log.Fatalf("Response ended as %s", response.Status)
 	}
 
 	text := ""
@@ -708,6 +750,10 @@ func main() {
 				}
 			}
 		}
+	}
+	if text == "" {
+		// A response can carry no text. Handle it instead of showing a blank.
+		log.Fatal("Empty reply")
 	}
 	fmt.Println(text)
 }
@@ -723,7 +769,7 @@ curl https://openrouter.ai/api/v1/responses \
   -d '{
   "model": "~openai/gpt-sol-latest",
   "input": "What is the meaning of life?"
-}' | jq -r '[.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text] | join("")'
+}' | jq -r 'if .status != "completed" then error(.error.message // "Response ended as \(.status)\(if .incomplete_details then ": \(.incomplete_details.reason)" else "" end)") else . end | [.output[] | select(.type == "message") | .content[] | select(.type == "output_text") | .text] | join("") | if . == "" then error("Empty reply") else . end'
 
 ```
 </CodeGroup>

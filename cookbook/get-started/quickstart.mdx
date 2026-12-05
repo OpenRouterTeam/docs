@@ -174,10 +174,20 @@ const response = await client.responses.send({
 if (!('output' in response)) {
   throw new Error('Expected a non-streaming response');
 }
+if (response.status !== 'completed') {
+  throw new Error(
+    response.error?.message ??
+      `Response ended as ${response.status}${response.incompleteDetails ? `: ${response.incompleteDetails.reason}` : ''}`,
+  );
+}
 
 const message = [...response.output].reverse().find((item) => item.type === 'message');
-const text = message?.content.find((part) => part.type === 'output_text');
-console.log(text?.text);
+const text = message?.content.find((part) => part.type === 'output_text')?.text;
+if (!text) {
+  // A completed response can still carry no text. Handle it instead of showing a blank.
+  throw new Error(`Empty reply (response ${response.id})`);
+}
+console.log(text);
 console.log({
   inputTokens: response.usage?.inputTokens,
   outputTokens: response.usage?.outputTokens,
@@ -195,9 +205,18 @@ with OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"]) as client:
         stream=False,
     )
 
+if response.status != "completed":
+    if response.error:
+        raise RuntimeError(response.error.message)
+    reason = f": {response.incomplete_details.reason}" if response.incomplete_details else ""
+    raise RuntimeError(f"Response ended as {response.status}{reason}")
+
 message = next((item for item in reversed(response.output) if item.type == "message"), None)
-text = next((part for part in message.content if part.type == "output_text"), None) if message else None
-print(text.text if text else None)
+text = next((part.text for part in message.content if part.type == "output_text"), "") if message else ""
+if not text:
+    # A completed response can still carry no text. Handle it instead of showing a blank.
+    raise RuntimeError(f"Empty reply (response {response.id})")
+print(text)
 print({
     "input_tokens": response.usage.input_tokens if response.usage else None,
     "output_tokens": response.usage.output_tokens if response.usage else None,
@@ -236,7 +255,10 @@ func main() {
 	}
 
 	var response struct {
-		Output []struct {
+		Status            string
+		IncompleteDetails *struct{ Reason string } `json:"incomplete_details"`
+		Error             *struct{ Message string }
+		Output            []struct {
 			Type    string
 			Content []struct{ Type, Text string }
 		}
@@ -248,19 +270,34 @@ func main() {
 	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
 		log.Fatal(err)
 	}
+	if response.Status != "completed" {
+		if response.Error != nil {
+			log.Fatal(response.Error.Message)
+		}
+		if response.IncompleteDetails != nil {
+			log.Fatalf("Response ended as %s: %s", response.Status, response.IncompleteDetails.Reason)
+		}
+		log.Fatalf("Response ended as %s", response.Status)
+	}
 
+	text := ""
 	for i := len(response.Output) - 1; i >= 0; i-- {
 		if response.Output[i].Type != "message" {
 			continue
 		}
 		for _, part := range response.Output[i].Content {
 			if part.Type == "output_text" {
-				fmt.Println(part.Text)
+				text = part.Text
 				break
 			}
 		}
 		break
 	}
+	if text == "" {
+		// A completed response can still carry no text. Handle it instead of showing a blank.
+		log.Fatal("Empty reply")
+	}
+	fmt.Println(text)
 	fmt.Printf("{inputTokens: %d, outputTokens: %d}\n", response.Usage.InputTokens, response.Usage.OutputTokens)
 }
 
@@ -274,7 +311,8 @@ curl -sS https://openrouter.ai/api/v1/responses \
     "model": "google/gemini-3.1-flash-lite",
     "input": "Say hello in one sentence."
   }' | jq -r '
-    ([.output[] | select(.type == "message")] | last | .content[] | select(.type == "output_text") | .text),
+    if .status != "completed" then error(.error.message // "Response ended as \(.status)\(if .incomplete_details then ": \(.incomplete_details.reason)" else "" end)") else . end |
+    ([.output[] | select(.type == "message")] | last | [.content[]? | select(.type == "output_text") | .text] | join("") | if . == "" then error("Empty reply") else . end),
     {inputTokens: .usage.input_tokens, outputTokens: .usage.output_tokens}'
 
 ```
