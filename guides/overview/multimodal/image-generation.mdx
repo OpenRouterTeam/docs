@@ -351,6 +351,16 @@ payload = {
 }
 
 response = requests.post(url, headers=headers, json=payload)
+if not 200 <= response.status_code < 300:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    error = body.get("error") if isinstance(body, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    detail = f": {message}" if isinstance(message, str) and message else ""
+    raise RuntimeError(f"Image generation failed (HTTP {response.status_code}){detail}")
+
 result = response.json()
 
 for image in result["data"]:
@@ -376,6 +386,13 @@ const response = await fetch('https://openrouter.ai/api/v1/images', {
     response_format: 'url',
   }),
 });
+
+if (!response.ok) {
+  const body = await response.json().catch(() => null);
+  const message = body?.error?.message;
+  const detail = typeof message === 'string' && message ? `: ${message}` : '';
+  throw new Error(`Image generation failed (HTTP ${response.status})${detail}`);
+}
 
 const result = await response.json();
 
