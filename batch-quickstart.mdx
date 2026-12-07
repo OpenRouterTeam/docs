@@ -712,6 +712,8 @@ Each `response.body` has the same shape as the sync endpoint's response. Its `id
 
 For Anthropic `/v1/messages` batch results, thinking and redacted-thinking blocks keep their order relative to one another. Thinking blocks retain their signatures.
 
+When OpenRouter finalizes a Fireworks batch, it decodes JSON-encoded row errors that have a nonempty type and message into the row's `error.type` and `error.message`. Previously finalized results keep the format they were stored in.
+
 <Note>
   OpenRouter retains stored batch requests and finalized results artifacts for 30 days from when each artifact is written. After the results artifact expires, `GET /api/v1/batches/{id}` and `GET /api/v1/batches/{id}/results` return `410 Gone`. For a Google Vertex BYOK batch submitted with a caller-owned `input` file or table, `GET /api/v1/batches/{id}` keeps returning `200` with metadata and `output.uri` after expiration, while `GET /api/v1/batches/{id}/results` returns `410 Gone` once the normalized artifact expires. Save the results you need before then.
 </Note>
@@ -1337,5 +1339,7 @@ A model covered by an exclusive key (`is_exclusive`) runs only on a covering exc
 | `413` | On submit, the batch exceeds the [per-batch limit](/guides/features/batch-api#limits) or 200 MB. On `/results`, a single result row exceeds the 4 MiB row-byte budget. | Split the batch or use file URLs on submit; for an oversized result row, read via `GET /api/v1/batches/{id}` or `output.uri`. |
 | `422` | The model targets the `:online` variant, or the batch uses a feature batch rejects at submit. | Remove it, or use the sync API. |
 | `429` | Too many submits, or too many batches or requests in progress. | Wait for running batches to finish, then retry. |
+
+**DeepInfra validation errors.** For new failures, `error.message` counts input lines from 1 and omits the line number if none is valid. Previously saved errors may still count from 0.
 
 **Content screening.** A batch that names an `input` file or table is not screened; see [BYOK](#byok). A batch can fail validation after `202 Accepted` when image screening rejects a request. The batch moves to `status: "failed"`, its `error` identifies the request and reports `This request contains prohibited content.`, and no requests in that batch are submitted to the provider. This refusal is terminal; do not retry the same content. By default, a temporary screening outage or a batch too large to screen in time does not hold or fail the batch. A batch can still stay in `validating` while OpenRouter retries screening; keep polling the same batch instead of submitting a replacement, which could leave both batches eligible to run. A batch that OpenRouter screens only in the background does not wait for screening. A batch can also fail with `This batch has too many images to screen within the submit window. Split it into smaller batches.` when its screening runs out of time; it will not succeed on retry, so split it into smaller batches.
