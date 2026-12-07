@@ -48,7 +48,7 @@ A few settings skip some of these sources. [Which source wins](/guides/ori/confi
 
 ## Every setting
 
-These 327 settings come from the settings catalog of ori 0.17.4, the same list the Managed Machines page saves.
+These 330 settings come from the settings catalog of ori 0.17.6, the same list the Managed Machines page saves.
 
 The **Read by** column names the Apps that read each key:
 
@@ -56,14 +56,14 @@ The **Read by** column names the Apps that read each key:
 - `ori-desktop`: Ori Desktop.
 - Any other name: the App ori starts under that name, named in the section heading.
 
-The catalog this page was built from (ori 0.17.4) doesn't list Apps yet. Ori stables after 0.17.5 list them, and the column fills in once this page is built from one.
+The column names who reads a key, not which harnesses it controls: the section and the setting say what a key changes. For example, `ORI_CODE_SHELL` is read by `ori` but turns off only Ori Code's shell tools, not Claude Code's or Codex's.
 
 ### Harnesses
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Allowed commands | `ORI_ENABLED_COMMANDS` | list | Unset | After ori 0.17.5 |
-| Allowed harnesses | `ORI_ENABLED_HARNESSES` | list | Unset | After ori 0.17.5 |
+| Allowed commands | `ORI_ENABLED_COMMANDS` | list | Unset | `ori` |
+| Allowed harnesses | `ORI_ENABLED_HARNESSES` | list | Unset | `ori`, `ori-desktop` |
 
 ### Sign-in and keys
 
@@ -71,55 +71,64 @@ Ori downloads the settings saved here with a key from this workspace, and a late
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Preferred sign-in method | `loginMode` | enum | Unset | After ori 0.17.5 |
-| Credential storage | `ORI_CREDENTIAL_STORAGE` | enum | Unset | After ori 0.17.5 |
-| Turn off key entry | `ORI_DISABLE_API_KEY_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Turn off OIDC sign-in | `ORI_DISABLE_OIDC_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Turn off OIDC sign-in (earlier name) | `ORI_DISABLE_CONNECT_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Ignore exported keys | `ORI_DISABLE_ENV_KEY_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Turn off browser sign-in | `ORI_DISABLE_OAUTH_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Allow plan logins | `ORI_ALLOW_PLAN_LOGINS` | boolean | Unset | After ori 0.17.5 |
-| Hidden fields | `ORI_HIDDEN_FIELDS` | list | Unset | After ori 0.17.5 |
-| Key credit limit | `ORI_KEY_LIMIT` | amount | Unset | After ori 0.17.5 |
-| Credit limit reset | `ORI_KEY_LIMIT_RESET` | enum | Unset | After ori 0.17.5 |
-| Region | `ORI_OPENROUTER_REGION` | enum | `global` | After ori 0.17.5 |
-| Require ori login | `ORI_REQUIRE_LOGIN` | boolean | Unset | After ori 0.17.5 |
-| Required organization | `ORI_REQUIRED_ORGANIZATION_ID` | text | Unset | After ori 0.17.5 |
-| Required region | `ORI_REQUIRED_REGION` | enum | Unset | After ori 0.17.5 |
-| Required workspace | `ORI_REQUIRED_WORKSPACE_ID` | text | Unset | After ori 0.17.5 |
+| Preferred sign-in method | `loginMode` | enum | Unset | `ori` |
+| Allow plan logins | `ORI_ALLOW_PLAN_LOGINS` | boolean | Unset | `ori` |
+| Credential storage | `ORI_CREDENTIAL_STORAGE` | enum | Unset | `ori` |
+| Turn off key entry | `ORI_DISABLE_API_KEY_LOGIN` | boolean | Unset | `ori` |
+| Turn off OIDC sign-in | `ORI_DISABLE_OIDC_LOGIN` | boolean | Unset | `ori` |
+| Turn off OIDC sign-in (earlier name) | `ORI_DISABLE_CONNECT_LOGIN` | boolean | Unset | `ori` |
+| Ignore exported keys | `ORI_DISABLE_ENV_KEY_LOGIN` | boolean | Unset | `ori` |
+| Turn off browser sign-in | `ORI_DISABLE_OAUTH_LOGIN` | boolean | Unset | `ori` |
+| Hidden fields | `ORI_HIDDEN_FIELDS` | list | Unset | `ori`, `ori-desktop` |
+| Key credit limit | `ORI_KEY_LIMIT` | amount | Unset | `ori`, `ori-desktop` |
+| Credit limit reset | `ORI_KEY_LIMIT_RESET` | enum | Unset | `ori`, `ori-desktop` |
+| Region | `ORI_OPENROUTER_REGION` | enum | `global` | `ori`, `ori-desktop` |
+| Require ori login | `ORI_REQUIRE_LOGIN` | boolean | Unset | `ori` |
+| Required organization | `ORI_REQUIRED_ORGANIZATION_ID` | text | Unset | `ori`, `ori-desktop` |
+| Required region | `ORI_REQUIRED_REGION` | enum | Unset | `ori`, `ori-desktop` |
+| Required workspace | `ORI_REQUIRED_WORKSPACE_ID` | text | Unset | `ori`, `ori-desktop` |
 
 ### Models and runs
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Fallback models | `ORI_FALLBACK_MODELS` | list | `~google/gemini-flash-latest,~anthropic/claude-sonnet-latest` | After ori 0.17.5 |
-| Kept run logs | `ORI_LOG_MAX_RUNS` | integer | Unset | After ori 0.17.5 |
-| Turn limit | `ORI_MAX_TURNS` | integer | Unset | After ori 0.17.5 |
-| Default model | `ORI_MODEL` | text | Unset | After ori 0.17.5 |
+| Let interns run on local machines | `ORI_ALLOW_LOCAL_INTERNS` | boolean | `1` | `ori`, `ori-desktop` |
+| Fallback models | `ORI_FALLBACK_MODELS` | list | `~google/gemini-flash-latest,~anthropic/claude-sonnet-latest` | `ori` |
+| Kept run logs | `ORI_LOG_MAX_RUNS` | integer | Unset | `ori` |
+| Turn limit | `ORI_MAX_TURNS` | integer | Unset | `ori` |
+| Default model | `ORI_MODEL` | text | Unset | `ori` |
 
 ### Updates
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Early access | `earlyAccess` | boolean | Unset | After ori 0.17.5 |
-| Automatic updates | `ORI_AUTO_UPDATE` | enum | `off` | After ori 0.17.5 |
-| Release channel | `ORI_CHANNEL` | enum | Unset | After ori 0.17.5 |
-| Turn off automatic updates | `ORI_DISABLE_AUTOUPDATER` | boolean | Unset | After ori 0.17.5 |
-| Turn off all updates | `ORI_DISABLE_UPDATES` | boolean | Unset | After ori 0.17.5 |
-| Drain timeout | `ORI_DRAIN_TIMEOUT` | milliseconds | `600000` | After ori 0.17.5 |
-| Minimum ori version | `ORI_MINIMUM_VERSION` | text | Unset | After ori 0.17.5 |
-| Skip update checks | `ORI_NO_UPDATE_CHECK` | boolean | Unset | After ori 0.17.5 |
-| Target ori version | `ORI_TARGET_VERSION` | text | Unset | After ori 0.17.5 |
-| Update check interval | `ORI_UPDATE_INTERVAL` | integer | `21600000` | After ori 0.17.5 |
-| Restart after an update | `ORI_UPDATE_RESTART` | enum | `reexec` | After ori 0.17.5 |
+| Early access | `earlyAccess` | boolean | Unset | `ori` |
+| Automatic updates | `ORI_AUTO_UPDATE` | enum | `off` | `ori` |
+| Release channel | `ORI_CHANNEL` | enum | Unset | `ori` |
+| Turn off automatic updates | `ORI_DISABLE_AUTOUPDATER` | boolean | Unset | `ori`, `ori-desktop` |
+| Turn off all updates | `ORI_DISABLE_UPDATES` | boolean | Unset | `ori`, `ori-desktop` |
+| Drain timeout | `ORI_DRAIN_TIMEOUT` | milliseconds | `600000` | `ori` |
+| Minimum ori version | `ORI_MINIMUM_VERSION` | text | Unset | `ori` |
+| Skip update checks | `ORI_NO_UPDATE_CHECK` | boolean | Unset | `ori` |
+| Target ori version | `ORI_TARGET_VERSION` | text | Unset | `ori` |
+| Update check interval | `ORI_UPDATE_INTERVAL` | integer | `21600000` | `ori` |
+| Restart after an update | `ORI_UPDATE_RESTART` | enum | `reexec` | `ori` |
 
 ### Telemetry
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Send ori telemetry | `ORI_TELEMETRY` | boolean | Unset | After ori 0.17.5 |
-| Your collector | `ORI_TELEMETRY_COLLECTOR` | text | Unset | After ori 0.17.5 |
-| Telemetry level | `ORI_TELEMETRY_LEVEL` | enum | `no-content` | After ori 0.17.5 |
+| Send ori telemetry | `ORI_TELEMETRY` | boolean | Unset | `ori`, `ori-desktop` |
+| Your collector | `ORI_TELEMETRY_COLLECTOR` | text | Unset | `ori`, `ori-desktop` |
+| Telemetry level | `ORI_TELEMETRY_LEVEL` | enum | `no-content` | `ori`, `ori-desktop` |
+
+### Ori Code
+
+| Setting | Key | Type | Default | Read by |
+| --- | --- | --- | --- | --- |
+| MCP servers | `ORI_CODE_MCP_SERVERS` | boolean | `1` | `ori` |
+| Shell commands | `ORI_CODE_SHELL` | boolean | `1` | `ori` |
+| Web fetch | `ORI_CODE_WEB_FETCH` | boolean | `1` | `ori` |
 
 ### Claude
 
@@ -127,29 +136,29 @@ Anthropic models are guaranteed: ori verifies them on every Claude Code release 
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Model list | `ORI_CLAUDE_MODELS` | list | Unset | After ori 0.17.5 |
-| Default model | `ORI_CLAUDE_DEFAULT_MODEL` | text | Unset | After ori 0.17.5 |
-| Tool search | `ORI_CLAUDE_TOOL_SEARCH` | boolean | `1` | After ori 0.17.5 |
-| Turn off Claude Code's auto-updater | `ORI_CLAUDE_DISABLE_AUTOUPDATER` | boolean | `1` | After ori 0.17.5 |
-| Skip the fast mode organization check | `ORI_CLAUDE_SKIP_FAST_MODE_ORG_CHECK` | boolean | `1` | After ori 0.17.5 |
-| Turn off Claude Code's telemetry | `ORI_CLAUDE_DISABLE_TELEMETRY` | boolean | `1` | After ori 0.17.5 |
-| Opus model | `ORI_CLAUDE_OPUS_MODEL` | text | `claude-opus-5-5[1m]` | After ori 0.17.5 |
-| Sonnet model | `ORI_CLAUDE_SONNET_MODEL` | text | `claude-sonnet-5-5[1m]` | After ori 0.17.5 |
-| Haiku model | `ORI_CLAUDE_HAIKU_MODEL` | text | `claude-haiku-5-5[1m]` | After ori 0.17.5 |
-| Fable model | `ORI_CLAUDE_FABLE_MODEL` | text | `claude-fable-5-1[1m]` | After ori 0.17.5 |
-| Auto mode model | `ORI_CLAUDE_AUTO_MODE_TIER` | enum | `SONNET` | After ori 0.17.5 |
-| Prompt cache lifetime | `ORI_CLAUDE_PROMPT_CACHE_TTL` | enum | `1h` | After ori 0.17.5 |
-| Oldest Claude Code | `ORI_CLAUDE_MIN_VERSION` | text | `2.1.116` | After ori 0.17.5 |
-| First unsupported Claude Code | `ORI_CLAUDE_SUPPORTED_BELOW` | text | `3` | After ori 0.17.5 |
-| Pinned Claude Code version | `ORI_CLAUDE_VERSION` | text | Unset | After ori 0.17.5 |
-| Resume claude.ai cloud sessions | `ORI_CLAUDE_CLOUD_SESSION_SYNC` | boolean | `1` | After ori 0.17.5 |
-| Claude Code's model after setup | `ORI_CLAUDE_SETUP_DEFAULT_TIER` | enum | `SONNET` | After ori 0.17.5 |
-| Claude Desktop's default model | `ORI_CLAUDE_DESKTOP_DEFAULT_TIER` | enum | `SONNET` | After ori 0.17.5 |
-| Claude Desktop model discovery | `ORI_CLAUDE_DESKTOP_MODEL_DISCOVERY` | boolean | `1` | After ori 0.17.5 |
-| Turn off Claude Desktop's auto-updates | `ORI_CLAUDE_DESKTOP_DISABLE_AUTO_UPDATES` | boolean | `1` | After ori 0.17.5 |
-| Hide Claude Desktop's sign-in chooser | `ORI_CLAUDE_DESKTOP_DISABLE_DEPLOYMENT_CHOOSER` | boolean | `1` | After ori 0.17.5 |
-| Claude Desktop claude.ai import | `ORI_CLAUDE_DESKTOP_CLAUDE_AI_IMPORT` | boolean | `1` | After ori 0.17.5 |
-| Oldest Claude Desktop | `ORI_CLAUDE_DESKTOP_MIN_VERSION` | text | `2.9939.2` | After ori 0.17.5 |
+| Model list | `ORI_CLAUDE_MODELS` | list | Unset | `ori` |
+| Default model | `ORI_CLAUDE_DEFAULT_MODEL` | text | Unset | `ori` |
+| Tool search | `ORI_CLAUDE_TOOL_SEARCH` | boolean | `1` | `ori` |
+| Turn off Claude Code's auto-updater | `ORI_CLAUDE_DISABLE_AUTOUPDATER` | boolean | `1` | `ori` |
+| Skip the fast mode organization check | `ORI_CLAUDE_SKIP_FAST_MODE_ORG_CHECK` | boolean | `1` | `ori` |
+| Turn off Claude Code's telemetry | `ORI_CLAUDE_DISABLE_TELEMETRY` | boolean | `1` | `ori` |
+| Opus model | `ORI_CLAUDE_OPUS_MODEL` | text | `claude-opus-5-5[1m]` | `ori` |
+| Sonnet model | `ORI_CLAUDE_SONNET_MODEL` | text | `claude-sonnet-5-5[1m]` | `ori` |
+| Haiku model | `ORI_CLAUDE_HAIKU_MODEL` | text | `claude-haiku-5-5[1m]` | `ori` |
+| Fable model | `ORI_CLAUDE_FABLE_MODEL` | text | `claude-fable-5-1[1m]` | `ori` |
+| Auto mode model | `ORI_CLAUDE_AUTO_MODE_TIER` | enum | `SONNET` | `ori` |
+| Prompt cache lifetime | `ORI_CLAUDE_PROMPT_CACHE_TTL` | enum | `1h` | `ori` |
+| Oldest Claude Code | `ORI_CLAUDE_MIN_VERSION` | text | `2.1.116` | `ori` |
+| First unsupported Claude Code | `ORI_CLAUDE_SUPPORTED_BELOW` | text | `3` | `ori` |
+| Pinned Claude Code version | `ORI_CLAUDE_VERSION` | text | Unset | `ori` |
+| Resume claude.ai cloud sessions | `ORI_CLAUDE_CLOUD_SESSION_SYNC` | boolean | `1` | `ori` |
+| Claude Code's model after setup | `ORI_CLAUDE_SETUP_DEFAULT_TIER` | enum | `SONNET` | `ori` |
+| Claude Desktop's default model | `ORI_CLAUDE_DESKTOP_DEFAULT_TIER` | enum | `SONNET` | `ori` |
+| Claude Desktop model discovery | `ORI_CLAUDE_DESKTOP_MODEL_DISCOVERY` | boolean | `1` | `ori` |
+| Turn off Claude Desktop's auto-updates | `ORI_CLAUDE_DESKTOP_DISABLE_AUTO_UPDATES` | boolean | `1` | `ori` |
+| Hide Claude Desktop's sign-in chooser | `ORI_CLAUDE_DESKTOP_DISABLE_DEPLOYMENT_CHOOSER` | boolean | `1` | `ori` |
+| Claude Desktop claude.ai import | `ORI_CLAUDE_DESKTOP_CLAUDE_AI_IMPORT` | boolean | `1` | `ori` |
+| Oldest Claude Desktop | `ORI_CLAUDE_DESKTOP_MIN_VERSION` | text | `2.9939.2` | `ori` |
 
 ### Codex
 
@@ -157,432 +166,431 @@ OpenAI models are guaranteed: ori verifies them on every Codex release it suppor
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Model list | `ORI_CODEX_MODELS` | list | Unset | After ori 0.17.5 |
-| Default model | `ORI_CODEX_DEFAULT_MODEL` | text | Unset | After ori 0.17.5 |
-| Web search | `ORI_CODEX_WEB_SEARCH` | boolean | `1` | After ori 0.17.5 |
-| Web search when the workspace's answer is unknown | `ORI_CODEX_WEB_SEARCH_FAIL_OPEN` | boolean | `1` | After ori 0.17.5 |
-| Image generation | `ORI_CODEX_IMAGE_GENERATION` | boolean | `1` | After ori 0.17.5 |
-| Tool search | `ORI_CODEX_TOOL_SEARCH` | boolean | `1` | After ori 0.17.5 |
-| Codex background daemon | `ORI_CODEX_DAEMON_AUTO_START` | boolean | `0` | After ori 0.17.5 |
-| Oldest Codex CLI | `ORI_CODEX_MIN_VERSION` | text | `0.164.0` | After ori 0.17.5 |
-| Pinned Codex CLI version | `ORI_CODEX_VERSION` | text | Unset | After ori 0.17.5 |
-| Remote plugins | `ORI_CODEX_REMOTE_PLUGIN` | boolean | `0` | After ori 0.17.5 |
-| Provider-neutral instructions | `ORI_CODEX_MODEL_INSTRUCTIONS` | boolean | `1` | After ori 0.17.5 |
+| Model list | `ORI_CODEX_MODELS` | list | Unset | `ori` |
+| Default model | `ORI_CODEX_DEFAULT_MODEL` | text | Unset | `ori` |
+| Web search | `ORI_CODEX_WEB_SEARCH` | boolean | `1` | `ori` |
+| Web search when the workspace's answer is unknown | `ORI_CODEX_WEB_SEARCH_FAIL_OPEN` | boolean | `1` | `ori` |
+| Image generation | `ORI_CODEX_IMAGE_GENERATION` | boolean | `1` | `ori` |
+| Tool search | `ORI_CODEX_TOOL_SEARCH` | boolean | `1` | `ori` |
+| Codex background daemon | `ORI_CODEX_DAEMON_AUTO_START` | boolean | `0` | `ori` |
+| Oldest Codex CLI | `ORI_CODEX_MIN_VERSION` | text | `0.164.0` | `ori` |
+| Pinned Codex CLI version | `ORI_CODEX_VERSION` | text | Unset | `ori` |
+| Remote plugins | `ORI_CODEX_REMOTE_PLUGIN` | boolean | `0` | `ori` |
+| Provider-neutral instructions | `ORI_CODEX_MODEL_INSTRUCTIONS` | boolean | `1` | `ori` |
 
 ### Oh My Pi
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Skip the setup wizard | `ORI_OMP_SKIP_SETUP` | boolean | `1` | After ori 0.17.5 |
+| Skip the setup wizard | `ORI_OMP_SKIP_SETUP` | boolean | `1` | `ori` |
 
 ### Kilo Code
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Default model | `ORI_KILO_DEFAULT_MODEL` | text | `openrouter/auto` | After ori 0.17.5 |
+| Default model | `ORI_KILO_DEFAULT_MODEL` | text | `openrouter/auto` | `ori` |
 
 ### Cline
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Hide the Cline Pass notice | `ORI_CLINE_HIDE_PASS_NOTICE` | boolean | `1` | After ori 0.17.5 |
-| Share Cline history and settings | `ORI_CLINE_SHARE_USER_STATE` | boolean | `1` | After ori 0.17.5 |
+| Hide the Cline Pass notice | `ORI_CLINE_HIDE_PASS_NOTICE` | boolean | `1` | `ori` |
+| Share Cline history and settings | `ORI_CLINE_SHARE_USER_STATE` | boolean | `1` | `ori` |
 
 ### Pi
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Model list wait at start | `ORI_PI_MODEL_LIST_WAIT_MS` | milliseconds | `3000` | After ori 0.17.5 |
-| Oldest Pi | `ORI_PI_MIN_VERSION` | text | `0.84.0` | After ori 0.17.5 |
+| Model list wait at start | `ORI_PI_MODEL_LIST_WAIT_MS` | milliseconds | `3000` | `ori` |
+| Oldest Pi | `ORI_PI_MIN_VERSION` | text | `0.84.0` | `ori` |
 
 ### Muse Code
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Default model | `ORI_MUSE_DEFAULT_MODEL` | text | `openrouter/auto` | After ori 0.17.5 |
+| Default model | `ORI_MUSE_DEFAULT_MODEL` | text | `openrouter/auto` | `ori` |
 
 ### Crush
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Main model | `ORI_CRUSH_LARGE_MODEL` | text | `anthropic/claude-sonnet-4.6` | After ori 0.17.5 |
-| Helper model | `ORI_CRUSH_SMALL_MODEL` | text | `anthropic/claude-haiku-4.5` | After ori 0.17.5 |
-| Default reasoning level | `ORI_CRUSH_REASONING_EFFORT` | enum | `medium` | After ori 0.17.5 |
+| Main model | `ORI_CRUSH_LARGE_MODEL` | text | `anthropic/claude-sonnet-4.6` | `ori` |
+| Helper model | `ORI_CRUSH_SMALL_MODEL` | text | `anthropic/claude-haiku-4.5` | `ori` |
+| Default reasoning level | `ORI_CRUSH_REASONING_EFFORT` | enum | `medium` | `ori` |
 
 ### Factory Droid
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| Auto Router | `ORI_DROID_AUTO_ROUTER` | boolean | `1` | After ori 0.17.5 |
+| Auto Router | `ORI_DROID_AUTO_ROUTER` | boolean | `1` | `ori` |
 
 ### Claude Code: Agents, sessions, and worktrees
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| agent | `claude.agent` | text | Unset | After ori 0.17.5 |
-| crossSessionInbound | `claude.crossSessionInbound` | enum | Unset | After ori 0.17.5 |
-| disableAgentView | `claude.disableAgentView` | boolean | Unset | After ori 0.17.5 |
-| isolatePeerMachines | `claude.isolatePeerMachines` | boolean | Unset | After ori 0.17.5 |
-| processWrapper | `claude.processWrapper` | text | Unset | After ori 0.17.5 |
-| teammateMode | `claude.teammateMode` | enum | Unset | After ori 0.17.5 |
-| worktree | `claude.worktree` | json | Unset | After ori 0.17.5 |
+| agent | `claude.agent` | text | Unset | `claude` |
+| crossSessionInbound | `claude.crossSessionInbound` | enum | Unset | `claude` |
+| disableAgentView | `claude.disableAgentView` | boolean | Unset | `claude` |
+| isolatePeerMachines | `claude.isolatePeerMachines` | boolean | Unset | `claude` |
+| processWrapper | `claude.processWrapper` | text | Unset | `claude` |
+| teammateMode | `claude.teammateMode` | enum | Unset | `claude` |
+| worktree | `claude.worktree` | json | Unset | `claude` |
 
 ### Claude Code: Enterprise and managed settings
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| disableSideloadFlags | `claude.disableSideloadFlags` | boolean | Unset | After ori 0.17.5 |
+| disableSideloadFlags | `claude.disableSideloadFlags` | boolean | Unset | `claude` |
 
 ### Claude Code: Git and attribution
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| attribution | `claude.attribution` | json | Unset | After ori 0.17.5 |
-| includeCoAuthoredBy | `claude.includeCoAuthoredBy` | boolean | Unset | After ori 0.17.5 |
-| includeGitInstructions | `claude.includeGitInstructions` | boolean | Unset | After ori 0.17.5 |
-| prUrlTemplate | `claude.prUrlTemplate` | text | Unset | After ori 0.17.5 |
+| attribution | `claude.attribution` | json | Unset | `claude` |
+| includeCoAuthoredBy | `claude.includeCoAuthoredBy` | boolean | Unset | `claude` |
+| includeGitInstructions | `claude.includeGitInstructions` | boolean | Unset | `claude` |
+| prUrlTemplate | `claude.prUrlTemplate` | text | Unset | `claude` |
 
 ### Claude Code: Hooks and automation
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| allowedHttpHookUrls | `claude.allowedHttpHookUrls` | json | Unset | After ori 0.17.5 |
-| allowManagedHooksOnly | `claude.allowManagedHooksOnly` | boolean | Unset | After ori 0.17.5 |
-| disableAllHooks | `claude.disableAllHooks` | boolean | Unset | After ori 0.17.5 |
-| disableWorkflows | `claude.disableWorkflows` | boolean | Unset | After ori 0.17.5 |
-| enableWorkflows | `claude.enableWorkflows` | boolean | Unset | After ori 0.17.5 |
-| hooks | `claude.hooks` | json | Unset | After ori 0.17.5 |
-| httpHookAllowedEnvVars | `claude.httpHookAllowedEnvVars` | json | Unset | After ori 0.17.5 |
-| workflowKeywordTriggerEnabled | `claude.workflowKeywordTriggerEnabled` | boolean | Unset | After ori 0.17.5 |
-| workflowSizeGuideline | `claude.workflowSizeGuideline` | enum | Unset | After ori 0.17.5 |
+| allowedHttpHookUrls | `claude.allowedHttpHookUrls` | json | Unset | `claude` |
+| allowManagedHooksOnly | `claude.allowManagedHooksOnly` | boolean | Unset | `claude` |
+| disableAllHooks | `claude.disableAllHooks` | boolean | Unset | `claude` |
+| disableWorkflows | `claude.disableWorkflows` | boolean | Unset | `claude` |
+| enableWorkflows | `claude.enableWorkflows` | boolean | Unset | `claude` |
+| hooks | `claude.hooks` | json | Unset | `claude` |
+| httpHookAllowedEnvVars | `claude.httpHookAllowedEnvVars` | json | Unset | `claude` |
+| workflowKeywordTriggerEnabled | `claude.workflowKeywordTriggerEnabled` | boolean | Unset | `claude` |
+| workflowSizeGuideline | `claude.workflowSizeGuideline` | enum | Unset | `claude` |
 
 ### Claude Code: Interface and terminal
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| askUserQuestionTimeout | `claude.askUserQuestionTimeout` | enum | Unset | After ori 0.17.5 |
-| autoContinueAtUsageLimit | `claude.autoContinueAtUsageLimit` | boolean | Unset | After ori 0.17.5 |
-| autoScrollEnabled | `claude.autoScrollEnabled` | boolean | Unset | After ori 0.17.5 |
-| bashEditDiffEnabled | `claude.bashEditDiffEnabled` | boolean | Unset | After ori 0.17.5 |
-| companyAnnouncements | `claude.companyAnnouncements` | json | Unset | After ori 0.17.5 |
-| defaultShell | `claude.defaultShell` | enum | Unset | After ori 0.17.5 |
-| dialogExpiry | `claude.dialogExpiry` | enum | Unset | After ori 0.17.5 |
-| editorMode | `claude.editorMode` | enum | Unset | After ori 0.17.5 |
-| emojiCompletionEnabled | `claude.emojiCompletionEnabled` | boolean | Unset | After ori 0.17.5 |
-| fileSuggestion | `claude.fileSuggestion` | json | Unset | After ori 0.17.5 |
-| footerLinksRegexes | `claude.footerLinksRegexes` | json | Unset | After ori 0.17.5 |
-| keybindingFlavor | `claude.keybindingFlavor` | enum | Unset | After ori 0.17.5 |
-| maxProseWidth | `claude.maxProseWidth` | json | Unset | After ori 0.17.5 |
-| prefersReducedMotion | `claude.prefersReducedMotion` | boolean | Unset | After ori 0.17.5 |
-| promptSuggestionEnabled | `claude.promptSuggestionEnabled` | boolean | Unset | After ori 0.17.5 |
-| respectGitignore | `claude.respectGitignore` | boolean | Unset | After ori 0.17.5 |
-| respondToBashCommands | `claude.respondToBashCommands` | boolean | Unset | After ori 0.17.5 |
-| showClearContextOnPlanAccept | `claude.showClearContextOnPlanAccept` | boolean | Unset | After ori 0.17.5 |
-| showTurnDuration | `claude.showTurnDuration` | boolean | Unset | After ori 0.17.5 |
-| spellcheck | `claude.spellcheck` | json | Unset | After ori 0.17.5 |
-| spinnerTipsEnabled | `claude.spinnerTipsEnabled` | boolean | Unset | After ori 0.17.5 |
-| spinnerTipsOverride | `claude.spinnerTipsOverride` | json | Unset | After ori 0.17.5 |
-| spinnerVerbs | `claude.spinnerVerbs` | json | Unset | After ori 0.17.5 |
-| statusLine | `claude.statusLine` | json | Unset | After ori 0.17.5 |
-| subagentStatusLine | `claude.subagentStatusLine` | json | Unset | After ori 0.17.5 |
-| syntaxHighlightingDisabled | `claude.syntaxHighlightingDisabled` | boolean | Unset | After ori 0.17.5 |
-| terminalProgressBarEnabled | `claude.terminalProgressBarEnabled` | boolean | Unset | After ori 0.17.5 |
-| terminalTitleFromRename | `claude.terminalTitleFromRename` | boolean | Unset | After ori 0.17.5 |
-| theme | `claude.theme` | json | Unset | After ori 0.17.5 |
-| timeFormat | `claude.timeFormat` | json | Unset | After ori 0.17.5 |
-| timeZone | `claude.timeZone` | text | Unset | After ori 0.17.5 |
-| tui | `claude.tui` | enum | Unset | After ori 0.17.5 |
-| verbose | `claude.verbose` | boolean | Unset | After ori 0.17.5 |
-| viewMode | `claude.viewMode` | enum | Unset | After ori 0.17.5 |
-| vimInsertModeRemaps | `claude.vimInsertModeRemaps` | json | Unset | After ori 0.17.5 |
-| voice | `claude.voice` | json | Unset | After ori 0.17.5 |
-| voiceEnabled | `claude.voiceEnabled` | boolean | Unset | After ori 0.17.5 |
-| wheelScrollAccelerationEnabled | `claude.wheelScrollAccelerationEnabled` | boolean | Unset | After ori 0.17.5 |
+| askUserQuestionTimeout | `claude.askUserQuestionTimeout` | enum | Unset | `claude` |
+| autoContinueAtUsageLimit | `claude.autoContinueAtUsageLimit` | boolean | Unset | `claude` |
+| autoScrollEnabled | `claude.autoScrollEnabled` | boolean | Unset | `claude` |
+| bashEditDiffEnabled | `claude.bashEditDiffEnabled` | boolean | Unset | `claude` |
+| companyAnnouncements | `claude.companyAnnouncements` | json | Unset | `claude` |
+| defaultShell | `claude.defaultShell` | enum | Unset | `claude` |
+| dialogExpiry | `claude.dialogExpiry` | enum | Unset | `claude` |
+| editorMode | `claude.editorMode` | enum | Unset | `claude` |
+| emojiCompletionEnabled | `claude.emojiCompletionEnabled` | boolean | Unset | `claude` |
+| fileSuggestion | `claude.fileSuggestion` | json | Unset | `claude` |
+| footerLinksRegexes | `claude.footerLinksRegexes` | json | Unset | `claude` |
+| keybindingFlavor | `claude.keybindingFlavor` | enum | Unset | `claude` |
+| maxProseWidth | `claude.maxProseWidth` | json | Unset | `claude` |
+| prefersReducedMotion | `claude.prefersReducedMotion` | boolean | Unset | `claude` |
+| promptSuggestionEnabled | `claude.promptSuggestionEnabled` | boolean | Unset | `claude` |
+| respectGitignore | `claude.respectGitignore` | boolean | Unset | `claude` |
+| respondToBashCommands | `claude.respondToBashCommands` | boolean | Unset | `claude` |
+| showClearContextOnPlanAccept | `claude.showClearContextOnPlanAccept` | boolean | Unset | `claude` |
+| showTurnDuration | `claude.showTurnDuration` | boolean | Unset | `claude` |
+| spellcheck | `claude.spellcheck` | json | Unset | `claude` |
+| spinnerTipsEnabled | `claude.spinnerTipsEnabled` | boolean | Unset | `claude` |
+| spinnerTipsOverride | `claude.spinnerTipsOverride` | json | Unset | `claude` |
+| spinnerVerbs | `claude.spinnerVerbs` | json | Unset | `claude` |
+| statusLine | `claude.statusLine` | json | Unset | `claude` |
+| subagentStatusLine | `claude.subagentStatusLine` | json | Unset | `claude` |
+| syntaxHighlightingDisabled | `claude.syntaxHighlightingDisabled` | boolean | Unset | `claude` |
+| terminalProgressBarEnabled | `claude.terminalProgressBarEnabled` | boolean | Unset | `claude` |
+| terminalTitleFromRename | `claude.terminalTitleFromRename` | boolean | Unset | `claude` |
+| theme | `claude.theme` | json | Unset | `claude` |
+| timeFormat | `claude.timeFormat` | json | Unset | `claude` |
+| timeZone | `claude.timeZone` | text | Unset | `claude` |
+| tui | `claude.tui` | enum | Unset | `claude` |
+| verbose | `claude.verbose` | boolean | Unset | `claude` |
+| viewMode | `claude.viewMode` | enum | Unset | `claude` |
+| vimInsertModeRemaps | `claude.vimInsertModeRemaps` | json | Unset | `claude` |
+| voice | `claude.voice` | json | Unset | `claude` |
+| voiceEnabled | `claude.voiceEnabled` | boolean | Unset | `claude` |
+| wheelScrollAccelerationEnabled | `claude.wheelScrollAccelerationEnabled` | boolean | Unset | `claude` |
 
 ### Claude Code: MCP
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| allowedMcpServers | `claude.allowedMcpServers` | json | Unset | After ori 0.17.5 |
-| deniedMcpServers | `claude.deniedMcpServers` | json | Unset | After ori 0.17.5 |
-| disableClaudeAiConnectors | `claude.disableClaudeAiConnectors` | boolean | Unset | After ori 0.17.5 |
-| disabledMcpjsonServers | `claude.disabledMcpjsonServers` | json | Unset | After ori 0.17.5 |
-| enableAllProjectMcpServers | `claude.enableAllProjectMcpServers` | boolean | Unset | After ori 0.17.5 |
-| enabledMcpjsonServers | `claude.enabledMcpjsonServers` | json | Unset | After ori 0.17.5 |
+| allowedMcpServers | `claude.allowedMcpServers` | json | Unset | `claude` |
+| deniedMcpServers | `claude.deniedMcpServers` | json | Unset | `claude` |
+| disableClaudeAiConnectors | `claude.disableClaudeAiConnectors` | boolean | Unset | `claude` |
+| disabledMcpjsonServers | `claude.disabledMcpjsonServers` | json | Unset | `claude` |
+| enableAllProjectMcpServers | `claude.enableAllProjectMcpServers` | boolean | Unset | `claude` |
+| enabledMcpjsonServers | `claude.enabledMcpjsonServers` | json | Unset | `claude` |
 
 ### Claude Code: Memory and context
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| autoCompactEnabled | `claude.autoCompactEnabled` | boolean | Unset | After ori 0.17.5 |
-| autoCompactWindow | `claude.autoCompactWindow` | json | Unset | After ori 0.17.5 |
-| autoMemoryDirectory | `claude.autoMemoryDirectory` | text | Unset | After ori 0.17.5 |
-| autoMemoryEnabled | `claude.autoMemoryEnabled` | boolean | Unset | After ori 0.17.5 |
-| bashOutputMaxChars | `claude.bashOutputMaxChars` | json | Unset | After ori 0.17.5 |
-| claudeMdExcludes | `claude.claudeMdExcludes` | json | Unset | After ori 0.17.5 |
-| env | `claude.env` | json | Unset | After ori 0.17.5 |
-| fileCheckpointingEnabled | `claude.fileCheckpointingEnabled` | boolean | Unset | After ori 0.17.5 |
-| idleCompaction | `claude.idleCompaction` | boolean | Unset | After ori 0.17.5 |
-| plansDirectory | `claude.plansDirectory` | text | Unset | After ori 0.17.5 |
-| skillListingBudgetFraction | `claude.skillListingBudgetFraction` | json | Unset | After ori 0.17.5 |
-| skillListingMaxDescChars | `claude.skillListingMaxDescChars` | json | Unset | After ori 0.17.5 |
-| taskOutputMaxChars | `claude.taskOutputMaxChars` | json | Unset | After ori 0.17.5 |
+| autoCompactEnabled | `claude.autoCompactEnabled` | boolean | Unset | `claude` |
+| autoCompactWindow | `claude.autoCompactWindow` | json | Unset | `claude` |
+| autoMemoryDirectory | `claude.autoMemoryDirectory` | text | Unset | `claude` |
+| autoMemoryEnabled | `claude.autoMemoryEnabled` | boolean | Unset | `claude` |
+| bashOutputMaxChars | `claude.bashOutputMaxChars` | json | Unset | `claude` |
+| claudeMdExcludes | `claude.claudeMdExcludes` | json | Unset | `claude` |
+| env | `claude.env` | json | Unset | `claude` |
+| fileCheckpointingEnabled | `claude.fileCheckpointingEnabled` | boolean | Unset | `claude` |
+| idleCompaction | `claude.idleCompaction` | boolean | Unset | `claude` |
+| plansDirectory | `claude.plansDirectory` | text | Unset | `claude` |
+| skillListingBudgetFraction | `claude.skillListingBudgetFraction` | json | Unset | `claude` |
+| skillListingMaxDescChars | `claude.skillListingMaxDescChars` | json | Unset | `claude` |
+| taskOutputMaxChars | `claude.taskOutputMaxChars` | json | Unset | `claude` |
 
 ### Claude Code: Model and responses
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| advisorModel | `claude.advisorModel` | text | Unset | After ori 0.17.5 |
-| alwaysThinkingEnabled | `claude.alwaysThinkingEnabled` | boolean | Unset | After ori 0.17.5 |
-| availableModelsMatch | `claude.availableModelsMatch` | enum | Unset | After ori 0.17.5 |
-| effortLevel | `claude.effortLevel` | enum | Unset | After ori 0.17.5 |
-| fallbackModel | `claude.fallbackModel` | json | Unset | After ori 0.17.5 |
-| fastMode | `claude.fastMode` | boolean | Unset | After ori 0.17.5 |
-| fastModePerSessionOptIn | `claude.fastModePerSessionOptIn` | boolean | Unset | After ori 0.17.5 |
-| language | `claude.language` | text | Unset | After ori 0.17.5 |
-| maxEffortLevel | `claude.maxEffortLevel` | enum | Unset | After ori 0.17.5 |
-| modelOverrides | `claude.modelOverrides` | json | Unset | After ori 0.17.5 |
-| modelPicker | `claude.modelPicker` | json | Unset | After ori 0.17.5 |
-| modelSettings | `claude.modelSettings` | json | Unset | After ori 0.17.5 |
-| outputStyle | `claude.outputStyle` | text | Unset | After ori 0.17.5 |
-| showThinkingSummaries | `claude.showThinkingSummaries` | boolean | Unset | After ori 0.17.5 |
-| subagentPromptCacheTtl | `claude.subagentPromptCacheTtl` | enum | Unset | After ori 0.17.5 |
-| switchModelsOnFlag | `claude.switchModelsOnFlag` | boolean | Unset | After ori 0.17.5 |
-| ultracode | `claude.ultracode` | boolean | Unset | After ori 0.17.5 |
+| advisorModel | `claude.advisorModel` | text | Unset | `claude` |
+| alwaysThinkingEnabled | `claude.alwaysThinkingEnabled` | boolean | Unset | `claude` |
+| availableModelsMatch | `claude.availableModelsMatch` | enum | Unset | `claude` |
+| effortLevel | `claude.effortLevel` | enum | Unset | `claude` |
+| fallbackModel | `claude.fallbackModel` | json | Unset | `claude` |
+| fastMode | `claude.fastMode` | boolean | Unset | `claude` |
+| fastModePerSessionOptIn | `claude.fastModePerSessionOptIn` | boolean | Unset | `claude` |
+| language | `claude.language` | text | Unset | `claude` |
+| maxEffortLevel | `claude.maxEffortLevel` | enum | Unset | `claude` |
+| modelOverrides | `claude.modelOverrides` | json | Unset | `claude` |
+| modelPicker | `claude.modelPicker` | json | Unset | `claude` |
+| modelSettings | `claude.modelSettings` | json | Unset | `claude` |
+| outputStyle | `claude.outputStyle` | text | Unset | `claude` |
+| showThinkingSummaries | `claude.showThinkingSummaries` | boolean | Unset | `claude` |
+| subagentPromptCacheTtl | `claude.subagentPromptCacheTtl` | enum | Unset | `claude` |
+| switchModelsOnFlag | `claude.switchModelsOnFlag` | boolean | Unset | `claude` |
+| ultracode | `claude.ultracode` | boolean | Unset | `claude` |
 
 ### Claude Code: Not in the settings reference
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| additionalMarketplaces | `claude.additionalMarketplaces` | json | Unset | After ori 0.17.5 |
-| allowedMarketplaces | `claude.allowedMarketplaces` | json | Unset | After ori 0.17.5 |
-| attributionProject | `claude.attributionProject` | text | Unset | After ori 0.17.5 |
-| autoDreamEnabled | `claude.autoDreamEnabled` | boolean | Unset | After ori 0.17.5 |
-| autoUploadSessions | `claude.autoUploadSessions` | boolean | Unset | After ori 0.17.5 |
-| daemonColdStart | `claude.daemonColdStart` | enum | Unset | After ori 0.17.5 |
-| defaultView | `claude.defaultView` | enum | Unset | After ori 0.17.5 |
-| precomputeCompactionEnabled | `claude.precomputeCompactionEnabled` | boolean | Unset | After ori 0.17.5 |
-| remote | `claude.remote` | json | Unset | After ori 0.17.5 |
-| showMessageTimestamps | `claude.showMessageTimestamps` | boolean | Unset | After ori 0.17.5 |
-| todoFeatureEnabled | `claude.todoFeatureEnabled` | boolean | Unset | After ori 0.17.5 |
+| additionalMarketplaces | `claude.additionalMarketplaces` | json | Unset | `claude` |
+| allowedMarketplaces | `claude.allowedMarketplaces` | json | Unset | `claude` |
+| attributionProject | `claude.attributionProject` | text | Unset | `claude` |
+| autoDreamEnabled | `claude.autoDreamEnabled` | boolean | Unset | `claude` |
+| autoUploadSessions | `claude.autoUploadSessions` | boolean | Unset | `claude` |
+| daemonColdStart | `claude.daemonColdStart` | enum | Unset | `claude` |
+| defaultView | `claude.defaultView` | enum | Unset | `claude` |
+| precomputeCompactionEnabled | `claude.precomputeCompactionEnabled` | boolean | Unset | `claude` |
+| remote | `claude.remote` | json | Unset | `claude` |
+| showMessageTimestamps | `claude.showMessageTimestamps` | boolean | Unset | `claude` |
+| todoFeatureEnabled | `claude.todoFeatureEnabled` | boolean | Unset | `claude` |
 
 ### Claude Code: Permission settings
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| allowManagedPermissionRulesOnly | `claude.allowManagedPermissionRulesOnly` | boolean | Unset | After ori 0.17.5 |
-| disableAutoMode | `claude.disableAutoMode` | enum | Unset | After ori 0.17.5 |
-| permissions | `claude.permissions` | json | Unset | After ori 0.17.5 |
-| skipDangerousModePermissionPrompt | `claude.skipDangerousModePermissionPrompt` | boolean | Unset | After ori 0.17.5 |
+| allowManagedPermissionRulesOnly | `claude.allowManagedPermissionRulesOnly` | boolean | Unset | `claude` |
+| disableAutoMode | `claude.disableAutoMode` | enum | Unset | `claude` |
+| permissions | `claude.permissions` | json | Unset | `claude` |
+| skipDangerousModePermissionPrompt | `claude.skipDangerousModePermissionPrompt` | boolean | Unset | `claude` |
 
 ### Claude Code: Plugins and skills
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| appendPlugins | `claude.appendPlugins` | json | Unset | After ori 0.17.5 |
-| blockedMarketplaces | `claude.blockedMarketplaces` | json | Unset | After ori 0.17.5 |
-| disableBundledSkills | `claude.disableBundledSkills` | boolean | Unset | After ori 0.17.5 |
-| disableSkillShellExecution | `claude.disableSkillShellExecution` | boolean | Unset | After ori 0.17.5 |
-| enabledPlugins | `claude.enabledPlugins` | json | Unset | After ori 0.17.5 |
-| extraKnownMarketplaces | `claude.extraKnownMarketplaces` | json | Unset | After ori 0.17.5 |
-| pluginConfigs | `claude.pluginConfigs` | json | Unset | After ori 0.17.5 |
-| prependPlugins | `claude.prependPlugins` | json | Unset | After ori 0.17.5 |
-| skillOverrides | `claude.skillOverrides` | json | Unset | After ori 0.17.5 |
-| strictKnownMarketplaces | `claude.strictKnownMarketplaces` | json | Unset | After ori 0.17.5 |
-| strictPluginOnlyCustomization | `claude.strictPluginOnlyCustomization` | json | Unset | After ori 0.17.5 |
-| syncClaudeAiPlugins | `claude.syncClaudeAiPlugins` | boolean | Unset | After ori 0.17.5 |
-| syncClaudeAiSkills | `claude.syncClaudeAiSkills` | boolean | Unset | After ori 0.17.5 |
+| appendPlugins | `claude.appendPlugins` | json | Unset | `claude` |
+| blockedMarketplaces | `claude.blockedMarketplaces` | json | Unset | `claude` |
+| disableBundledSkills | `claude.disableBundledSkills` | boolean | Unset | `claude` |
+| disableSkillShellExecution | `claude.disableSkillShellExecution` | boolean | Unset | `claude` |
+| enabledPlugins | `claude.enabledPlugins` | json | Unset | `claude` |
+| extraKnownMarketplaces | `claude.extraKnownMarketplaces` | json | Unset | `claude` |
+| pluginConfigs | `claude.pluginConfigs` | json | Unset | `claude` |
+| prependPlugins | `claude.prependPlugins` | json | Unset | `claude` |
+| skillOverrides | `claude.skillOverrides` | json | Unset | `claude` |
+| strictKnownMarketplaces | `claude.strictKnownMarketplaces` | json | Unset | `claude` |
+| strictPluginOnlyCustomization | `claude.strictPluginOnlyCustomization` | json | Unset | `claude` |
+| syncClaudeAiPlugins | `claude.syncClaudeAiPlugins` | boolean | Unset | `claude` |
+| syncClaudeAiSkills | `claude.syncClaudeAiSkills` | boolean | Unset | `claude` |
 
 ### Claude Code: Privacy and telemetry
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| cleanupPeriodDays | `claude.cleanupPeriodDays` | json | Unset | After ori 0.17.5 |
-| desktopSessionCleanupPeriodDays | `claude.desktopSessionCleanupPeriodDays` | json | Unset | After ori 0.17.5 |
-| feedbackDrafts | `claude.feedbackDrafts` | enum | Unset | After ori 0.17.5 |
-| feedbackSurveyRate | `claude.feedbackSurveyRate` | json | Unset | After ori 0.17.5 |
-| skipWebFetchPreflight | `claude.skipWebFetchPreflight` | boolean | Unset | After ori 0.17.5 |
+| cleanupPeriodDays | `claude.cleanupPeriodDays` | json | Unset | `claude` |
+| desktopSessionCleanupPeriodDays | `claude.desktopSessionCleanupPeriodDays` | json | Unset | `claude` |
+| feedbackDrafts | `claude.feedbackDrafts` | enum | Unset | `claude` |
+| feedbackSurveyRate | `claude.feedbackSurveyRate` | json | Unset | `claude` |
+| skipWebFetchPreflight | `claude.skipWebFetchPreflight` | boolean | Unset | `claude` |
 
 ### Claude Code: Remote, desktop, and notifications
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| agentPushNotifEnabled | `claude.agentPushNotifEnabled` | boolean | Unset | After ori 0.17.5 |
-| disableArtifact | `claude.disableArtifact` | boolean | Unset | After ori 0.17.5 |
-| disableDeepLinkRegistration | `claude.disableDeepLinkRegistration` | enum | Unset | After ori 0.17.5 |
-| disableRemoteControl | `claude.disableRemoteControl` | boolean | Unset | After ori 0.17.5 |
-| enableArtifact | `claude.enableArtifact` | boolean | Unset | After ori 0.17.5 |
-| inputNeededNotifEnabled | `claude.inputNeededNotifEnabled` | boolean | Unset | After ori 0.17.5 |
-| preferredNotifChannel | `claude.preferredNotifChannel` | enum | Unset | After ori 0.17.5 |
-| remoteControlAtStartup | `claude.remoteControlAtStartup` | boolean | Unset | After ori 0.17.5 |
-| sshConfigs | `claude.sshConfigs` | json | Unset | After ori 0.17.5 |
-| sshHostCommands | `claude.sshHostCommands` | json | Unset | After ori 0.17.5 |
+| agentPushNotifEnabled | `claude.agentPushNotifEnabled` | boolean | Unset | `claude` |
+| disableArtifact | `claude.disableArtifact` | boolean | Unset | `claude` |
+| disableDeepLinkRegistration | `claude.disableDeepLinkRegistration` | enum | Unset | `claude` |
+| disableRemoteControl | `claude.disableRemoteControl` | boolean | Unset | `claude` |
+| enableArtifact | `claude.enableArtifact` | boolean | Unset | `claude` |
+| inputNeededNotifEnabled | `claude.inputNeededNotifEnabled` | boolean | Unset | `claude` |
+| preferredNotifChannel | `claude.preferredNotifChannel` | enum | Unset | `claude` |
+| remoteControlAtStartup | `claude.remoteControlAtStartup` | boolean | Unset | `claude` |
+| sshConfigs | `claude.sshConfigs` | json | Unset | `claude` |
 
 ### Claude Code: Sandbox settings
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| sandbox | `claude.sandbox` | json | Unset | After ori 0.17.5 |
+| sandbox | `claude.sandbox` | json | Unset | `claude` |
 
 ### Claude Code: Updates and versioning
 
-Ori passes these settings to Claude Code as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Claude Code, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| autoUpdatesChannel | `claude.autoUpdatesChannel` | enum | Unset | After ori 0.17.5 |
-| minimumVersion | `claude.minimumVersion` | text | Unset | After ori 0.17.5 |
+| autoUpdatesChannel | `claude.autoUpdatesChannel` | enum | Unset | `claude` |
+| minimumVersion | `claude.minimumVersion` | text | Unset | `claude` |
 
 ### Codex: config.toml
 
-Ori passes these settings to Codex as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Codex, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| agents | `codex.agents` | json | Unset | After ori 0.17.5 |
-| allow_login_shell | `codex.allow_login_shell` | boolean | Unset | After ori 0.17.5 |
-| analytics | `codex.analytics` | json | Unset | After ori 0.17.5 |
-| approval_policy | `codex.approval_policy` | json | Unset | After ori 0.17.5 |
-| approvals_reviewer | `codex.approvals_reviewer` | enum | Unset | After ori 0.17.5 |
-| apps | `codex.apps` | json | Unset | After ori 0.17.5 |
-| audio | `codex.audio` | json | Unset | After ori 0.17.5 |
-| auto_review | `codex.auto_review` | json | Unset | After ori 0.17.5 |
-| background_terminal_max_timeout | `codex.background_terminal_max_timeout` | json | Unset | After ori 0.17.5 |
-| browser_use | `codex.browser_use` | json | Unset | After ori 0.17.5 |
-| check_for_update_on_startup | `codex.check_for_update_on_startup` | boolean | Unset | After ori 0.17.5 |
-| cloud | `codex.cloud` | json | Unset | After ori 0.17.5 |
-| compact_prompt | `codex.compact_prompt` | text | Unset | After ori 0.17.5 |
-| computer_use | `codex.computer_use` | json | Unset | After ori 0.17.5 |
-| daybreak | `codex.daybreak` | boolean | Unset | After ori 0.17.5 |
-| default_permissions | `codex.default_permissions` | text | Unset | After ori 0.17.5 |
-| desktop | `codex.desktop` | json | Unset | After ori 0.17.5 |
-| developer_instructions | `codex.developer_instructions` | text | Unset | After ori 0.17.5 |
-| experimental_realtime_start_instructions | `codex.experimental_realtime_start_instructions` | text | Unset | After ori 0.17.5 |
-| experimental_realtime_ws_backend_prompt | `codex.experimental_realtime_ws_backend_prompt` | text | Unset | After ori 0.17.5 |
-| experimental_realtime_ws_model | `codex.experimental_realtime_ws_model` | text | Unset | After ori 0.17.5 |
-| experimental_realtime_ws_startup_context | `codex.experimental_realtime_ws_startup_context` | text | Unset | After ori 0.17.5 |
-| experimental_thread_store | `codex.experimental_thread_store` | json | Unset | After ori 0.17.5 |
-| experimental_use_unified_exec_tool | `codex.experimental_use_unified_exec_tool` | boolean | Unset | After ori 0.17.5 |
-| features | `codex.features` | json | Unset | After ori 0.17.5 |
-| feedback | `codex.feedback` | json | Unset | After ori 0.17.5 |
-| ghost_snapshot | `codex.ghost_snapshot` | json | Unset | After ori 0.17.5 |
-| goals | `codex.goals` | json | Unset | After ori 0.17.5 |
-| history | `codex.history` | json | Unset | After ori 0.17.5 |
-| hooks | `codex.hooks` | json | Unset | After ori 0.17.5 |
-| include_apps_instructions | `codex.include_apps_instructions` | boolean | Unset | After ori 0.17.5 |
-| include_collaboration_mode_instructions | `codex.include_collaboration_mode_instructions` | boolean | Unset | After ori 0.17.5 |
-| include_environment_context | `codex.include_environment_context` | boolean | Unset | After ori 0.17.5 |
-| include_environment_context_time | `codex.include_environment_context_time` | boolean | Unset | After ori 0.17.5 |
-| include_permissions_instructions | `codex.include_permissions_instructions` | boolean | Unset | After ori 0.17.5 |
-| instructions | `codex.instructions` | text | Unset | After ori 0.17.5 |
-| marketplaces | `codex.marketplaces` | json | Unset | After ori 0.17.5 |
-| mcp_optional_startup_grace_ms | `codex.mcp_optional_startup_grace_ms` | json | Unset | After ori 0.17.5 |
-| mcp_servers | `codex.mcp_servers` | json | Unset | After ori 0.17.5 |
-| memories | `codex.memories` | json | Unset | After ori 0.17.5 |
-| model_auto_compact_token_limit | `codex.model_auto_compact_token_limit` | json | Unset | After ori 0.17.5 |
-| model_auto_compact_token_limit_scope | `codex.model_auto_compact_token_limit_scope` | json | Unset | After ori 0.17.5 |
-| model_context_window | `codex.model_context_window` | json | Unset | After ori 0.17.5 |
-| model_post_turn_compact_threshold_percent | `codex.model_post_turn_compact_threshold_percent` | json | Unset | After ori 0.17.5 |
-| model_reasoning_summary | `codex.model_reasoning_summary` | json | Unset | After ori 0.17.5 |
-| model_verbosity | `codex.model_verbosity` | enum | Unset | After ori 0.17.5 |
-| notify | `codex.notify` | json | Unset | After ori 0.17.5 |
-| orchestrator | `codex.orchestrator` | json | Unset | After ori 0.17.5 |
-| permissions | `codex.permissions` | json | Unset | After ori 0.17.5 |
-| personality | `codex.personality` | enum | Unset | After ori 0.17.5 |
-| plan_mode_reasoning_effort | `codex.plan_mode_reasoning_effort` | json | Unset | After ori 0.17.5 |
-| plugins | `codex.plugins` | json | Unset | After ori 0.17.5 |
-| project_doc_fallback_filenames | `codex.project_doc_fallback_filenames` | json | Unset | After ori 0.17.5 |
-| project_doc_max_bytes | `codex.project_doc_max_bytes` | json | Unset | After ori 0.17.5 |
-| project_root_markers | `codex.project_root_markers` | json | Unset | After ori 0.17.5 |
-| realtime | `codex.realtime` | json | Unset | After ori 0.17.5 |
-| review_model | `codex.review_model` | text | Unset | After ori 0.17.5 |
-| sandbox_mode | `codex.sandbox_mode` | enum | Unset | After ori 0.17.5 |
-| sandbox_workspace_write | `codex.sandbox_workspace_write` | json | Unset | After ori 0.17.5 |
-| service_tier | `codex.service_tier` | text | Unset | After ori 0.17.5 |
-| shell_environment_policy | `codex.shell_environment_policy` | json | Unset | After ori 0.17.5 |
-| skills | `codex.skills` | json | Unset | After ori 0.17.5 |
-| suppress_unstable_features_warning | `codex.suppress_unstable_features_warning` | boolean | Unset | After ori 0.17.5 |
-| thread_unload_delay_secs | `codex.thread_unload_delay_secs` | json | Unset | After ori 0.17.5 |
-| tool_output_token_limit | `codex.tool_output_token_limit` | json | Unset | After ori 0.17.5 |
-| tool_suggest | `codex.tool_suggest` | json | Unset | After ori 0.17.5 |
-| tools | `codex.tools` | json | Unset | After ori 0.17.5 |
-| windows | `codex.windows` | json | Unset | After ori 0.17.5 |
+| agents | `codex.agents` | json | Unset | `codex` |
+| allow_login_shell | `codex.allow_login_shell` | boolean | Unset | `codex` |
+| analytics | `codex.analytics` | json | Unset | `codex` |
+| approval_policy | `codex.approval_policy` | json | Unset | `codex` |
+| approvals_reviewer | `codex.approvals_reviewer` | enum | Unset | `codex` |
+| apps | `codex.apps` | json | Unset | `codex` |
+| audio | `codex.audio` | json | Unset | `codex` |
+| auto_review | `codex.auto_review` | json | Unset | `codex` |
+| background_terminal_max_timeout | `codex.background_terminal_max_timeout` | json | Unset | `codex` |
+| browser_use | `codex.browser_use` | json | Unset | `codex` |
+| check_for_update_on_startup | `codex.check_for_update_on_startup` | boolean | Unset | `codex` |
+| cloud | `codex.cloud` | json | Unset | `codex` |
+| compact_prompt | `codex.compact_prompt` | text | Unset | `codex` |
+| computer_use | `codex.computer_use` | json | Unset | `codex` |
+| daybreak | `codex.daybreak` | boolean | Unset | `codex` |
+| default_permissions | `codex.default_permissions` | text | Unset | `codex` |
+| desktop | `codex.desktop` | json | Unset | `codex` |
+| developer_instructions | `codex.developer_instructions` | text | Unset | `codex` |
+| experimental_realtime_start_instructions | `codex.experimental_realtime_start_instructions` | text | Unset | `codex` |
+| experimental_realtime_ws_backend_prompt | `codex.experimental_realtime_ws_backend_prompt` | text | Unset | `codex` |
+| experimental_realtime_ws_model | `codex.experimental_realtime_ws_model` | text | Unset | `codex` |
+| experimental_realtime_ws_startup_context | `codex.experimental_realtime_ws_startup_context` | text | Unset | `codex` |
+| experimental_thread_store | `codex.experimental_thread_store` | json | Unset | `codex` |
+| experimental_use_unified_exec_tool | `codex.experimental_use_unified_exec_tool` | boolean | Unset | `codex` |
+| features | `codex.features` | json | Unset | `codex` |
+| feedback | `codex.feedback` | json | Unset | `codex` |
+| ghost_snapshot | `codex.ghost_snapshot` | json | Unset | `codex` |
+| goals | `codex.goals` | json | Unset | `codex` |
+| history | `codex.history` | json | Unset | `codex` |
+| hooks | `codex.hooks` | json | Unset | `codex` |
+| include_apps_instructions | `codex.include_apps_instructions` | boolean | Unset | `codex` |
+| include_collaboration_mode_instructions | `codex.include_collaboration_mode_instructions` | boolean | Unset | `codex` |
+| include_environment_context | `codex.include_environment_context` | boolean | Unset | `codex` |
+| include_environment_context_time | `codex.include_environment_context_time` | boolean | Unset | `codex` |
+| include_permissions_instructions | `codex.include_permissions_instructions` | boolean | Unset | `codex` |
+| instructions | `codex.instructions` | text | Unset | `codex` |
+| marketplaces | `codex.marketplaces` | json | Unset | `codex` |
+| mcp_optional_startup_grace_ms | `codex.mcp_optional_startup_grace_ms` | json | Unset | `codex` |
+| mcp_servers | `codex.mcp_servers` | json | Unset | `codex` |
+| memories | `codex.memories` | json | Unset | `codex` |
+| model_auto_compact_token_limit | `codex.model_auto_compact_token_limit` | json | Unset | `codex` |
+| model_auto_compact_token_limit_scope | `codex.model_auto_compact_token_limit_scope` | json | Unset | `codex` |
+| model_context_window | `codex.model_context_window` | json | Unset | `codex` |
+| model_post_turn_compact_threshold_percent | `codex.model_post_turn_compact_threshold_percent` | json | Unset | `codex` |
+| model_reasoning_summary | `codex.model_reasoning_summary` | json | Unset | `codex` |
+| model_verbosity | `codex.model_verbosity` | enum | Unset | `codex` |
+| notify | `codex.notify` | json | Unset | `codex` |
+| orchestrator | `codex.orchestrator` | json | Unset | `codex` |
+| permissions | `codex.permissions` | json | Unset | `codex` |
+| personality | `codex.personality` | enum | Unset | `codex` |
+| plan_mode_reasoning_effort | `codex.plan_mode_reasoning_effort` | json | Unset | `codex` |
+| plugins | `codex.plugins` | json | Unset | `codex` |
+| project_doc_fallback_filenames | `codex.project_doc_fallback_filenames` | json | Unset | `codex` |
+| project_doc_max_bytes | `codex.project_doc_max_bytes` | json | Unset | `codex` |
+| project_root_markers | `codex.project_root_markers` | json | Unset | `codex` |
+| realtime | `codex.realtime` | json | Unset | `codex` |
+| review_model | `codex.review_model` | text | Unset | `codex` |
+| sandbox_mode | `codex.sandbox_mode` | enum | Unset | `codex` |
+| sandbox_workspace_write | `codex.sandbox_workspace_write` | json | Unset | `codex` |
+| service_tier | `codex.service_tier` | text | Unset | `codex` |
+| shell_environment_policy | `codex.shell_environment_policy` | json | Unset | `codex` |
+| skills | `codex.skills` | json | Unset | `codex` |
+| suppress_unstable_features_warning | `codex.suppress_unstable_features_warning` | boolean | Unset | `codex` |
+| thread_unload_delay_secs | `codex.thread_unload_delay_secs` | json | Unset | `codex` |
+| tool_output_token_limit | `codex.tool_output_token_limit` | json | Unset | `codex` |
+| tool_suggest | `codex.tool_suggest` | json | Unset | `codex` |
+| tools | `codex.tools` | json | Unset | `codex` |
+| windows | `codex.windows` | json | Unset | `codex` |
 
 ### Antigravity CLI: settings.json
 
-Ori passes these settings to Antigravity CLI as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Antigravity CLI, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| allowAgentAccessNonWorkspaceFiles | `antigravity.allowAgentAccessNonWorkspaceFiles` | json | `false` | After ori 0.17.5 |
-| allowCascadeAccessGitignoreFiles | `antigravity.allowCascadeAccessGitignoreFiles` | json | `false` | After ori 0.17.5 |
-| artifactReviewPolicy | `antigravity.artifactReviewPolicy` | json | `"request_review"` | After ori 0.17.5 |
-| autoContinueOnMaxGeneratorInvocations | `antigravity.autoContinueOnMaxGeneratorInvocations` | json | `false` | After ori 0.17.5 |
-| disableCascadeAutoFixLints | `antigravity.disableCascadeAutoFixLints` | json | `false` | After ori 0.17.5 |
-| enableTerminalSandbox | `antigravity.enableTerminalSandbox` | json | `false` | After ori 0.17.5 |
-| permissions | `antigravity.permissions` | json | Unset | After ori 0.17.5 |
-| sandboxAllowedDomains | `antigravity.sandboxAllowedDomains` | json | `[]` | After ori 0.17.5 |
-| sandboxAllowNetwork | `antigravity.sandboxAllowNetwork` | json | `false` | After ori 0.17.5 |
-| secureModeEnabled | `antigravity.secureModeEnabled` | json | `false` | After ori 0.17.5 |
-| terminalAllowedCommands | `antigravity.terminalAllowedCommands` | json | `[]` | After ori 0.17.5 |
-| terminalAutoExecutionPolicy | `antigravity.terminalAutoExecutionPolicy` | json | `"request_review"` | After ori 0.17.5 |
-| terminalDeniedCommands | `antigravity.terminalDeniedCommands` | json | `[]` | After ori 0.17.5 |
-| useAICredits | `antigravity.useAICredits` | json | `false` | After ori 0.17.5 |
+| allowAgentAccessNonWorkspaceFiles | `antigravity.allowAgentAccessNonWorkspaceFiles` | json | `false` | `antigravity` |
+| allowCascadeAccessGitignoreFiles | `antigravity.allowCascadeAccessGitignoreFiles` | json | `false` | `antigravity` |
+| artifactReviewPolicy | `antigravity.artifactReviewPolicy` | json | `"request_review"` | `antigravity` |
+| autoContinueOnMaxGeneratorInvocations | `antigravity.autoContinueOnMaxGeneratorInvocations` | json | `false` | `antigravity` |
+| disableCascadeAutoFixLints | `antigravity.disableCascadeAutoFixLints` | json | `false` | `antigravity` |
+| enableTerminalSandbox | `antigravity.enableTerminalSandbox` | json | `false` | `antigravity` |
+| permissions | `antigravity.permissions` | json | Unset | `antigravity` |
+| sandboxAllowedDomains | `antigravity.sandboxAllowedDomains` | json | `[]` | `antigravity` |
+| sandboxAllowNetwork | `antigravity.sandboxAllowNetwork` | json | `false` | `antigravity` |
+| secureModeEnabled | `antigravity.secureModeEnabled` | json | `false` | `antigravity` |
+| terminalAllowedCommands | `antigravity.terminalAllowedCommands` | json | `[]` | `antigravity` |
+| terminalAutoExecutionPolicy | `antigravity.terminalAutoExecutionPolicy` | json | `"request_review"` | `antigravity` |
+| terminalDeniedCommands | `antigravity.terminalDeniedCommands` | json | `[]` | `antigravity` |
+| useAICredits | `antigravity.useAICredits` | json | `false` | `antigravity` |
 
 ### Pi: settings.json
 
-Ori passes these settings to Pi as they are. They are the administrator's responsibility: Ori does not check what they do.
+Ori passes these settings to Pi, but may filter out entries it manages. They are the administrator's responsibility: Ori does not check what they do.
 
 | Setting | Key | Type | Default | Read by |
 | --- | --- | --- | --- | --- |
-| branchSummary | `pi.branchSummary` | json | Unset | After ori 0.17.5 |
-| cacheWarming | `pi.cacheWarming` | enum | `streaming` | After ori 0.17.5 |
-| codemode | `pi.codemode` | json | Unset | After ori 0.17.5 |
-| compaction | `pi.compaction` | json | Unset | After ori 0.17.5 |
-| defaultProjectTrust | `pi.defaultProjectTrust` | enum | `ask` | After ori 0.17.5 |
-| defaultThinkingLevel | `pi.defaultThinkingLevel` | enum | Unset | After ori 0.17.5 |
-| defaultTools | `pi.defaultTools` | json | Unset | After ori 0.17.5 |
-| enableAnalytics | `pi.enableAnalytics` | boolean | `0` | After ori 0.17.5 |
-| enableInstallTelemetry | `pi.enableInstallTelemetry` | boolean | `1` | After ori 0.17.5 |
-| enableSkillCommands | `pi.enableSkillCommands` | boolean | `1` | After ori 0.17.5 |
-| followUpMode | `pi.followUpMode` | enum | `one-at-a-time` | After ori 0.17.5 |
-| httpIdleTimeoutMs | `pi.httpIdleTimeoutMs` | json | Unset | After ori 0.17.5 |
-| images | `pi.images` | json | Unset | After ori 0.17.5 |
-| modelThinkingLevels | `pi.modelThinkingLevels` | json | Unset | After ori 0.17.5 |
-| packages | `pi.packages` | json | Unset | After ori 0.17.5 |
-| retry | `pi.retry` | json | Unset | After ori 0.17.5 |
-| sessionShareDestination | `pi.sessionShareDestination` | enum | `auto` | After ori 0.17.5 |
-| shellCommandPrefix | `pi.shellCommandPrefix` | text | Unset | After ori 0.17.5 |
-| steeringMode | `pi.steeringMode` | enum | `one-at-a-time` | After ori 0.17.5 |
-| thinkingBudgets | `pi.thinkingBudgets` | json | Unset | After ori 0.17.5 |
-| transport | `pi.transport` | enum | `auto` | After ori 0.17.5 |
-| warnings | `pi.warnings` | json | Unset | After ori 0.17.5 |
-| websocketConnectTimeoutMs | `pi.websocketConnectTimeoutMs` | json | Unset | After ori 0.17.5 |
+| branchSummary | `pi.branchSummary` | json | Unset | `pi` |
+| cacheWarming | `pi.cacheWarming` | enum | `streaming` | `pi` |
+| codemode | `pi.codemode` | json | Unset | `pi` |
+| compaction | `pi.compaction` | json | Unset | `pi` |
+| defaultProjectTrust | `pi.defaultProjectTrust` | enum | `ask` | `pi` |
+| defaultThinkingLevel | `pi.defaultThinkingLevel` | enum | Unset | `pi` |
+| defaultTools | `pi.defaultTools` | json | Unset | `pi` |
+| enableAnalytics | `pi.enableAnalytics` | boolean | `0` | `pi` |
+| enableInstallTelemetry | `pi.enableInstallTelemetry` | boolean | `1` | `pi` |
+| enableSkillCommands | `pi.enableSkillCommands` | boolean | `1` | `pi` |
+| followUpMode | `pi.followUpMode` | enum | `one-at-a-time` | `pi` |
+| httpIdleTimeoutMs | `pi.httpIdleTimeoutMs` | json | Unset | `pi` |
+| images | `pi.images` | json | Unset | `pi` |
+| modelThinkingLevels | `pi.modelThinkingLevels` | json | Unset | `pi` |
+| packages | `pi.packages` | json | Unset | `pi` |
+| retry | `pi.retry` | json | Unset | `pi` |
+| sessionShareDestination | `pi.sessionShareDestination` | enum | `auto` | `pi` |
+| shellCommandPrefix | `pi.shellCommandPrefix` | text | Unset | `pi` |
+| steeringMode | `pi.steeringMode` | enum | `one-at-a-time` | `pi` |
+| thinkingBudgets | `pi.thinkingBudgets` | json | Unset | `pi` |
+| transport | `pi.transport` | enum | `auto` | `pi` |
+| warnings | `pi.warnings` | json | Unset | `pi` |
+| websocketConnectTimeoutMs | `pi.websocketConnectTimeoutMs` | json | Unset | `pi` |

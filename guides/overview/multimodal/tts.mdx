@@ -369,6 +369,7 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 | `stream_format` | string | No | Response framing: `audio` (default) returns raw audio bytes, or buffered JSON when `timestamp_granularities` is nonempty; `sse` streams `text/event-stream` events with audio chunks and timings. Only routed to endpoints that list `sse` under `supported_parameters.stream_format`, and can't be combined with `output_delivery: "url"`. See [Streaming Timestamps with SSE](#streaming-timestamps-with-sse) |
 | `speed` | number | No | Playback speed multiplier. Honored by models that list `speed` under `supported_parameters` in the [Speech Models API](#via-the-speech-models-api), with its allowed `min` and `max` (for example 0.7 to 1.2 for ElevenLabs). Other providers either ignore it or return a 400 for a non-default value when the model has no speed control. Defaults to `1.0` |
 | `input_references` | array | No | Reference content for stateless voice cloning or voice design: one to three `input_audio` parts (each optionally paired with a `text` transcript), optionally plus one `image_url` scene image on providers that support it, exactly one `image_url` part on its own, or exactly one `video_url` part, alone or with one to three `input_audio` parts. See [Voice Cloning](#voice-cloning) below |
+| `separate_tracks` | boolean | No | Split one existing audio clip into separate tracks (speech, sound effects, background music) instead of generating speech. The response is always JSON, and tracks default to `mp3` rather than `pcm`. Only routed to endpoints that list `separate_tracks` under `supported_parameters`. See [Track Separation](#track-separation) below |
 | `provider` | object | No | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`), data policy routing preferences (`zdr`, `data_collection`), and provider-specific passthrough options under `provider.options`. With `zdr: true`, the request only routes to [Zero Data Retention](/guides/features/zdr) endpoints |
 | `user` | string | No | Stable identifier for your end-user, forwarded to Broadcast and private logging as the end-user ID; never sent to the provider |
 | `session_id` | string | No | Unique identifier (max 256 characters) for grouping related requests in Broadcast and private logging; never sent to the provider. Overrides the `x-session-id` header if both are set. |
@@ -570,6 +571,57 @@ For most TTS models, `input` is read aloud verbatim. Seed Audio 1.0 instead trea
 ```
 
 Seed Audio 1.0 caps generated audio at 120 seconds per request; see [Seed Audio 1.0](#seed-audio-10) below for its other limits.
+
+### Track Separation
+
+[Seed Audio 1.5](https://openrouter.ai/bytedance-seed/seed-audio-1-5) can split an existing audio clip into separate tracks instead of generating speech. Set `separate_tracks` to `true`, send exactly one `input_audio` part in `input_references`, and use `input` to describe how to split the clip:
+
+```bash lines
+curl https://openrouter.ai/api/v1/audio/speech \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "bytedance-seed/seed-audio-1-5",
+    "separate_tracks": true,
+    "output_delivery": "url",
+    "input": "Split this audio into three tracks: all speech in one track, background music in one track, and all sound effects in one track.",
+    "input_references": [
+      {
+        "type": "input_audio",
+        "input_audio": { "url": "https://arkdocs-en.tos-ap-southeast-1.volces.com/audio/audio-generation/seed-audio-1-5-separate-input.mp3" }
+      }
+    ]
+  }'
+```
+
+The response is always `application/json` with one entry per track. Each track has a `type` (`speaker`, `sfx`, `bgm`, or `composite`), an optional `description` written by the provider, and its `media_type`. With `output_delivery: "url"`, each track carries a signed `url` and `expires_at`:
+
+```json lines
+{
+  "tracks": [
+    {
+      "type": "speaker",
+      "description": "all speech",
+      "media_type": "audio/mpeg",
+      "url": "https://...",
+      "expires_at": 1796756253
+    },
+    { "type": "sfx", "description": "all sound effects", "media_type": "audio/mpeg", "url": "https://...", "expires_at": 1796756254 },
+    { "type": "bgm", "description": "background music", "media_type": "audio/mpeg", "url": "https://...", "expires_at": 1796756254 }
+  ]
+}
+```
+
+Without `output_delivery: "url"`, each track carries its audio inline as base64 `audio` instead of `url` and `expires_at`. When OpenRouter can't issue signed URLs (zero-data-retention, no workspace, or a storage failure), a `url` request also returns inline base64 `audio` per track, as long as the tracks fit the 10 MiB inline cap; larger output returns a 502.
+
+Requirements and limits:
+
+- `input_references` must hold exactly one `input_audio` clip in WAV or MP3 and nothing else. The clip must be between 2 seconds and 6 minutes long.
+- `voice`, `timestamp_granularities`, and `stream_format: "sse"` can't be combined with `separate_tracks`, and `speed` must be omitted or `1`.
+- Tracks are `mp3` unless `response_format` is set.
+- The provider returns up to six tracks, each at most 6 minutes and 36 minutes in total. The whole output is buffered before the response is sent and capped at 10 MiB of decoded audio across all tracks inline, or 32 MiB with `url` delivery.
+- Track separation is billed per minute of returned audio, summed across every track, at the endpoint's track separation rate. A 30-second clip split into three tracks bills 90 seconds.
+- Generated SDKs type the speech response as binary audio, so call the HTTP endpoint directly and parse the JSON.
 
 ### Provider-Specific Options
 

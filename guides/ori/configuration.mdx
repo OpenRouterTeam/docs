@@ -172,7 +172,7 @@ Keep API keys and management credentials out of every profile and policy file.
 
 **Ship Ori through your own tooling.** Set `ORI_DISABLE_UPDATES` to `1`. Ori stops checking for releases, never prints an update notice, and answers `ori update` with a message saying the installation is managed by your organization. Use `ORI_DISABLE_AUTOUPDATER` instead to keep the background updater quiet while users can still update by hand, and add `"channel": "stable"` to hold the fleet on one channel even against an `--alpha` flag.
 
-**Force browser sign-in.** Set `ORI_DISABLE_API_KEY_LOGIN` and `ORI_DISABLE_ENV_KEY_LOGIN` to `1` so the only way in is browser sign-in, and `ORI_REQUIRE_LOGIN` to `1` so an `OPENROUTER_API_KEY` a developer happens to have exported is refused rather than spent. These settings decide how a credential may be obtained, not which OpenRouter account or organization it belongs to, and a key saved before you turned a method off still works. To control which account Ori can use, add `ORI_REQUIRED_ORGANIZATION_ID`, as the next recipe shows.
+**Force browser sign-in.** Set `ORI_DISABLE_API_KEY_LOGIN` and `ORI_DISABLE_ENV_KEY_LOGIN` to `1` so the only way in is browser sign-in, and `ORI_REQUIRE_LOGIN` to `1` so an `OPENROUTER_API_KEY` a developer happens to have exported is refused rather than spent. These settings decide how a credential may be obtained, not which OpenRouter account or organization it belongs to. From Ori 0.18.0, `ORI_DISABLE_API_KEY_LOGIN` set by an administrator also stops Ori using a saved API-key login, so tell engineers who signed in with a pasted key to sign in again in the browser before you roll it out. Encrypted OAuth logins and OIDC sessions still work. To control which account Ori can use, add `ORI_REQUIRED_ORGANIZATION_ID`, as the next recipe shows.
 
 **Keep the fleet on your organization.** Combine the sign-in switches with an account restriction and, if you need it, a region lock. In a `com.openrouter.ori` payload:
 
@@ -238,7 +238,7 @@ Every name below works as an environment variable, as an `env` entry in any conf
 | Setting | Accepts | What it does |
 | --- | --- | --- |
 | `ORI_DISABLE_OAUTH_LOGIN` | switch | Removes browser sign-in from `ori login`. |
-| `ORI_DISABLE_API_KEY_LOGIN` | switch | Removes pasting an API key from `ori login`. |
+| `ORI_DISABLE_API_KEY_LOGIN` | switch | Removes pasting an API key from `ori login`, including `ori login --with-key`. From Ori 0.18.0, set by an administrator, it also refuses a saved API-key login; encrypted OAuth logins and OIDC sessions still work. Ori Desktop ignores it. |
 | `ORI_DISABLE_OIDC_LOGIN` | switch | Removes OpenRouter OIDC sign-in, including `ori login --oidc`, and refuses a saved OIDC session instead of using it. An administrator source that sets it to `0` keeps OIDC on. `ORI_DISABLE_CONNECT_LOGIN`, the earlier name, still turns OIDC off. |
 | `ORI_DISABLE_ENV_KEY_LOGIN` | switch | Stops Ori accepting an `OPENROUTER_API_KEY` it finds in the environment. |
 | `ORI_REQUIRE_LOGIN` | switch | Refuses to run on any credential that `ori login` did not establish, including an inherited `OPENROUTER_API_KEY` or one in a project dotenv file. |
