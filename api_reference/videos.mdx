@@ -395,7 +395,7 @@ Each URL in the response is absolute and points at the job's regional host; use 
 | `aspect_ratio` | string | No | Aspect ratio (e.g., `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `21:9`). Must match the model's `supported_aspect_ratios`. |
 | `size` | string | No | Exact pixel dimensions in `WIDTHxHEIGHT` format (e.g., `1280x720`). Interchangeable with `resolution` + `aspect_ratio`. |
 | `frame_images` | array | No | First and last frame images for image-to-video generation. Each item specifies `frame_type: "first_frame"` or `"last_frame"`. |
-| `input_references` | array | No | Reference images, audio, or video for reference-to-video style guidance. |
+| `input_references` | array | No | Reference images, audio, or video for reference-to-video style guidance. Each `url` must be a public `https://` URL; images also accept base64 data URLs, and a few models accept video or audio data URLs. See [Reference URLs](#reference-urls). |
 | `generate_audio` | boolean | No | Whether to generate synchronized audio alongside the video. Defaults to `true` for models that support audio output. |
 | `previous_job_id` | string | No | Job ID of a completed video generation to continue or extend using the same model and provider endpoint. Your API key can continue every job your app created, so verify that the referenced job belongs to the requesting end user before forwarding a client-supplied ID; otherwise one user can extend another user's video and receive the combined clip. |
 | `seed` | integer | No | Integer seed for deterministic generation (supported by select providers). |
@@ -448,6 +448,18 @@ Reference-to-video guides character consistency, aesthetic style, or scene compo
   "aspect_ratio": "16:9"
 }
 ```
+
+### Reference URLs
+
+When a model accepts an input type (its `input_modalities` and `supported_frame_images` in the [models endpoint](#model-discovery)), the `url` of each `frame_images` and `input_references` entry is either a public `https://` URL that OpenRouter can fetch or a base64 data URL. Inputs the model doesn't accept are rejected whatever the URL format.
+
+| Input type | Public `https://` URL | Base64 data URL |
+| --- | --- | --- |
+| `image_url` (frames and references) | Every model that accepts the image input or frame role | Every model that accepts the image input or frame role, for example `data:image/png;base64,...` |
+| `video_url` | Every model that accepts video input | Only the Gemini Omni models (`google/gemini-omni-1.2-flash`, `google/gemini-omni-1.1-flash`) |
+| `audio_url` | Every model that accepts audio input | Only `heygen/heygen-video-1`, `heygen/heygen-avatar-6` and `heygen/heygen-avatar-6-turbo` |
+
+A URL that uses `http://`, or a video or audio data URL sent to any other model, fails with `400` and `Invalid reference URL: input_references[0].audio_url.url: Only HTTPS URLs are allowed` (the field path names the failing entry). If that model accepts the input type, upload the file to storage that serves it over HTTPS, such as a signed URL from your bucket, and pass that URL. URLs that point at localhost or private addresses are also rejected with `400`, with their own message such as `Private IP addresses are not allowed`.
 
 ## Model discovery
 
@@ -624,6 +636,7 @@ These errors are returned before the job is created, so no job ID is issued and 
 | --- | --- | --- |
 | `400` | A parameter value isn't supported by the model, for example a `duration` outside `supported_durations`. The message names the parameter and lists the supported values. | Use a value from the model's entry in `GET /api/v1/videos/models`. See [Parameter support by model](#parameter-support-by-model). |
 | `400` | The request is malformed: a missing `prompt` on a model that needs one, an invalid reference URL, or an input type (image, audio, video) the model doesn't accept. | Fix the field named in the message. |
+| `400` | `Invalid reference URL: ... Only HTTPS URLs are allowed`: a `frame_images` or `input_references` URL uses `http://`, or is a video or audio data URL on a model that only fetches those by URL. | Pass a public `https://` URL. See [Reference URLs](#reference-urls). |
 | `400` | `previous_job_id` isn't supported by the model, or the referenced job can't be continued. | Continue only completed jobs on a model that supports continuation. |
 | `400` | The model slug doesn't exist. | Check the slug against `GET /api/v1/videos/models`. |
 | `400` | Your account or key enforces [ZDR](#zero-data-retention-zdr-policy). Account-level enforcement can instead return `404` when it filters out every endpoint. | Turn off ZDR enforcement for video requests. |
