@@ -569,7 +569,42 @@ Control output dimensions with `resolution`, `aspect_ratio`, or the convenience 
 - `aspect_ratio`: normalized ratio. Pass `auto` to let the provider choose. Common values include `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `4:5`, `5:4`, and extended ratios like `1:2`, `2:1`, `1:4`, `4:1`, `1:8`, `8:1`, `9:21`, `21:9`. Providers clamp to their supported subset. Check the model's `supported_parameters` for accepted values.
 - `size`: convenience shorthand. Pass a tier (`"2K"`) or explicit pixels (`"2048x2048"`). A tier size is equivalent to setting `resolution` and combines with `aspect_ratio`. Explicit pixel sizes are provider-dependent: providers that accept them treat the value as authoritative and reject a mismatched `resolution` or `aspect_ratio` alongside it with a 400. xAI and Sourceful V2/V2.5 reject explicit pixel sizes (use `resolution` and `aspect_ratio` there); Sourceful V2.6 supports them within its dimension limits and does not allow combining them with `resolution` or `aspect_ratio`.
 
-Check the model's `supported_parameters` to see which values each endpoint accepts.
+Check the model's `supported_parameters` to see which values each endpoint accepts. A sizing field the model does not list there may be ignored or rejected with a 400, depending on the provider: for example, `resolution` is ignored by the OpenAI GPT Image models, which take explicit pixels in `size` instead.
+
+### Default Size per Model Family
+
+When a request sets no sizing field, each model family falls back to its own default. The table shows the sizing fields each family uses, the output you get with no sizing field, the output for a bare `aspect_ratio: "16:9"`, and whether an explicit `"WIDTHxHEIGHT"` `size` is accepted. Pixel values are examples from live requests; where the provider picks the shape, the result can change with the prompt.
+
+| Model family | Sizing fields | No sizing field | `aspect_ratio: "16:9"` only | Explicit `WIDTHxHEIGHT` `size` |
+|---|---|---|---|---|
+| OpenAI GPT Image (`gpt-image-2`, `gpt-image-2.5-*`, `gpt-image-2.6-*`) | `aspect_ratio`, `size` (pixels) | OpenAI picks (for example 1536x1024) | 1536x864 | Yes; both edges multiples of 16, long-to-short edge ratio at most 3:1 |
+| Google Gemini image models | `resolution`, `aspect_ratio` | 1K tier, shape picked by the model (for example 1408x768) | 1376x768 (1K) | Converted to the nearest tier and aspect ratio |
+| ByteDance Seedream | `resolution`, `aspect_ratio`, `size` | 2K, 2048x2048 | 2048x1152 on Seedream 5.0 Pro | Yes, between the model's minimum and maximum pixel counts |
+| Black Forest Labs FLUX 3 | `resolution`, `aspect_ratio` | 1K, shape picked by the model (for example 1360x768) | 1360x768 | No (400) |
+| Black Forest Labs FLUX.2 | `resolution`, `aspect_ratio` | 1K, 1024x1024 | 1824x1024 | Yes; multiples of 16, at most 4 MP |
+| Qwen Image | `resolution`, `aspect_ratio` | The model's native default (for example 2528x1696 on Qwen Image 3) | 1822x1024 | Yes, within the model's total-pixel limit |
+| Tencent HY-Image 3.5 | `resolution`, `aspect_ratio`, `size` | 1.5K, shape picked by the model (for example 1872x1248) | 2732x1536 | Yes; each edge 256-8192, at most 16,777,216 pixels |
+| xAI Grok Imagine | `resolution`, `aspect_ratio` | 1K (for example 1248x832) | 1280x720 | No (400) |
+| Sourceful Riverflow V2.6 | `resolution`, `aspect_ratio`, `size` | 1K, 1024x1024 | 1280x720 | Yes, within its dimension limits; not combined with `resolution` or `aspect_ratio` |
+| Sourceful Riverflow V2 and V2.5 | `resolution`, `aspect_ratio` | 1K, 1024x1024 | 1K at 16:9 | No (400) |
+| MiniMax H3 Image | `resolution`, `aspect_ratio`, `size` | MiniMax's default | MiniMax's default tier at 16:9 | Yes; not combined with `resolution` or `aspect_ratio` |
+| Microsoft MAI Image | `aspect_ratio` | 1024x1024 | 1360x768 | Yes, clamped to MAI's limits |
+| Recraft | `aspect_ratio` | Recraft's default (for example 1280x832 on Recraft V4.1) | 1344x768 | Text-to-image only, forwarded to Recraft as-is; ignored for image-to-image |
+| Krea 2 | `resolution` (`1K`), `aspect_ratio` | 1K, 1024x1024 | 1376x768 | No pixel parameter; use `aspect_ratio` |
+| Meta Muse Image | `aspect_ratio` | Muse's default (for example 1920x1280) | 2048x1152 | Read only as an aspect ratio; Muse picks the pixels |
+
+<Note>
+**Getting larger images from OpenAI GPT Image models.** `resolution` has no effect on these models, and for still images a bare `aspect_ratio` is shaped to a 1536px long edge (`1:1` gives 1024x1024). GIF output uses a smaller per-frame size; see `frame_count` under [Quality and Output Format](#quality-and-output-format). For larger output, send explicit pixels in `size`, and set `quality` explicitly: when `quality` is omitted, OpenAI uses `auto` and picks the quality and cost itself. Don't combine a pixel `size` with a different `aspect_ratio`, which returns a 400.
+
+```json lines
+{
+  "model": "openai/gpt-image-2.5-sunburst",
+  "prompt": "a product photo",
+  "size": "2048x1152",
+  "quality": "high"
+}
+```
+</Note>
 
 ### Quality and Output Format
 
