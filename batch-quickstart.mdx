@@ -710,6 +710,8 @@ console.log(`Cost $${batch.usage.cost}. ${retry.length} requests to retry.`);
 
 Each `response.body` has the same shape as the sync endpoint's response. Its `id` is the generation ID. To report a bad generation, submit that ID through [Report Feedback](/guides/overview/report-feedback).
 
+For Anthropic `/v1/messages` batch results, thinking and redacted-thinking blocks keep their order relative to one another. Thinking blocks retain their signatures.
+
 <Note>
   OpenRouter retains stored batch requests and finalized results artifacts for 30 days from when each artifact is written. After the results artifact expires, `GET /api/v1/batches/{id}` and `GET /api/v1/batches/{id}/results` return `410 Gone`. For a Google Vertex BYOK batch submitted with a caller-owned `input` file or table, `GET /api/v1/batches/{id}` keeps returning `200` with metadata and `output.uri` after expiration, while `GET /api/v1/batches/{id}/results` returns `410 Gone` once the normalized artifact expires. Save the results you need before then.
 </Note>
