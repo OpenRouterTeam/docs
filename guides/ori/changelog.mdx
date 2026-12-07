@@ -18,6 +18,350 @@ rss: true
 
 Curated release notes for the Ori CLI, newest version first. If you are new to Ori, start with [Ori Harness](/guides/ori/harness), which covers installing Ori and running your existing agent CLI. [File Writing](/guides/ori/files) explains what Ori puts in your project.
 
+<Update label="0.18.0" description="December 7, 2026" tags={["Breaking","Minor"]} rss={{ title: "Ori 0.18.0", description: "Ori 0.18.0 changes how macOS managed profiles combine, so a device-scope profile now wins a setting that both profiles set." }}>
+
+Ori 0.18.0 changes how macOS managed profiles combine, so a device-scope profile now wins a setting that both profiles set. The desktop app adds back and forward navigation, a new Home greeting and ChatGPT session import. The app also opens threads faster. Slack replies stream tool calls at once and mute themselves in busy threads, and Ori Code now ships for Windows.
+
+## Breaking changes
+
+- **Device-scope profile wins.** On a Mac with both a device-scope and a user-scope managed profile for `com.openrouter.ori`, the device-scope profile now wins a setting that both profiles set. Since 0.14.1, Ori ignored the device-scope profile whenever it could read the user-scope profile.
+- **Hidden settings apply.** Every device-scope setting that the user-scope profile hid now applies at the first launch. This includes `ORI_DISABLE_UPDATES`, `ORI_MINIMUM_VERSION`, `ORI_CHANNEL`, `ORI_ENABLED_COMMANDS`, `ORI_ENABLED_HARNESSES`, `ORI_ALLOW_ORI_DESKTOP` and `ORI_ALLOW_LOCAL_INTERNS`.
+- **Updates can stop.** A device-scope `ORI_DISABLE_UPDATES` that the user-scope profile hid now stops updates on that Mac.
+- **Newly managed Macs.** Some Macs have both profiles but keep their Ori settings only in the device-scope profile. Such a Mac now counts as managed by its organization. Ori refuses plan logins on that Mac unless `ORI_ALLOW_PLAN_LOGINS` allows them. Ori also sends the Mac's hostname with its launch settings requests to openrouter.ai.
+- **Unchanged cases.** A Mac with only a device-scope profile behaves as before.
+- **Settings with their own rule.** The device-scope profile does not win `ORI_REQUIRED_ORGANIZATION_ID`, `ORI_REQUIRED_WORKSPACE_ID`, `ORI_REQUIRED_REGION`, `ORI_KEY_LIMIT`, `ORI_KEY_LIMIT_RESET` or `ORI_CREDENTIAL_STORAGE`. Different values for one of these settings in the two profiles are still a conflict. That conflict blocks sign-in or credential storage.
+- **Hidden fields.** `ORI_HIDDEN_FIELDS` combines both profiles. A field that either profile hides stays hidden.
+- **Login switches.** All other settings follow the new rule, including login switches such as `ORI_DISABLE_OIDC_LOGIN`.
+- **Rollout.** The `ori` CLI and Ori Desktop each apply the new rule after you update them.
+
+## Desktop app: Home and navigation
+
+- **Back and forward.** The app keeps a linear back and forward history of the places you visit, like Slack.
+- **Home greeting.** Home opens to a centered Ori greeting, with the composer at the bottom.
+- **Home cards.** Home has a Connect card and an Import chats entry point. The four connect cards and the recently made list are gone from Home.
+- **Shortcuts.** The app adds keyboard shortcuts for Thinking and Usage.
+- **Search focus.** Search takes focus before your first keystroke, so the app keeps every typed character.
+- **Settings name.** Settings now calls What Ori knows by the name Memory.
+- **Look.** Secondary text matches the web colors. Companion styling now matches across every surface. The Header name field fits beside the Header mode menu.
+
+## Desktop app: chat
+
+- **Large messages.** The app says when a message is too large to send.
+- **Attached images.** The app shrinks attached images to fit a 1 MiB limit.
+- **Reopened chats.** A reopened chat shows the images that you sent. A large pasted prompt comes back after a reload.
+- **Stopped replies.** A stopped reply stays stopped after a history reload. A stopped reply also stays stopped after connector setup. A stale connector recovery no longer resumes a reply.
+- **Duplicate output.** A recovered first reply shows once. A late saved failure from an earlier turn shows once.
+- **Long conversations.** The app shows long conversations in windows. A live reply no longer disturbs the earlier history.
+- **Approval cards.** App action approval cards show a typed preview of the action.
+
+## Desktop app: connections
+
+- **Connect flow.** First-time app connections go through the web Connections routes. Google Workspace connects and unlinks through the workspace Connections routes.
+- **Server address.** A connect from the header sends the server address. An app card connects to the server at its catalog address.
+- **Workspace connections.** Home and the composer read moved workspace connections the same way as the web.
+- **Personal scope.** Connected apps show only the connections of your personal Ori.
+- **Turn on.** The chat connect card offers Turn on first, before it offers a connection that you have not linked.
+- **Manage window.** Manage stays open after you unlink one of several accounts.
+- **Removed screens.** The old fallback Connections screen and its stale web links are gone.
+
+## Desktop app: session import
+
+- **ChatGPT.** Session import brings in ChatGPT cloud sessions.
+- **Codex.** Session import lists and imports compressed Codex sessions.
+- **Message times.** Each imported message shows the time that it was written.
+- **Earlier history.** A long imported chat shows its earlier history note at the top.
+
+## Desktop app: speed
+
+- **Thread switches.** The app loads recent sidebar threads ahead of time and when you show intent to open one. Repeated reads of one thread share a single request.
+- **Start.** The app window starts faster.
+- **Scrolling.** Highlighted code blocks scroll faster. The composer and data tables respond faster.
+
+## Chat TUI
+
+- **Welcome banner.** A blank chat shows a welcome banner.
+- **Windows paste.** On Windows, the TUI reads a fast burst of keys as a paste.
+- **Windows clipboard.** On Windows, the TUI uses the native clipboard and finds your editor correctly. A selection copies without extra characters.
+- **Paste pills.** Mention and emoji searches ignore paste pills.
+
+## Slack
+
+- **Live tool calls.** A reply shows tool calls and planning the moment they start. Streamed replies look cleaner.
+- **Footer.** The reply footer shows only the model.
+- **Wake by name.** You can wake the intern in a thread by its name.
+- **Auto mute.** In a thread with two or more people, the intern mutes itself for replies that do not mention it.
+- **Side remarks.** The intern stays silent on side remarks and no longer mutes itself for them.
+- **Own posts.** The intern recognizes its own posts earlier and ignores them.
+- **Long replies.** The intern measures long replies the way Slack does, so updates stay inside the Slack limits.
+- **Questions modal.** The questions modal keeps its options inside the Slack limits.
+- **Lookups.** A lookup reports that more results exist when it cuts the final page.
+
+## CLI and launchers
+
+- **Command list refusal.** When the CLI refuses a command because its saved list is out of date, it says why the refresh failed.
+- **Version floor.** A build below `ORI_MINIMUM_VERSION` installs an approved `ORI_TARGET_VERSION`.
+- **Support bundle.** The support bundle no longer contains the map that the scrub step uses.
+- **Session carry.** The verify and `carry-sessions` steps refresh a stale copy of the verifier.
+- **Claude keychain.** `ori claude` reads Claude logins that macOS stores as hex-encoded JSON.
+- **Claude cloud sessions.** Ori reads the full event list of a Claude cloud session when the teleport events list is empty.
+- **Codex on Windows.** On Windows, Ori refuses an open Codex app at its next key refresh.
+
+## Ori Code
+
+- **Windows.** Ori Code now ships for Windows.
+- **Controls.** Ori Code follows the MCP servers, shell and web fetch Controls.
+- **Target version.** `ori code` moves to a downloaded `ORI_TARGET_VERSION` before it fetches its companion.
+
+## Managed machines and organization policy
+
+- **API key login.** The CLI refuses a saved API key login when an admin sets `ORI_DISABLE_API_KEY_LOGIN`.
+- **Claude settings.** The managed policy refuses caller `--settings` that change routing or admin settings.
+- **Sign-in after download.** After a launch downloads launch settings, the launch checks its credential against the new sign-in rules.
+- **Exported key.** When a downloaded launch setting turns environment key login back on, the CLI considers the exported key again.
+- **Uncached settings.** Ori enforces downloaded launch settings on the current run, even when it cannot cache them.
+- **Credential helper.** The credential helper checks the owner of its cache on the same copy that it enforces.
+- **Allow Ori Desktop.** Ori Desktop blocks itself when an administrator turns Allow Ori Desktop off.
+- **Region host.** Ori Desktop sends OpenRouter API requests to the host of a device policy's `ORI_REQUIRED_REGION`. An invalid device region lock keeps the configured hosts, and the docs now say so.
+- **Desktop check-in.** A Mac whose MDM profile sets only Controls checks in the same way as the CLI. A stalled MDM read no longer delays start or sign-out for the check-in.
+- **Hostname log.** A check-in logs at debug level whether it sends the hostname, and why.
+- **Setting readers.** Each launch setting names the apps that read it.
+
+## Configuration
+
+- **Subagent limits.** The intern server reads `[subagents]` limits from `config.toml`.
+
+## Telemetry
+
+- **Harness logs.** Below telemetry full, Ori strips content from harness logs that the wrapped CLI sends to its OpenTelemetry receiver.
+
+## MCP servers
+
+- **mcp.json servers.** Ori loads servers from a Claude Code style `mcp.json` file, including servers with pre-registered OAuth clients.
+
+## Memory
+
+- **Duplicates.** Memory consolidation turns off true duplicate memories.
+
+## Feature authoring
+
+- **Interrupt and cancel.** The agent API separates a thread interrupt from a thread cancel. The API also adds a session cancel.
+
+## Agent runtime
+
+- **Faster storage.** Session lists, session deletes, usage reads and thread loads run faster. Ori reads saved history without a full session start.
+- **Reliability.** A failed session copy no longer leaves stored data behind. A disk error during a thread release no longer loses the thread's hold. Long thread histories keep a correct count of saved entries.
+
+</Update>
+<Update label="0.17.6" description="December 4, 2026" tags={["Patch"]} rss={{ title: "Ori 0.17.6", description: "Ori 0.17.6 reworks Connections, questions, session import and Usage in the desktop app." }}>
+
+Ori 0.17.6 reworks Connections, questions, session import and Usage in the desktop app. The chat TUI adds side chats, themes and richer prompt history. Administrators get exact version pins, clearer policy refusals and stricter telemetry controls. Slack, schedules, MCP servers, memory and feature authoring also get many reliability fixes.
+
+## Desktop app: chat
+
+- **Questions in chat.** An intern now asks its questions inside the chat, not in a separate dock. The question card shows one question at a time. Skip skips only the current question. A suggested answer shows as an option, not as prefilled text. Your answer stays on the step that asked it and shows as a card. Approvals use the same card.
+- **Waiting and stopping.** The composer shows a quiet Stop while the intern waits. A stopped turn shows at once. Retry shows after you stop a turn before any output.
+- **Failures.** A failed turn shows as one card. The card states what failed in plain words, and the raw error stays in the details.
+- **Reply layout.** Workflows and other outputs show as light cards. A reply puts its actions after everything that it made. Reply actions show without a hover. Reply and message times show in the hover action row.
+- **Pages from chat.** A link to a saved page opens a menu. Command-click opens the page in the browser. The chat's page pane also has an Open in browser action.
+- **Artifacts beside chat.** A link or a card for a Made by Ori page opens the saved version in the side pane. The pane shows the artifact's title and reads like the artifact page. You can ask Ori to change the open artifact. You can highlight artifact text and add comments.
+- **Public links.** You can turn on a public link for a saved page. Public links are off by default.
+- **Artifact layout.** Artifacts follow light and dark mode and scroll with the pane. A doc that paints its own page fills the viewer width. A doc's body has side padding in a narrow pane. A doc preview on a chat card reads as a white page in dark mode. Artifact previews show a loading skeleton. Download spins until the download finishes.
+- **Threads.** Command and a number key switch threads. Arrow keys move through the workspace and its threads. A pencil on the thread title renames the thread. Pin, archive and Undo show their result at once. Archiving the open thread from any menu leaves that thread. The app asks for confirmation before it removes a missing thread. Mark as read keeps a chat read.
+- **Removed features.** Thread search and manual pin reordering are gone.
+- **Models.** A thread that you switch back to Default runs on the default model. A model that is missing from the catalog shows a readable name. The model line opens a hover card.
+- **Thread titles.** A Slack thread that the runtime names by its key gets a generated title. A thread started from Slack shows what the person wrote. A run thread shows its workflow in the header. Back-to-back renames keep the correct earlier titles.
+- **Rendering.** Markdown tables wrap their cells. Reply headings match the web typography. Thoughts render in bold and fade in. Markdown cleanup no longer changes text inside fenced or inline code. Diffs and code use a new syntax highlighter.
+- **Speed.** Long conversations scroll and update faster. The chat keeps your place when its width changes.
+- **Machines.** You can pick a machine in every composer, not only in threads. The Local machine settings use plain words. The settings preview the auto-connect result while they save.
+- **Smaller fixes.** Late notifications for a followed turn no longer repeat. Menu icons stay steady when a menu opens. Scrolling a popover no longer scrolls the chat. Panes no longer replay their entry after full screen. Escape works while a side pane page has focus. A decision that another device resolved stays resolved when the question reopens. Restored memory notes stay on the same change log page.
+
+## Desktop app: connections
+
+- **One Connect flow.** Connections cards are back, and Connect and Manage use one shared flow. The Connections page matches the web styling and shows server icons, including icons for custom servers. Google Workspace shows the same as on the web.
+- **Connection controls.** You can turn a connection on or off for Ori from its account row. A chat connect prompt turns an off connection back on in place. You can add a server from the Add connection picker. Replacing a workspace connection key keeps the connection in place. Connection sign-ins finish in your own browser.
+- **GitHub.** You connect, link and replace GitHub apps in one flow. GitHub rows show the app name. The GitHub switch shows the apps that it controls. The Manage window keeps out GitHub apps of other Oris. The window shows an uninstalled app, and Reconnect opens the dashboard's GitHub connection.
+- **Manage and Connect windows.** Every connection window uses one centered layout with no section headings. The Status section hides when a connection has no switch. The Connect window explains a refusal in Ori's words. The window drops Try again when a retry cannot help. A failed status read now shows as an error.
+- **Home cards.** Home shows connect cards only for connections that the workspace has. A working app reads ✓ Connected. A card that needs a new connection gets an amber border. When you hide Connect your apps, the section stays hidden after an app breaks.
+- **Slack.** The app reads Slack as connected only after you link your own Slack account. Installing Slack returns you to the workspace that started the install.
+
+## Desktop app: session import and archive
+
+- **Claude Desktop sessions.** Session import now brings in Claude Desktop's own sessions. The import lists each Claude session once.
+- **Import window.** Import opens in the shared modal and groups chats by tool. Each session shows as it arrives. A clean import closes on a toast with an Open action.
+- **Import limits.** An imported session carries at most about 100k tokens of history. Pasted transcripts, logs and quotes stay out of imported rules.
+- **Archive.** The app saves your archive on the Ori, so every device sees the same archive.
+
+## Desktop app: Usage
+
+- **Workflow spend.** Usage on a Rust Ori lists the spend of each workflow. Workflow rows show the last run and open the workflow. Usage always shows your workflows and says when workflows are paused.
+- **Sources and sessions.** Usage groups spend by source and counts the sessions in each row. Background cost shows as an Other row. Models under $0.0001 fold into Other, and Usage lists the folded models.
+- **Time.** Usage counts the month and the weeks in local time. The month name shows above the stat cards. The bar for the current week shows as partial. Weeks with no price data show a mark.
+- **Layout.** The chart and the lists sit under the stat cards. Each section has a caption. The loading skeleton matches the page and shows at once. Usage shows the empty state when Ori is not running.
+- **Accuracy.** Usage keeps the routed model and the serving provider of each call.
+- **Fix.** The Usage button on the collapsed sidebar takes clicks again.
+
+## Desktop app: start, sign-in and organization policy
+
+- **Bundled runtime.** Ori.app now includes the Rust `ori` binary.
+- **Getting ready.** Every launch waits on Getting ready until Home has its data. Setup progress fills in thirds. The first launch shows Ask Ori anything and waits on the browser in place, with a pulsing indicator.
+- **Deleted Ori.** The deleted-Ori screen uses the onboarding look. The app no longer sets up a new Ori by itself after yours is deleted. An Ori that already has a face keeps it.
+- **Errors.** Every screen that fails to load says why and offers Try again. An expired sign-in now says that it expired, not that Ori is unreachable. A memory 503 says that memory is not answering yet. Memory says why it did not load. A stalled response body now times out.
+- **Organization locks.** Every organization lock names who set it, the setting, and who to ask. A model refusal names the organization's setting. An empty model picker says who to ask. Settings lists what the organization manages on this Mac. Controls show a table of which source wins.
+- **Sign-in policy.** The app checks the browser account against the company sign-in policy at sign-in and at launch. The app refuses sign-in and workspace switches when it cannot read the device policy. The app rechecks the saved key's policy before it reads your identity. The app says what happened after the browser step and after a policy sign-out.
+- **Pinned Macs.** A pinned Mac signs out a live session that moves outside its policy. A pinned Mac never moves its thread library after a server-side move.
+- **Check-in.** A managed Mac checks in with Managed Machines once at app start.
+- **Telemetry Off.** An administrator's telemetry Off applies while the app runs, also when it comes from cached launch settings.
+- **Workspace switches.** A workspace switch finishes when the key moves late. Concurrent organization switches run one after another. The switch overlay says that it is loading threads. A live sign-out finishes before a browser sign-in installs its session.
+- **Debug info.** Export debug info works again on a signed-in Mac.
+
+## Desktop app: Made by Ori, Home and Settings
+
+- **Made by Ori.** Made by Ori shows every intern you made. The old Workflows page is gone. New workflows show under recently made items. Workflow runs from before the runtime move fold into the workflow.
+- **Workflows.** The On switch sits in the Workflow bar, and Run now matches Edit. Run now spins while the run starts. A saved edit shows a toast. A switch shows a loading state while the workflow pauses or turns on.
+- **Search.** Slash opens search. In Settings, slash goes to Settings search. The Command-K search matches the shared modal.
+- **Feedback.** The sidebar always shows Send feedback. Feedback attaches a snapshot of the window.
+- **Settings.** About you always shows in What Ori knows, with a note when it is empty. The Debug info row in About has a description and an Export button.
+- **Look and feel.** Backgrounds, switches, menus and popovers match the new design. Dark menus, popovers and modals have a visible edge. The dark sidebar uses a lighter grey. Toasts slide in from the right edge. Popups share one exit motion. Unwanted focus outlines are gone. Headers, side panes and page spacing line up.
+
+## Chat TUI
+
+- **Side chat.** `/side` opens a temporary side chat. A split pane shows the main chat live.
+- **Prompt history.** Prompt history has fuzzy search, ghost completions and a draft stash. A resent prompt from an earlier run saves to history once.
+- **Commands.** The TUI adds `/settings`, `/skills`, `/status`, `/fast`, `/context`, `/freehand` and `/debug-restart`. `/status` shows the OpenRouter key label, budget and daily usage. `/context` profiles what fills the context.
+- **Themes.** The TUI detects a light or dark terminal background. The TUI has adaptive and built-in themes and a theme picker with live preview.
+- **Highlighting.** Diffs, files, code blocks and common shell output get syntax highlighting. The TUI no longer highlights tool output again on every frame.
+- **Navigation.** The TUI adds focus-zone keymaps, custom keybindings, mouse support and a compact layout. Keys cycle the reasoning effort.
+- **Input.** You can paste images. Smart paste pills hold large pastes. Inline skills and context items are easier to add and remove. `:emoji:` codes render.
+- **Display.** Links are clickable. ANSI color renders. The fleet view shows the full tree. Retry messages say why a retry happens. The TUI shows the routed model beside `openrouter/auto`. The TUI shows where a prompt cache break came from.
+- **Sessions.** Rewind keeps the thread settings. Resumed background tasks no longer print empty live output.
+- **Terminal integration.** The TUI reports status, subagent records and resume details to Herdr over OSC 7501 and OSC 7577.
+
+## CLI and launchers
+
+- **Exact version pins.** `ORI_TARGET_VERSION` can hold a machine on one exact release. A launch obeys the target version that its own download brings. The CLI refuses a target line whose newest release is below `ORI_MINIMUM_VERSION`. The update gate checks transport trust before it downloads. Exact-pin refusals and `ori version` point at the pinned release.
+- **Homebrew.** Homebrew installs follow the pin. Pin messages name the Homebrew steps that work.
+- **Update channel.** `ori --version` and `ori doctor` name where the update channel comes from. `ori --version` shows the channel when the update check is off.
+- **`ori doctor`.** The report shows the managed policy, its source and the download of this run.
+- **Exit codes.** Policy refusals exit 77 and say that your organization blocked the action. The refusal names where the rule lives and tells you to ask your organization's admin. `ori login` exits 77 when the organization turned the sign-in method off. Flag conflicts and unexpected arguments exit 2.
+- **Sessions.** `--resume` with no ID opens a session picker. A new `--session` starts in the current directory. `ori debug delete-session` deletes a session.
+- **Local servers.** The CLI replaces older local servers, reconnects open TUIs and reloads changed features. `ori serve` puts a bare `--socket` file name in the working directory.
+- **Control tokens.** The CLI says that a thread-scoped control token reaches its whole session. A thread token narrowed to its session keeps its thread.
+- **`ori code`.** `ori code` passes extra commands through to Ori Code.
+- **Environments.** `ori env` manages environments, and launchers pass environment options through. Desktop and TUI support several environments and connect to the local machine by themselves. Scratch paths are shorter and sit under `/tmp/ori-<uid>`.
+- **Launchers.** Launchers run the Claude Code and Codex version that an admin pins. Launchers name the controls that the organization applied at launch. A harness that the workspace turns back on launches under a saved login.
+- **Claude plan login.** `ori claude` uses a saved Claude plan login. The login follows the planner's final answer and removes a half-written key file.
+- **Cline.** Ori keeps its Cline sessions when your folder is empty or a move fails.
+
+## Configuration
+
+- **Config merge.** Global and per-model config merge the same way. The CLI ignores unknown fields.
+- **Region lock.** A removed or replaced region lock stops applying in the running process.
+- **Repository `.env`.** A repository `.env` file can no longer set the telemetry collector.
+- **Dotenv routes.** The CLI refuses recorded dotenv routes only when restoring them together moves the route.
+
+## Managed machines and organization policy
+
+- **Local interns.** IT can stop interns from running on local machines. Ori picks the correct local interns setting when one source fails to read.
+- **Allowed harnesses.** Desktop does not connect locally when Ori Code is not in Allowed harnesses. A saved `code` entry counts as `ori-code`. Messages say that a launcher must be ticked in both Allowed commands and Allowed harnesses.
+- **Saved lists.** A list refusal names the exact source of the list. The hint shows the saved list and names entries that this `ori` does not know. When a refresh fails, the CLI refuses a saved-list command by policy and gives a sign-in hint.
+- **Policy messages.** Messages say when Required organization and Required workspace apply. The page says once when its sign-in settings apply.
+- **Credential helper.** The helper downloads launch settings before its check. The helper checks the sign-in method and every key it hands out against the organization's rules. The helper skips an exported key under `ORI_REQUIRE_LOGIN`. The helper still answers after its launch directory is removed.
+- **Launch.** A stuck `--version` call can no longer hold a launch, and setup cleans up after it. Changed setup-only workspace settings apply again in the background.
+- **Check-ins.** A check-in sends the machine hostname, but only to OpenRouter endpoints. A check-in sends the updated Codex version.
+- **Release assets.** Each release includes the launch settings catalog.
+- **Claude Code.** A refused model names the organization's list and exits 77. Background and subagent calls stay off blocked models when no Claude model is allowed. A listed non-Anthropic model with the `[1m]` suffix is accepted. Plan logins stay off until an admin allows them. Reset cleans up after a home move with `CLAUDE_CONFIG_DIR` outside home.
+- **Claude settings.** Ori blocks native settings that undo a lock and labels those sections as the admin's. Ori warns when server-managed settings set `availableModels` or can read the key. Warnings name the correct policy and fix. `harness setup claude` continues beside harmless server-managed settings.
+- **Codex.** Ori refuses an open Codex at its next key refresh. Setup names each file that it could not scrub or retag, with the error.
+
+## Telemetry
+
+- **Content limits.** Below telemetry full, no Codex prompt text or tool output reaches any collector. Below full, settings cannot turn Claude Code content logging back on. Harness spans and log messages without content stay free of content.
+- **Telemetry off.** At telemetry off, caller flags and your Codex config cannot turn Codex telemetry back on. Ori refuses Codex daemon forms whose `config.toml` exports OpenTelemetry.
+- **Span data.** Chat spans have stable names, per-call cost and cache prefix status. Turn spans record the surface, title and steers. Harness span attributes have a namespace and turn and tool facets. Model calls record which feature made them. Memory spans record tool outcomes and turn results. Forwarded harness telemetry carries the machine, session and version.
+- **Desktop metrics.** The desktop app measures time to the first reply and intern boot time.
+- **Data quality.** OTLP, desktop and product telemetry data are more accurate.
+
+## Slack
+
+- **Live status.** The Thinking indicator is gone, and the live tool-call stream stays. Final status shows inline with tool calls. Threads keep listening after a reply.
+- **Tool failures.** Replies show failed tool counts and error summaries inline. Repeated tool failures fold into one note. Custom tool calls show as started. A tool-heavy reply keeps editing in place past 50 plan cards.
+- **Quiet turns.** The intern stays silent on empty or steered turns. `NOTHING_TO_POST` never posts on any turn, including at the start of a streamed reply. In threads with several people, the intern waits before it shows Stop.
+- **Muting.** The intern now mutes and unmutes a thread itself. The intern understands natural mute phrases. Muting cancels the active run. Admin pickup and restart notices are gone.
+- **Files.** The intern gets files that Slack sends without URLs. Thread files download in full, so PDFs arrive. The intern knows which Slack files it can read.
+- **Answering.** The intern answers every person's post in `SLACK_ANSWER_CHANNELS`. The intern accepts member posts with an intern footer. The intern ignores status notices from other interns.
+- **Posting as a person.** A person's Sent by choice also covers posts as that person from their own turns.
+- **Feature buttons.** A click on another feature's button goes to that feature.
+- **Lookups.** The DM lookup for the asker retries once when the vault is briefly unavailable. A rate-limited lookup fails at once and keeps its error.
+- **Reliability.** Abandoned or evicted asks resolve as unanswered. Recovered turns that fail early clear. The session requester clears when a turn ends. Interrupted turns end cleanly. Shutdown aborts queued turns and closes the event stream. The event stream rejoins with backoff.
+
+## Schedules
+
+- **Pause and resume.** The schedule tool can pause and resume a schedule. The tool says so truthfully when it cannot pause a schedule. A failed update to a paused schedule rolls back.
+- **Schedule options.** Each schedule can set its own model, skip overlapping runs, and deliver to your own DM.
+- **Quiet runs.** A scheduled run can end without a post by returning `NOTHING_TO_POST`.
+- **Run as the asker.** A workflow runs as the person who asked for it, without a first approval. A workflow keeps its approval through an edit.
+- **Posting as the registrant.** An approved schedule can post as its registrant to its registered place. The schedule can also post in channels that the registrant approves in Slack, including through their own channel mentions.
+- **Delivery.** A run posts its result only after its subagents report. A run can reply in the thread of its own post and post when its own task reports back. Background task results post to their thread.
+- **Top-level posts.** A schedule added from a top-level post posts top-level.
+- **Reliability.** Polling skips run sessions that return 404. Report handlers can run for up to one hour.
+
+## MCP servers and tools
+
+- **Failing servers.** Ori backs off a server after 5 failures in a row and warns with its name. A refresh keeps a failing server parked.
+- **OAuth.** Ori no longer overwrites client ID metadata document (CIMD) OAuth clients with old secrets. A saved OAuth token stays off a server that it was not issued for.
+- **Sessions.** A removed or replaced shared server leaves open sessions. Remote servers obey the connect timeout. Ori lists resources from servers that do not support resource listing.
+- **Secrets.** Commands that the intern runs no longer inherit MCP connection secrets. STDIO secret references accept lowercase names. Python STDIO servers can send the vault proxy credential.
+- **Subagents.** Spawned subagent threads decline MCP elicitations.
+- **Tools.** Tool search matches a word against its plural. A tool keeps its properties when its schema uses `anyOf` or `oneOf`. The patch tool accepts blank lines between sections.
+- **Google Workspace.** Google skills are a Rust built-in. Drive recipes reach shared-drive files. Drive lists page through every result.
+
+## Agent runtime
+
+- **Context window.** Compaction runs before the next model step. Compaction recovers when its own request overflows the context window. A bare 400 error over the threshold counts as an overflow.
+- **Subagents.** Subagents stay alive until their finite background tasks finish. A subagent can fork its parent's context. Root threads alone can ask the user, and threads have limits on subagents.
+- **Working directory.** Each thread can set its own working directory with the `change_working_directory` tool.
+- **Context files.** Nested `AGENTS.md` files load. A failed retry keeps its context token count.
+- **Asking the user.** A pending question yields when you send new input.
+- **Models.** Gemini reasoning returns correctly between turns. The `list_models` tool and Gemini subagents work better. OpenRouter base URLs drop any query or fragment.
+- **Titles.** Ori generates thread titles more reliably and passes the effort setting to models with no effort list.
+- **GPT interns.** GPT interns no longer add a disclosure paragraph to the final answer.
+- **Fixes.** Sequential tools run faster, and `write_file` creates a file in one step. A resumed cell streams its output once. A cut-off cell never reports as finished. Several shutdown and tool-wait deadlocks are fixed. Fuzzy matching no longer scans past the end of the text.
+
+## Memory
+
+- **Learning.** Memory applies each learned change on its own. A refused change no longer drops later changes. Changes that depend on a refused protected change are skipped. Corrections and retirements use what the writer saw.
+- **Sources.** Memory skips replies that only redirect the assistant. Memory credits facts from Slack.
+- **Dates.** A dated memory turns off after its end date.
+- **Notion.** Memory accepts Notion page IDs and key placeholders. A Notion exemption stays inside its own URL.
+- **Forget.** Held copies stay usable after a forget.
+- **Memories file.** The generated memories file no longer has a `pinned` field.
+
+## Move to the Rust runtime
+
+- **Conversations.** Ori moves the conversations of a TypeScript intern after the first healthy start of its Rust intern.
+- **Schedules.** A schedule with a valid grant moves in a paused state and keeps the rest of its settings. A schedule that the earlier move paused stays paused. An interrupted import finishes after a crash.
+- **Skills and tools.** Skills with `disable-model-invocation` stay offered. Interns move onto the Rust Slack tools. Timer-only features get draft ports. The plan reports the feature routes that the converter refuses.
+- **Earlier moves.** A new move replaces an earlier move's config, sets aside an edited seed and moves orphaned skills aside.
+- **Content.** Old to-dos, old tools and duplicates are dropped. Long memories are kept for condensing, and condensed pins keep their category. Empty-reply instructions become `NOTHING_TO_POST`.
+- **Messages.** Stop, Resume and vault messages describe what the Rust runtime does. The report includes disk use.
+
+## Feature authoring
+
+- **Tokens.** Local features get a token scoped to agent sessions. Shell commands of opted-in interns get the feature token.
+- **Webhooks.** The intern server assigns a loopback webhook port when `ori_webhook_port` is not set. Validation no longer requires the port. The TypeScript and Rust SDKs add loopback HTTP and webhook helpers. Webhook recipes can be inline. Disabled features no longer register webhooks.
+- **HTTP routes.** Features can allowlist public HTTP routes. Feature HTTP relays live under `/v1/features/{feature}`.
+- **Secrets.** A feature gets the connection secret that it declares. `OPENROUTER_API_KEY` holds the vault placeholder. Repeated Cookie headers join with semicolons through the vault.
+- **Intern context.** The intern context includes the platform owner name. The intern takes its model, reasoning effort and instructions from the dashboard. The persona leaves out the platform's `ori.md` sections. The Connections section refreshes at each turn.
+- **Errors and logs.** Feature relay, workspace file and intern file errors return JSON envelopes. The intern server warns once a minute when the relay cannot reach a feature. The server logs the reason when it refuses a proof.
+- **Environments SDK.** Features can use the new environments SDK.
+- **Plugins.** Plugin source subpaths keep `@scope` folders.
+- **Documentation.** The docs explain vault secret placeholders, the Secrets page and reading the webhook origin from `ORI_PUBLIC_URL`.
+
+## Install and update
+
+- **Alpha download link.** The newest alpha desktop app stays at a fixed download link.
+
+</Update>
 <Update label="0.17.5" description="November 28, 2026" tags={["Patch"]} rss={{ title: "Ori 0.17.5", description: "Ori 0.17.5 redesigns connections, chat, Settings, and Made by Ori in the desktop app." }}>
 
 Ori 0.17.5 redesigns connections, chat, Settings, and Made by Ori in the desktop app. It also improves prompting for Gemini and Codex models, makes Slack routines more reliable, and upgrades the chat TUI and CLI.
