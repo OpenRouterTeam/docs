@@ -18,6 +18,133 @@ rss: true
 
 Curated release notes for the Ori CLI, newest version first. If you are new to Ori, start with [Ori Harness](/guides/ori/harness), which covers installing Ori and running your existing agent CLI. [File Writing](/guides/ori/files) explains what Ori puts in your project.
 
+<Update label="0.18.1" description="December 8, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.1", description: "Ori 0.18.1 makes OIDC sign-in and sign-out more reliable." }}>
+
+Ori 0.18.1 makes OIDC sign-in and sign-out more reliable. It also adds keyboard help, recent models and a safer quit to the chat TUI. Slack replies name the model that the Auto Router picked, and Slack can queue messages that arrive during a turn. The desktop app fixes workspace selection, intern lists and Managed Machines check-ins, and Ori shrinks images before they reach the model.
+
+## Chat TUI
+
+- **Shortcut help.** Press `?` or type `/help` to see the keyboard shortcuts.
+- **Model picker.** `/model` pins the current model at the top. The picker also lists your recent picks.
+- **Safe quit.** The TUI asks for a second Ctrl+C before it quits. After it quits, the TUI prints the command that resumes the session.
+- **Start screen.** The start screen shows the installed release and its channel. The screen also shows a new update when one is available.
+- **Config sources.** The TUI names the place that configures each MCP server and each skill.
+- **File mentions.** In `@` mentions, the TUI lists snapshot files after other files.
+
+## Slack
+
+- **Router model.** When a reply uses the Auto Router, the reply footer shows the model that the router picked.
+- **Queued messages.** With `SLACK_INTERRUPT_MODE=queue`, the intern queues messages that arrive during a turn. The intern does not interrupt the turn for these messages.
+- **Rejected answers.** When Slack rejects an answer post, the intern posts the answer again as plain text.
+- **Plan block.** The plan block stays at the top when a stream starts with Working filler text.
+- **Interrupted questions.** When an interrupt stops an open question, the intern retires the blocker buttons of that question.
+- **Stopped messages.** The intern releases a claimed message when the runtime stops before it saves that message.
+- **Thread loops.** A Slack thread loop refuses a cron expression that does not have exactly five fields.
+- **Private interns.** The denial notice of a private intern links to Connections and Settings.
+
+## Desktop app: workspaces and interns
+
+- **Workspace name.** The app names only the workspace that you chose. When the server refuses that workspace, the app falls back to the workspace of your key.
+- **Workspace switcher.** The workspace switcher lists only Ori workspaces.
+- **Inline switch.** The app switches workspace in place when your sign-in already acts in that workspace.
+- **Library.** A switched library stays while the server still serves its workspace.
+- **Interns.** The app lists and creates interns in the workspace of your key again.
+
+## Desktop app: chat and threads
+
+- **Session list.** The app lists each session once, even when server pages repeat a session.
+- **Cleared titles.** A cleared title stays cleared when you rename a loaded session.
+- **Thread status.** A thread keeps its status when the app records that the thread started on this device.
+- **Dense photos.** The app keeps shrinking a dense photo below 1024 pixels. Before, the app refused that photo.
+- **Hidden files.** The app refuses hidden workspace files when it opens, saves or serves images and files.
+- **Schedule count.** The menu bar and the dock count each schedule once.
+- **Connect card.** The Home connect card hides after any first chat. The card names only admin setup that exists.
+- **Connection icons.** When a connection icon download times out, the app tries again after one minute. Before, the app waited 24 hours.
+- **Feedback.** Send feedback now delivers your feedback to the correct server address.
+- **Daemon access.** The app caches a 409 refusal and other final 4xx refusals for daemon access. The app does not retry these refusals.
+
+## Managed machines and organization policy
+
+- **Check-in on any Mac.** A signed-in Ori Desktop checks in with Managed Machines on any Mac.
+- **Check-in retries.** Ori Desktop retries a failed check-in. The app also checks in once a day.
+- **Allow Ori Desktop.** When an administrator turns Allow Ori Desktop off, the app pauses a waiting queue.
+- **Exact pins.** The Rust `ori` supports exact target pins. The Rust `ori` keeps exact pins, locked routes and caches that it does not own.
+
+## Sign-in and credentials
+
+- **Logout.** `ori logout --all` waits for an OIDC refresh that is in progress.
+- **Interrupted refresh.** Ori finishes an interrupted OIDC refresh, so Ori saves the rotated tokens.
+- **Interrupted sign-in.** Ori finishes an interrupted OIDC sign-in.
+- **Harness launch.** A harness launch renews the OIDC login at its first stage.
+- **Rust parity.** The Rust `ori` handles sign-in the same way as the TypeScript `ori`. This covers dangling links, a file at `.ori` and a linked `.ori`. It also covers OIDC switches and Windows locks.
+- **Failed attempts.** When one OIDC attempt fails, Ori releases only the sign-out claim of that attempt.
+- **Other OIDC fixes.** The Rust `ori` fixes more issues in OIDC sign-in, sign-out, credential selection and credential custody.
+- **Signing keys.** Ori no longer caches a brief failure to download the OIDC signing keys.
+- **Corrupt credentials.** Ori ignores a corrupt shadowed credential when it looks for an OIDC override.
+- **Credential store.** Ori opens a credential store under the account name that it saved.
+- **Project key restore.** When you restore a project key, the CLI clears the helper reference of the saved login.
+- **Harness logins.** A launched harness hands out only the login that its launch admitted.
+
+## CLI and launchers
+
+- **Long paths.** `ori sessions` accepts `--cwd` paths over 256 bytes.
+- **Local Bun config.** The compiled `ori` ignores a `bunfig.toml` file in the directory where it runs.
+- **OpenCode.** Under a provider lock, `ori opencode` keeps reasoning variants on allowed models.
+
+## Configuration
+
+- **Intern default model.** The intern default model now lives in `ori.md`. The `/v1/settings` endpoint reads and writes this model.
+- **Unreadable config.** When Ori cannot read a user or workspace config file, Ori turns telemetry off. A permission error on a config file no longer stops Ori.
+
+## Schedules
+
+- **Schedule names.** Each run session carries the name of its schedule.
+- **Missed one-time runs.** A one-time automation that misses its window saves a Completed status.
+
+## Telemetry
+
+- **MCP failures.** Ori counts MCP connect failures by error type.
+- **Memory metrics.** Ori reports memory saves, memory removals and tool outcomes to Datadog.
+- **Codex daemon forms.** Below telemetry full, Ori checks `config.toml` first for Codex daemon forms.
+- **Exit flush.** The telemetry flush at exit starts without repository dotenv variables.
+- **Concurrent sign-in.** Ori Desktop reports a concurrent sign-in as a refusal.
+
+## MCP servers
+
+- **Signed-out sessions.** A late OAuth refresh no longer brings back an MCP session after you sign out.
+
+## Memory
+
+- **Speed.** Memory checkpoints and bulk memory writes run faster.
+
+## Feature authoring
+
+- **Webhook redirects.** The intern server no longer follows redirects when it forwards a webhook.
+- **Trailing slash.** The feature HTTP relay forwards root paths that end in a slash.
+- **Control calls.** Feature control calls run faster.
+- **Child commands.** Node commands that the intern runs use the environment proxy. These commands also trust the vault certificate authority.
+- **Idle check.** `/api/idle` reports the intern server as busy while an `exec_command` process runs.
+- **Deep feature checks.** The deep feature check skill splits its checks into blocking checks and advisory checks.
+- **Artifact buttons.** The artifacts skill forbids download, print and popup buttons that do nothing.
+
+## Agent runtime
+
+- **Image size.** The runtime shrinks images before they reach the model.
+- **Compaction.** Compaction keeps only messages from the user in its kept messages.
+- **History split.** The runtime returns an error, not a crash, when a history split finds no entries.
+- **Tool call IDs.** A tool call no longer shares its ID with another call.
+- **Thread forks.** A failed thread fork removes the history that the fork copied.
+- **Sessions.** Session repair and session copies run faster. Ori skips stray files in the thread folder when it lists threads.
+- **Shell output.** Shell output keeps its trailing blank lines. An empty shell result no longer shows the text `(no output)`.
+- **Model names.** The OpenRouter provider refuses a model name that contains a path traversal or a query string.
+- **Signed input.** The runtime records the verified sender of each signed input.
+- **Certificates.** The intern runtime no longer trusts the compromised emSign root certificate.
+
+## Install and update
+
+- **macOS update hang.** On macOS, Ori Desktop no longer hangs when it stages an update again.
+
+</Update>
 <Update label="0.18.0" description="December 7, 2026" tags={["Breaking","Minor"]} rss={{ title: "Ori 0.18.0", description: "Ori 0.18.0 changes how macOS managed profiles combine, so a device-scope profile now wins a setting that both profiles set." }}>
 
 Ori 0.18.0 changes how macOS managed profiles combine, so a device-scope profile now wins a setting that both profiles set. The desktop app adds back and forward navigation, a new Home greeting and ChatGPT session import. The app also opens threads faster. Slack replies stream tool calls at once and mute themselves in busy threads, and Ori Code now ships for Windows.
