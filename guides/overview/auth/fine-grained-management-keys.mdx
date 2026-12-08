@@ -1,0 +1,153 @@
+---
+publish: true
+title: Fine-Grained Management Keys
+description: Give a management key access to only the resources it needs
+seoTitle: 'Fine-Grained Management Keys | Least-Privilege Management API Access'
+og:site_name: OpenRouter Documentation
+og:title: 'Fine-Grained Management Keys - Least-Privilege Management API Access'
+og:description: 'Create Custom management keys that grant Read Only or Read & Write access per resource, such as API keys, guardrails, budgets, BYOK, and analytics, so each automation gets only the access it needs.'
+og:image: https://openrouter.ai/dynamic-og?pathname=guides/overview/auth/fine-grained-management-keys&title=Fine-Grained%20Management%20Keys&description=Give%20a%20management%20key%20access%20to%20only%20the%20resources%20it%20needs
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: sliders
+---
+
+A fine-grained management key (**Custom** under **Access level**) grants access only to the resources you pick. Choose **Read & Write**, **Read Only**, or **None** per resource — everything else returns `403 Forbidden`.
+
+Use one whenever an automation only needs part of the [Management API](/guides/overview/auth/management-api-keys) — for example, a CI job that rotates inference API keys without touching guardrails, BYOK credentials, or billing.
+
+## Create a Custom key
+
+1. Open the [Management API Keys page](https://openrouter.ai/settings/management-keys) for an organization or personal key, or open a workspace and go to **Keys → Management keys** for a workspace key.
+2. Click **New key** (or **New management key** in a workspace), then set a name and expiration.
+3. Under **Access level**, select **Custom**.
+4. Pick **Read Only** or **Read & Write** for each resource the key needs. Use the filter box to search by resource name or endpoint path.
+5. Create the key and copy it immediately — it is shown only once.
+
+<Tip>
+  Anyone who can create management keys in a scope can create Custom keys (Organization Admins for organization keys, Workspace or Organization Admins for workspace keys, and the account owner for personal keys). If you switch scope from organization to workspace after picking grants, organization-only grants are removed or downgraded to **Read Only** where applicable.
+</Tip>
+
+## Key rules
+
+- **Per-resource grants:** Pick **Read & Write**, **Read Only**, or **None** on each resource (**Read & Write** includes **Read Only**). At least one grant is required.
+- **Scope limits where, grants limit what:** A key's [scope](/guides/overview/auth/management-api-keys#scope) (organization, workspace, or personal account) restricts which resources are available and which workspace it can reach.
+- **Fixed at creation:** To change a key's grants, create a new key and delete the old one.
+- **Independent of creator role:** Requests are authorized by the key's own scope and grants, not the creator's role.
+- **No Analytics on workspace Custom keys:** A workspace-scoped Custom key cannot gain **Analytics** through its **Activity** grant.
+
+## Examples
+
+### Key rotation job
+
+Organization or workspace scope with **API keys → Read & Write**. The job can create, update, disable, and delete inference API keys in scope; every other route returns `403`.
+
+```bash title="cURL"
+# Works: API keys → Read & Write
+curl -X POST https://openrouter.ai/api/v1/keys \
+  -H "Authorization: Bearer $KEY_ROTATION_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Customer Instance Key", "limit": 100}'
+
+# 403 Forbidden: no Guardrails grant
+curl https://openrouter.ai/api/v1/guardrails \
+  -H "Authorization: Bearer $KEY_ROTATION_MANAGEMENT_KEY"
+```
+
+### Usage reporting
+
+Organization scope with **Activity → Read Only**, **Analytics → Read Only**, and **API keys → Read Only**. Reads activity and runs analytics queries grouped by key without write access.
+
+### Spend controls
+
+Organization scope with **Budgets → Read & Write** and **Guardrails → Read & Write**. Manages workspace budgets and guardrail policies without direct access to API keys, BYOK credentials, or members endpoints (listing guardrail assignments still returns assigned key names/hashes and member IDs).
+
+## Resource grants
+
+The picker shows only resources supported by the selected scope. Expand a category to see supported scopes and what each level allows.
+
+<AccordionGroup>
+  <Accordion title="Keys, billing, and workspaces">
+    | Resource | Scopes | Read Only | Read & Write |
+    | --- | --- | --- | --- |
+    | API keys | Org, Workspace, Personal | List and read API keys | Create, update, and delete API keys |
+    | Billing | Org, Personal | Read credit balance (`GET /api/v1/credits`) and key metadata (`GET /api/v1/key`); poll credit purchases with a Billing-only Custom key | Purchase credits (`POST /api/v1/credits/purchases`) when machine payments are enabled, using a dedicated Billing-only Custom key (full Read/write keys cannot purchase credits) |
+    | Budgets | Org, Workspace (read-only), Personal | Read workspace budgets | Set and delete workspace budgets (Org or Personal only) |
+    | Workspaces | Org, Workspace, Personal | Read workspace metadata; list workspaces (Org or Personal). Excludes key IDs, protected settings, budgets, and usage | Update workspace name, slug (non-default), and description; create and delete non-default workspaces (Org or Personal) |
+    | Workspace members | Org, Workspace | List explicit members of a non-default workspace | Add and remove members in a non-default workspace (inherits org role; does not change workspace roles) |
+  </Accordion>
+
+  <Accordion title="Guardrails, presets, skills, and observability">
+    | Resource | Scopes | Read Only | Read & Write |
+    | --- | --- | --- | --- |
+    | Guardrails | Org, Workspace, Personal | List and read guardrails, policies, and assignments (individual member/key policy-assignment `GET` endpoints require **Read & Write** because reading creates missing assignments) | Create, update, and delete guardrails, policies, key assignments, and workspace member assignments (legacy member assignments, account policies, and capacity policies require Org scope) |
+    | Presets | Org, Workspace, Personal | List and read presets | Create, update, archive, and restore presets |
+    | Skills | Org, Workspace, Personal | Read skills | Create, update, delete, and record usage for skills |
+    | Broadcast destinations (Observability) | Org, Workspace, Personal | List and read destinations (destination URLs are redacted to origin unless the key has **Read & Write**) | Create, update, and delete destinations |
+  </Accordion>
+
+  <Accordion title="Activity, analytics, and catalog">
+    | Resource | Scopes | Read Only | Read & Write |
+    | --- | --- | --- | --- |
+    | Activity | Org, Workspace, Personal | Read activity (see [Combined grants](#combined-grants) for `api_key_hash`, `workspace_id`, and `user_id` filters; default-workspace keys cannot filter by `user_id`) | — |
+    | Analytics | Org, Personal | Read analytics metadata and run queries (see [Combined grants](#combined-grants) for key/user grouping and filters) | — |
+    | Datasets | Org, Personal | Read benchmarks, rankings, and dataset endpoints | — |
+    | Generations | Org, Personal | Read generation metadata (`GET /api/v1/generation`) and poll/download video jobs (`GET /api/v1/videos/*`). Generation content (`GET /api/v1/generation/content`) also requires a key with a recorded creator | Submit generation feedback |
+    | Models | Org, Personal | Read personalized model, endpoint, parameter, and tool metadata (public catalog data stays public; listing workspace presets also needs **Presets → Read Only**) | — |
+  </Accordion>
+
+  <Accordion title="Organization, SCIM, and private infrastructure">
+    | Resource | Scopes | Read Only | Read & Write |
+    | --- | --- | --- | --- |
+    | BYOK provider keys | Org, Workspace, Personal | List and read BYOK provider key configurations | Create, update, and delete BYOK provider keys |
+    | External users | Org | List and read external users | Create, update, and delete external users |
+    | Organization members | Org | List organization members and filter activity/analytics by member | — |
+    | Organization settings | Org | Read organization settings | Update organization settings |
+    | Private endpoints | Org | List and read private endpoints | Create drafts, update (including live retention declarations without revalidation), delete, activate validated drafts, enable, and disable endpoints |
+    | Private providers | Org | List and read private providers | Create, update, and delete private providers |
+    | SCIM | Org | List SCIM groups, group/role mappings, and sync job status | Create, update, and delete group mappings (including workspace `admin` and `keep_members=true`) and org role mappings (`admin` or `member`); start directory syncs |
+  </Accordion>
+</AccordionGroup>
+
+## Combined grants
+
+Requests that span two resources require a grant on each:
+
+| Action | Grant | Plus |
+| --- | --- | --- |
+| Filter activity by API key hash | Activity → Read Only | API keys → Read Only |
+| Filter activity by `workspace_id` (org key) | Activity → Read Only | Workspaces → Read Only |
+| Filter activity by `user_id` | Activity → Read Only | Organization members → Read Only (org key) or Workspace members → Read Only (non-default workspace key) |
+| Group or filter analytics by key ID or tag | Analytics → Read Only | API keys → Read Only |
+| Group or filter analytics by user (org accounts) | Analytics → Read Only | Organization members → Read Only |
+| List workspace presets in the model catalog | Models → Read Only | Presets → Read Only |
+| Set `base_url` / `upstream_model_id`, validate a private endpoint draft, or create with `activate` | Private endpoints → Read & Write | BYOK provider keys → Read & Write |
+| Set or change a private provider's `base_url` | Private providers → Read & Write | BYOK provider keys → Read & Write |
+| Read SCIM group guardrail policies or opt-outs | SCIM → Read Only | Guardrails → Read Only |
+| Update SCIM group guardrail policies or clear opt-outs | SCIM → Read Only | Guardrails → Read & Write |
+| Delete a SCIM group mapping with attached guardrail policies | SCIM → Read & Write | Guardrails → Read & Write |
+
+Credit purchases work in reverse: the key must hold **Billing → Read & Write** and no other grants.
+
+## Actions that require a full key
+
+A Custom key cannot perform these actions regardless of its grants:
+
+- Creating an API key with `creator_user_id` or `external` (requires full Read/write).
+- Updating workspace settings (requires full Read/write in scope).
+- Deleting the default workspace (requires full organization Read/write).
+- Using Analytics classifier dimensions and filters (requires full Read only or Read/write).
+
+## Errors
+
+| Status | Message | Meaning |
+| --- | --- | --- |
+| `403` | `Management key does not have permission for this request` | Missing grant for the resource, or **Read Only** on a write. |
+| `403` | `Management key is scoped to a workspace; this request requires an organization-scoped management key` | Workspace key called an organization-only route. |
+| `403` | `Management key is scoped to a different workspace` | Workspace key targeted another workspace in its organization. |
+
+See [Management API Keys errors](/guides/overview/auth/management-api-keys#errors) for the full list.
