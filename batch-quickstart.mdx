@@ -160,6 +160,7 @@ On Google Vertex, image URLs must use HTTPS without embedded credentials, end in
 | `access_programs.cyber` other than `standard` (OpenAI Daybreak programs) | Supported only on BYOK OpenAI requests served on the Responses API, using your own OpenAI key enrolled in that program. Remove the field on every other batch; the line is rejected before anything reaches the provider. |
 | A request with no input, or a max output token cap below 1 | Fix the request. |
 | A web search tool with an `engine` other than `auto` or `native` | Remove `engine`, or set it to `native`. |
+| A provider web search or web fetch tool when your workspace disables or restricts that tool | Batch can't apply workspace server tool restrictions to provider tools, so the line is rejected. If the workspace disables the tool, remove it. If the workspace restricts it, remove it, or send the request to the sync API with the OpenRouter tool (`openrouter:web_search` or `openrouter:web_fetch`), which applies the restriction. |
 
 Unknown parameters are dropped before the request reaches the provider, the same as the sync API.
 
@@ -1364,7 +1365,7 @@ A model covered by an exclusive key (`is_exclusive`) runs only on a covering exc
 
     OpenRouter does not run [content screening](#common-errors) or moderation on a batch submitted this way, because it never reads the file's lines. The per-request checks that `requests` gets at submit do not run either: Vertex decides what it accepts.
 
-    Account-level limits still apply. The batch ends `failed` without creating a Vertex job when your account cannot run inference, cannot send image inputs, or must have its input moderated or its image inputs screened, and when your account is banned from the model or its author. A model whose author your privacy settings block, or leave out of a nonempty allowed-authors list, is rejected at submit with `404` instead, so no batch is created. A provider block in your settings does not apply to your own provider key, as on every BYOK request. OpenRouter cannot tell whether the file holds images, so it treats every input file as if it does.
+    Account-level limits still apply. The batch ends `failed` without creating a Vertex job when your account cannot run inference, cannot send image inputs, or must have its input moderated or its image inputs screened, when your workspace disables or restricts a server tool such as web search (OpenRouter cannot check the file's tools against that policy), and when your account is banned from the model or its author. A model whose author your privacy settings block, or leave out of a nonempty allowed-authors list, is rejected at submit with `404` instead, so no batch is created. A provider block in your settings does not apply to your own provider key, as on every BYOK request. OpenRouter cannot tell whether the file holds images, so it treats every input file as if it does.
 
     Vertex BYOK also accepts `gs://your-bucket/image.jpg` image URLs. Both of your project's Vertex AI service agents (named below) must be able to read the image until the batch finishes. Image names must end in `.png`, `.jpg`, `.jpeg`, `.webp`, `.heic`, or `.heif`.
 
