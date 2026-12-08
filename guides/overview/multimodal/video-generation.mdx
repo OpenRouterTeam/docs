@@ -160,6 +160,7 @@ The response returns a `data` array where each model includes:
 | `supported_aspect_ratios` | List of supported aspect ratios (e.g., `16:9`, `9:16`) |
 | `supported_sizes` | List of supported pixel dimensions (e.g., `1280x720`) |
 | `supported_frame_images` | Frame positions advertised for `frame_images` (`first_frame`, `last_frame`), or `null` if none are advertised |
+| `supported_tasks` | `task` values the model accepts (`generate`, `edit`, `extend`), or `null` if it only generates |
 | `generate_audio` | The serving endpoint's default for the `generate_audio` request parameter, or `null` if not declared. `false` means audio is off by default, not necessarily unsupported |
 | `seed` | Whether the endpoint declares support for a `seed` for reproducible output, or `null` if not declared (not an explicit no) |
 | `upscale_factor` | Advertised range for the `upscale_factor` request parameter as `min` and `max`, either of which can be `null` for no bound on that side; `null` if no factor range is advertised (some models upscale by target resolution instead) |
@@ -167,7 +168,7 @@ The response returns a `data` array where each model includes:
 | `pricing_skus` | Pricing information per SKU |
 | `allowed_passthrough_parameters` | Provider-specific parameters that can be passed through via the `provider` option |
 | `input_modalities` | Optional typed Models V2 input descriptors (`text`, `image` with `supported_inputs.role` values sent as `frame_images[].frame_type`, `video`, `audio`) |
-| `output_modalities` | Optional typed Models V2 `video` output descriptor with request-keyed `supported_parameters` (`resolution`, `aspect_ratio`, `size`, `duration`, `creativity`, `upscale_factor`, `generate_audio`, `seed`) |
+| `output_modalities` | Optional typed Models V2 `video` output descriptor with request-keyed `supported_parameters` (`task`, `resolution`, `aspect_ratio`, `size`, `duration`, `creativity`, `upscale_factor`, `generate_audio`, `seed`) |
 
 The catalog reports current capabilities and prices from one selected provider endpoint per model variant. If you explicitly route to a different provider, its capabilities and prices may differ. The example above shows the response format, not a fixed price or capability guarantee.
 
@@ -442,7 +443,8 @@ Send this JSON body to `POST /api/v1/videos`, replacing the example URL with you
 |---|---|---|---|
 | `model` | string | Yes | The model to use for video generation (e.g., `google/veo-3.1`) |
 | `prompt` | string | Yes, except for video upscale models and models that can generate from image input alone | Text description of the video to generate. Runway video upscale rejects this field |
-| `duration` | integer | No | Duration of the generated video in seconds |
+| `task` | string | No | What the request does: `generate` makes a new video and treats video inputs as references, `edit` transforms a source video, `extend` continues one. Omit it to keep each model's earlier behavior: Gemini Omni, for example, treats a lone `video_url` as the source to edit. See [Editing and Extending Videos](#editing-and-extending-videos) |
+| `duration` | integer | No | Duration of the generated video in seconds. With `task: "extend"`, the length of the added segment |
 | `resolution` | string | No | Resolution of the output video (e.g., `720p`, `1080p`) |
 | `aspect_ratio` | string | No | Aspect ratio of the output video (e.g., `16:9`, `9:16`, `3:2`) |
 | `size` | string | No | Exact pixel dimensions in `WIDTHxHEIGHT` format (e.g., `1280x720`). Interchangeable with `resolution` + `aspect_ratio` |
@@ -526,6 +528,28 @@ If both fields are provided, `frame_images` takes precedence and the request is 
   "resolution": "1080p"
 }
 ```
+
+### Editing and Extending Videos
+
+Set `task` to `edit` or `extend` and pass the source clip as one `video_url` entry in `input_references`. Only models whose `supported_tasks` lists the value accept it; others fail routing with a 400.
+
+```json lines
+{
+  "model": "x-ai/grok-imagine-video",
+  "prompt": "Give the woman a silver necklace",
+  "task": "edit",
+  "input_references": [
+    { "type": "video_url", "video_url": { "url": "https://example.com/source.mp4" } }
+  ]
+}
+```
+
+- **`edit`** keeps the source clip's length. On xAI, omit `duration`; the source can be up to 8.7 seconds.
+- **`extend`** appends a new segment to the source clip, and `duration` sets the segment's length. On xAI, the segment is 2 to 10 seconds (default 6), the source must be 2 to 15 seconds, and the returned video is the source plus the segment.
+- On xAI, both tasks reject `resolution`, `aspect_ratio`, `size`, `seed`, `generate_audio` and `frame_images`; the output keeps the source's aspect ratio and resolution (up to 720p).
+- Gemini Omni requires `duration` when it edits or extends an uploaded `video_url` source, the opposite of xAI's edit rule.
+- Models that support continuation also accept `previous_job_id` as the source instead of a `video_url`. On Gemini Omni, a continuation always extends the previous video, so it accepts only `task: "extend"` (or no `task`).
+- The older provider options that select the same operation, `task` for Gemini Omni and `reference_task_type` for Alibaba HappyWan, still work. A request whose `task` disagrees with them fails with a 400.
 
 ### Provider routing
 
