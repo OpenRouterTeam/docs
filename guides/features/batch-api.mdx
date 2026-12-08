@@ -24,7 +24,7 @@ The Batch API takes thousands of requests in one call, runs them in the backgrou
     Nobody is waiting for the response, and cost matters more than speed.
   </Card>
   <Card title="Use the sync API when" icon="bolt">
-    A user waits for the answer, or you need image or audio output, OpenRouter web search, or Zero Data Retention.
+    A user waits for the answer, or you need audio output, image edits, OpenRouter web search, or Zero Data Retention.
   </Card>
 </CardGroup>
 
@@ -34,14 +34,14 @@ The Batch API takes thousands of requests in one call, runs them in the backgrou
 |------|---------|
 | Price | Typically 50% of the sync per-token price. Each model page shows its batch price. |
 | Models | Models with a batch variant. [Browse batch models](https://openrouter.ai/models?variant=batch). |
-| Endpoints | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings` |
+| Endpoints | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, `/v1/images/generations` |
 | Size | Up to 200 MB per batch, with a cap on the number of requests. See [Limits](#limits). One model and one endpoint per batch. |
 | Turnaround | Within 24 hours on most providers. Google Vertex can take up to 96 hours. Most batches finish in minutes. |
 | Input | Requests go inline in the JSON body. There is no JSONL file to upload. |
 | Results | Paginate normalized rows with `GET /api/v1/batches/{id}/results`, or read them inline on `GET /api/v1/batches/{id}`. Match each result to its request with `custom_id`. |
 | Notifications | Optional signed webhook when the batch finishes. |
 | Cancellation | Stop a running OpenAI batch or Google Vertex batch job with `POST /api/v1/batches/{id}/cancel`. Enabled per organization. See [Cancel the batch](/batch-quickstart#cancel-the-batch). |
-| Data | Stored requests and finalized results artifacts are deleted 30 days after each artifact is written, or when you delete the batch. Batch endpoints do not train on your data. |
+| Data | Stored requests and finalized results artifacts are deleted 30 days after each artifact is written, or when you delete the batch. [Generated image links](/batch-quickstart#image-generation) expire 24 hours after storage. Batch endpoints do not train on your data. |
 
 ## How it works
 
@@ -199,7 +199,7 @@ validating → in_progress → finalizing → completed
 
 ## Pricing
 
-Batch requests are typically billed at 50% of the model's standard per-token price. Some components are not discounted: web search calls bill at standard rates, and prompt caching rates vary by model. The price on each model page is the source of truth. For a completed batch, `usage.cost` reports the amount OpenRouter charged.
+Batch requests are typically billed at 50% of the model's standard per-token price. Some components are not discounted: web search calls bill at standard rates, and prompt caching rates vary by model. Check the model page for batch rates: some image models charge per image, and xAI image generation has no batch discount. For a completed batch, `usage.cost` reports the amount OpenRouter charged.
 
 Before OpenRouter accepts a batch, it estimates the cost. If the estimate is more than your balance, the submit returns `402`. With a [provider key (BYOK)](/guides/overview/auth/byok), the provider bills you for inference and OpenRouter charges only the BYOK fee.
 
@@ -209,7 +209,7 @@ Before OpenRouter accepts a batch, it estimates the cost. If the estimate is mor
 |---------------|--------------------|
 | Cancel a batch other than an OpenAI batch or Google Vertex batch job, or in an organization without [cancellation](/batch-quickstart#cancel-the-batch) enabled | Wait for the batch to finish, then [delete it](/batch-quickstart#delete-the-batch). |
 | Results from a cancelled batch on a provider other than OpenAI | OpenRouter returns no results, including for requests that finished before the cancellation. The provider still charges for those requests. |
-| Image or audio output | Use the sync API. Batch returns text and embeddings. |
+| Audio output, and image edits or `input_references` on the Images API | Use the sync API. For prompt-only image generation in a batch, use [the image generation endpoint](/batch-quickstart#image-generation). |
 | Base64 images, audio input, and video other than YouTube | Send public image URLs, or use the sync API. See [Images and files](/batch-quickstart#add-images-and-files). |
 | OpenRouter web search (`:online`, the `web` plugin) | Use the provider's own search tool on a model that supports it. |
 | Zero Data Retention | Use the sync API. Batch keeps data for 30 days, so it cannot run when your privacy settings require ZDR for the model's provider. |
@@ -223,6 +223,7 @@ Batch limits generally follow the batch limits of the upstream providers. OpenRo
 | Limit | Status when exceeded |
 |-------|----------------------|
 | Requests per batch | `413` |
+| Images per batch on `/v1/images/generations`, counted as the sum of `n` across requests | `413` |
 | Request body size (200 MB) | `413` |
 | Batches in progress per account | `429` |
 | Requests in progress per account | `429` |

@@ -32,11 +32,11 @@ Before you start, you need:
 
 A batch has one model, one endpoint, and a list of requests. Each request `body` is the same body you send to the sync endpoint.
 
-For text generation, the cost estimate uses the output limit for the request format: `max_completion_tokens` (or the older `max_tokens`) for Chat Completions, `max_output_tokens` for Responses, and `max_tokens` for Messages. If you omit an optional output limit, the estimate uses 1,024 completion tokens per request.
+For text generation, the cost estimate uses the output limit for the request format: `max_completion_tokens` (or the older `max_tokens`) for Chat Completions, `max_output_tokens` for Responses, and `max_tokens` for Messages. If you omit an optional output limit, the estimate uses 1,024 completion tokens per request. For image generation, the estimate includes prompt tokens and reserves output cost for every requested image (`n`, default 1) using the selected provider's image pricing.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `endpoint` | Yes | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, or `/v1/embeddings`. Every request uses this endpoint. |
+| `endpoint` | Yes | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, or `/v1/images/generations`. Every request uses this endpoint. |
 | `model` | Yes | The model for every request. A request body can leave out `model`. If it sets `model`, the value must match. |
 | `requests` | Yes, unless `input` is set | A non-empty array of `{ custom_id, body }`. `custom_id` must be unique in the batch. |
 | `input` | No | `{ "uri": "gs://bucket/object" }` or `{ "uri": "bq://project.dataset.table" }`: an input file in your own Cloud Storage bucket, or an input table in your own BigQuery dataset, sent in place of `requests`. Enabled per account, on Google Vertex with your own provider key only. See [BYOK](#byok). |
@@ -74,7 +74,9 @@ For text generation, the cost estimate uses the output limit for the request for
 
 ## Add images and files
 
-Batch accepts text, public image URLs, and some file URLs. It returns text and embeddings only. What works depends on the provider that runs the batch, so pin a provider with [`provider.only`](#choose-a-provider) when you send images. A batch with image URLs, inline images, file URLs, inline files, or YouTube URLs that lands on a provider that can't take them moves to another provider for the model that can. This happens only for batches billed through OpenRouter, not ones sent with your own provider key, when `provider.allow_fallbacks` is not `false` and, if you set `provider.only`, the new provider is in that list. When images trigger the move, the new provider must also take every image in the batch, including its media type, size, and image count; a move for files or YouTube URLs checks only those. A provider that forwards image URLs but can't fetch a particular URL (for example, one without an image file extension) refuses the batch instead of moving it. Images sent to a provider endpoint that doesn't support multipart content are refused there and the batch doesn't move. If every capable provider costs more than the reroute price cap, the error says so; put that provider in `provider.only` so the batch is accepted there.
+Batch accepts text, public image URLs, and some file URLs on Chat Completions, Responses, and Messages. What works depends on the provider that runs the batch, so pin a provider with [`provider.only`](#choose-a-provider) when you send images. A batch with image URLs, inline images, file URLs, inline files, or YouTube URLs that lands on a provider that can't take them moves to another provider for the model that can. This happens only for batches billed through OpenRouter, not ones sent with your own provider key, when `provider.allow_fallbacks` is not `false` and, if you set `provider.only`, the new provider is in that list. When images trigger the move, the new provider must also take every image in the batch, including its media type, size, and image count; a move for files or YouTube URLs checks only those. A provider that forwards image URLs but can't fetch a particular URL (for example, one without an image file extension) refuses the batch instead of moving it. Images sent to a provider endpoint that doesn't support multipart content are refused there and the batch doesn't move. If every capable provider costs more than the reroute price cap, the error says so; put that provider in `provider.only` so the batch is accepted there.
+
+To generate images from a prompt, see [Image generation](#image-generation).
 
 | Provider | Image URL | File URL |
 |----------|-----------|----------|
@@ -86,7 +88,7 @@ Batch accepts text, public image URLs, and some file URLs. It returns text and e
 | Google AI Studio | Yes | No. Public YouTube URLs work as `video_url` parts. |
 | xAI, Together, Sail Research, Morph | Yes | No |
 | Alibaba (`/v1/chat/completions` only) | Yes | No |
-| Fireworks | No | No |
+| Ambient, Fireworks | No | No |
 
 File parts use the endpoint's own type: `input_file` on `/v1/responses`, `file` on `/v1/chat/completions`, and `document` on `/v1/messages`. The entries below use the Responses shape so they drop into the batch above; on a `/v1/chat/completions` batch, send `messages` with `image_url` and `file` parts instead. The YouTube entry is the exception: it is a `/v1/chat/completions` line, so use it in a chat completions batch with a model that takes video input, such as `google/gemini-2.5-flash`.
 
@@ -149,7 +151,7 @@ On Google Vertex, image URLs must use HTTPS without embedded credentials, end in
 
 | Not supported | What to do instead |
 |---------------|--------------------|
-| Base64 or data-URI images | Host the image and send a public `https` URL. Inline base64 images (`image/png`, `image/jpeg`, `image/webp`, `image/gif` in `image_url.url` data URIs) are allowlist-only and also need a provider whose batch API has been verified to read them. Anthropic reads all four, up to 5 MiB decoded per image. OpenAI reads all four, animated GIF included, on both `/v1/chat/completions` and `/v1/responses`, up to 20 MiB decoded per image and per request (inline files and images in one request share that limit). DeepInfra is verified for `image/png` and `image/jpeg` (up to 20 MiB decoded per image and across all inline media in one request); it rejects `image/webp` and `image/gif` with its accepted types, and the MIME type must be lowercase with no parameters. Sail Research reads all four, static and animated GIF included, up to 20 MiB decoded per image and per request, and up to 20 images per request counting public URL and inline images together. Morph reads all four, static and animated GIF included, up to 11 MiB decoded per image (its native API caps each image data URL at 16 MiB) and 20 MiB of inline media per request. Alibaba reads all four, up to 4 MiB decoded per image and per request, and refuses any request whose native line would exceed 6,291,456 bytes, because one oversized line fails the whole Alibaba batch. Mistral reads `image/png`, `image/jpeg`, and `image/webp`, up to 10 MiB decoded per image and 20 MiB of inline media per request; OpenRouter refuses inline `image/gif` for Mistral. xAI reads PNG, JPEG, and WebP but not GIF, up to 17 MiB decoded per image and per request (inline files and images in one request share that limit). Google Vertex: OpenRouter accepts `image/png`, `image/jpeg`, and `image/webp`, up to 7 MiB decoded per image and 20 MiB of inline media per request (inline files and images in one request share that limit), and sends them as inline image data; a native Vertex batch reading an inline image has not been verified yet. OpenRouter refuses inline `image/gif` for Vertex. Every other provider still rejects them with the provider's name and its accepted types. Pin the provider for the batch that contains these lines (for example `provider: { only: ["sail-research"] }` at the batch top level, next to `model`; see [Choose a provider](#choose-a-provider)): if the provider chosen at submit can't take inline images at all, the batch moves to another provider for the model that can (unless `provider.allow_fallbacks` is `false`), but a type or size the chosen provider can't take is not re-routed. Accounts on the explicit allowlist bypass known-CSAM screening until it is wired into batch submit; accounts admitted only by a rollout to all accounts get `Inline base64 images need known-CSAM screening, which is not active for this batch; use a public http(s) image URL.` Other accounts get `Only public http(s) image URLs are supported in batch; base64/data-URI images are rejected`. Inline images must be content parts of a `user` message: inline images in `messages[].images`, on assistant or system turns, and in tool results aren't supported in batch. |
+| Base64 or data-URI images | Host the image and send a public `https` URL. Inline base64 images (`image/png`, `image/jpeg`, `image/webp`, `image/gif` in `image_url.url` data URIs) are allowlist-only and also need a provider whose batch API has been verified to read them. Anthropic reads all four, up to 5 MiB decoded per image. OpenAI reads all four, animated GIF included, on both `/v1/chat/completions` and `/v1/responses`, up to 20 MiB decoded per image and per request (inline files and images in one request share that limit). DeepInfra is verified for `image/png` and `image/jpeg` (up to 20 MiB decoded per image and across all inline media in one request); it rejects `image/webp` and `image/gif` with its accepted types, and the MIME type must be lowercase with no parameters. Sail Research reads all four, static and animated GIF included, up to 20 MiB decoded per image and per request, and up to 20 images per request counting public URL and inline images together. Morph reads all four, static and animated GIF included, up to 11 MiB decoded per image (its native API caps each image data URL at 16 MiB) and 20 MiB of inline media per request. Ambient reads all four, static and animated GIF included; OpenRouter accepts up to 20 MiB decoded per image and per request, and a native Ambient batch reading an image near that size has not been verified yet. Alibaba reads all four, up to 4 MiB decoded per image and per request, and refuses any request whose native line would exceed 6,291,456 bytes, because one oversized line fails the whole Alibaba batch. Mistral reads `image/png`, `image/jpeg`, and `image/webp`, up to 10 MiB decoded per image and 20 MiB of inline media per request; OpenRouter refuses inline `image/gif` for Mistral. xAI reads PNG, JPEG, and WebP but not GIF, up to 17 MiB decoded per image and per request (inline files and images in one request share that limit). Google Vertex: OpenRouter accepts `image/png`, `image/jpeg`, and `image/webp`, up to 7 MiB decoded per image and 20 MiB of inline media per request (inline files and images in one request share that limit), and sends them as inline image data; a native Vertex batch reading an inline image has not been verified yet. OpenRouter refuses inline `image/gif` for Vertex. Every other provider still rejects them with the provider's name and its accepted types. Pin the provider for the batch that contains these lines (for example `provider: { only: ["sail-research"] }` at the batch top level, next to `model`; see [Choose a provider](#choose-a-provider)): if the provider chosen at submit can't take inline images at all, the batch moves to another provider for the model that can (unless `provider.allow_fallbacks` is `false`), but a type or size the chosen provider can't take is not re-routed. Accounts on the explicit allowlist bypass known-CSAM screening until it is wired into batch submit; accounts admitted only by a rollout to all accounts get `Inline base64 images need known-CSAM screening, which is not active for this batch; use a public http(s) image URL.` Other accounts get `Only public http(s) image URLs are supported in batch; base64/data-URI images are rejected`. Inline images must be content parts of a `user` message: inline images in `messages[].images`, on assistant or system turns, and in tool results aren't supported in batch. |
 | Inline file bytes and provider file IDs | Send a public file URL, or an inline base64 data URI (`data:<media type>;base64,...`) of a type the provider's batch API has been verified to read. For accounts with inline files enabled, either individually or through a rollout to all accounts: PDFs work on Anthropic, DeepInfra, Google AI Studio, Google Vertex, Mistral, and OpenAI (up to 20 MiB decoded per file and per request) and on xAI (up to 17 MiB decoded per file and per request), so two 12 MiB files in one request fail admission even though each fits on its own; plain text, CSV, Markdown, and HTML also work on Google AI Studio and on OpenAI models served on the Responses wire; JSON and Word (`.docx`) also work on OpenAI models served on the Responses wire. OpenAI models still served on Chat Completions (for example `gpt-audio`) take PDFs only. Audio and video stay rejected as inline bytes; inline images follow the image row above. Each file must be what its media type says: a PDF starts with `%PDF-`, text types are valid UTF-8, JSON parses, and a `.docx` is a Word (OOXML) package, not just any ZIP archive. A type the chosen provider can't take fails the batch with the provider's name and its accepted types. Other accounts get `Inline base64 files are not enabled for this account in batch`. If the provider chosen at submit can't take inline files at all, the batch moves to another provider for the model that can (unless `provider.allow_fallbacks` is `false`); a type the chosen provider can't take is not re-routed. Inline bytes count toward the request size and are reserved against your balance as text at submit, so a large text file reserves more than its final token cost until the batch finalizes. |
 | Audio input, and video other than YouTube | Use the sync API. On Google Vertex with your own key (BYOK), accounts OpenRouter has enabled for batch audio or video can instead reference that media in Cloud Storage as `gs://` files (see the Google Vertex section). A YouTube video on Google AI Studio holds the model's full input limit against your balance at submit, because its length is unknown. You are billed for the tokens the provider reports. |
 | Image or audio output (`modalities`, `audio`, `image_config`) | Use the sync API. |
@@ -479,6 +481,8 @@ The status moves through `validating`, `in_progress`, and `finalizing` before it
 This example waits for `results` on a `completed` batch. Do not use it as written for a Google Vertex BYOK batch submitted with an `input` file or table: its `results` stay `null`, so the loop never ends. For that kind of batch, stop as soon as the status is final—or poll `GET /api/v1/batches/{id}/results` directly. See [Paginating large batch results](#paginating-large-batch-results) and [BYOK](#byok).
 
 While a batch is `in_progress`, `request_counts.completed` and `request_counts.failed` can rise as the provider reports finished requests. Treat them as an estimate: not every provider reports progress, the numbers can lag by several minutes, and they can briefly return to `0`. The counts are final once the batch reaches a final status.
+
+If OpenRouter writes a results file with no successful results for submitted requests, `request_counts.completed` is `0`, even if the provider reports successes.
 
 To check many batches at once, list them. List items have metadata only, and `results` is always `null`.
 
@@ -1059,7 +1063,7 @@ OpenRouter also deletes provider-side files, whatever `upstream.status` says:
 
 | Provider | Files deleted |
 |----------|---------------|
-| OpenAI, Mistral, DeepInfra, Morph, Alibaba, xAI | Uploaded input, output, and error files |
+| OpenAI, Mistral, DeepInfra, Morph, Alibaba, xAI, Ambient | Uploaded input, output, and error files |
 | Fireworks | Input and output datasets |
 | Google AI Studio | Uploaded input and output files |
 | Together | Uploaded input. Together does not allow deleting generated output. |
@@ -1191,6 +1195,63 @@ Each result `body` is a standard embeddings response, with one embedding per inp
   "error": null
 }
 ```
+
+### Image generation
+
+Set `endpoint` to `/v1/images/generations` and pick an image model from the [batch models list](https://openrouter.ai/models?variant=batch). Each request `body` requires a `prompt` and accepts a subset of the [Images API](/guides/overview/multimodal/image-generation) parameters supported by the model and provider.
+
+```json title="Image generation" lines
+{
+  "endpoint": "/v1/images/generations",
+  "model": "openai/gpt-image-2.5-flare",
+  "requests": [
+    {
+      "custom_id": "poster-1",
+      "body": { "prompt": "A watercolor poster of a lighthouse at dawn.", "n": 2 }
+    }
+  ]
+}
+```
+
+Use the sync Images API for image edits, `input_references`, or `markup`. Inside a request `body`, image batches reject `stream`, `provider`, `session_id`, `trace`, and `response_format: "b64_json"`. To pin a provider, set `provider` at the top level of the batch. Successful results include image links without setting `response_format`.
+
+Image batches run on OpenAI, Google AI Studio, and xAI. Google AI Studio accepts one image per request (`n: 1`); add more requests to generate more images. If the selected batch adapter doesn't support image generation, OpenRouter returns `400` with `<provider> batch does not support the images endpoint family.` [Cancellation](#cancel-the-batch) is available only for OpenAI image batches and must be enabled for your organization. How long an image batch takes depends on the model and the provider's queue, so wait for the webhook or poll slowly instead of assuming a time.
+
+After the `202`, OpenRouter validates every request before sending the batch to the provider. If any request fails that validation, the whole batch moves to `failed` and no request in it runs. Check the batch's `error.message`, fix the request, and resubmit. The [images-per-batch limit](/guides/features/batch-api#limits) counts the sum of `n` across requests. If you exceed it, the submit returns `413` and `error.message` gives the limit. Split the batch and retry.
+
+For image results, check for a `2xx` `response.status_code` and read the images from `response.body.data`. The `response.body.status` check in [Read the results](#read-the-results) is for Responses. Each stored image has a `url` and, when known, a `media_type`. The body's `id` is the request's generation ID.
+
+```json title="Image generation result" lines
+{
+  "id": "batch_req_...",
+  "custom_id": "poster-1",
+  "response": {
+    "status_code": 200,
+    "request_id": "req_...",
+    "body": {
+      "id": "gen-batch-...",
+      "created": 1761940000,
+      "data": [
+        { "url": "https://openrouter.ai/api/v1/batches/media/...", "media_type": "image/png" },
+        { "url": "https://openrouter.ai/api/v1/batches/media/...", "media_type": "image/png" }
+      ],
+      "expires_at": 1762026460,
+      "usage": { "prompt_tokens": 24, "completion_tokens": 2112, "total_tokens": 2136 }
+    }
+  },
+  "error": null
+}
+```
+
+<Warning>
+  Image links expire 24 hours after OpenRouter stores the image. Download every image before `response.body.expires_at`, the earliest link expiry in the row (Unix seconds). Links cannot be renewed, and an image whose link has expired cannot be recovered without submitting a new batch. Use a [webhook](#option-a-wait-with-a-webhook) to start downloads when the batch finishes.
+</Warning>
+
+Send `GET` to the image `url` and follow the redirect. With curl, use `curl --fail --location` so an HTTP error isn't saved as an image. If you get `429`, wait for the time in `Retry-After` and retry. The link itself is the credential: anyone with it can download the image without an API key. [Deleting the batch](#delete-the-batch) also removes its images.
+
+The top-level batch `expires_at` is the provider's processing deadline, when known. Reading the result again doesn't renew its image links. An expired link can return `410` or `404`; the result row remains readable until the batch results expire or are deleted.
+
+If some provider image entries have unusable data, `data` lists the stored images and `missing_images` reports the unusable entries with a zero-based `index` and `message`. OpenRouter excludes missing image output from the charge but can still bill prompt tokens when a request partially succeeds. A row with no usable images returns an `error` and doesn't incur an OpenRouter charge. If you use your own provider key, the provider bills you separately.
 
 ---
 
