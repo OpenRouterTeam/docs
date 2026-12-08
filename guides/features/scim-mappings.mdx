@@ -121,21 +121,21 @@ To remove a mapping with the API, see [Remove a mapping](#remove-a-mapping).
 
 ## Managing Mappings with the Management API
 
-You can manage groups, workspace mappings, organization role mappings, and refreshes from your identity provider with an organization-scoped [Management API key](/guides/overview/auth/management-api-keys); a workspace-scoped key gets `403`. Enabling provisioning, rotating the SCIM API key, and turning on organization role mapping stay in the dashboard. All routes live under `https://openrouter.ai/api/v1/scim`:
+You can manage groups, workspace mappings, organization role mappings, and refreshes from your identity provider with an organization-scoped [Management API key](/guides/overview/auth/management-api-keys); a workspace-scoped key gets `403`. The **Custom key grant** column lists the grant needed when using a [Custom management key](/guides/overview/auth/fine-grained-management-keys) (Read only keys can call `GET` routes; Read/write keys can call all routes). Enabling provisioning, rotating the SCIM API key, and turning on organization role mapping stay in the dashboard. All routes live under `https://openrouter.ai/api/v1/scim`:
 
-| Route | Purpose | Permissions |
+| Route | Purpose | Custom key grant |
 | --- | --- | --- |
-| [`GET /groups`](/api/api-reference/scim/list-scim-groups) | List groups your identity provider pushed | `scim:view` |
-| [`GET /group-mappings`](/api/api-reference/scim/list-scim-group-mappings) | List group-to-workspace mappings | `scim:view` |
-| [`POST /group-mappings`](/api/api-reference/scim/create-a-scim-group-mapping) | Map a group to a workspace | `scim:create` (plus `scim:view` to re-apply an existing mapping) |
-| [`GET /group-mappings/{id}`](/api/api-reference/scim/get-a-scim-group-mapping) | Read one mapping | `scim:view` |
-| [`PATCH /group-mappings/{id}`](/api/api-reference/scim/update-a-scim-group-mapping) | Change a mapping's role | `scim:view`, `scim:update` |
-| [`DELETE /group-mappings/{id}`](/api/api-reference/scim/delete-a-scim-group-mapping) | Remove a mapping | `scim:delete` |
-| [`GET /organization-role-mappings`](/api/api-reference/scim/list-scim-organization-role-mappings) | List group-to-organization-role mappings | `scim:view` |
-| [`POST /organization-role-mappings`](/api/api-reference/scim/create-a-scim-organization-role-mapping) | Map a group to an organization role | `scim:create` |
-| [`DELETE /organization-role-mappings/{id}`](/api/api-reference/scim/delete-a-scim-organization-role-mapping) | Remove an organization role mapping | `scim:delete` |
-| [`POST /sync-jobs`](/api/api-reference/scim/start-a-scim-directory-sync) | Refresh groups from your identity provider | `scim:create` |
-| [`GET /sync-jobs/{id}`](/api/api-reference/scim/get-scim-directory-sync-status) | Check a refresh's status | `scim:view` |
+| [`GET /groups`](/api/api-reference/scim/list-scim-groups) | List groups your identity provider pushed | **SCIM → Read Only** |
+| [`GET /group-mappings`](/api/api-reference/scim/list-scim-group-mappings) | List group-to-workspace mappings | **SCIM → Read Only** |
+| [`POST /group-mappings`](/api/api-reference/scim/create-a-scim-group-mapping) | Map a group to a workspace | **SCIM → Read & Write** |
+| [`GET /group-mappings/{id}`](/api/api-reference/scim/get-a-scim-group-mapping) | Read one mapping | **SCIM → Read Only** |
+| [`PATCH /group-mappings/{id}`](/api/api-reference/scim/update-a-scim-group-mapping) | Change a mapping's role | **SCIM → Read & Write** |
+| [`DELETE /group-mappings/{id}`](/api/api-reference/scim/delete-a-scim-group-mapping) | Remove a mapping | **SCIM → Read & Write** |
+| [`GET /organization-role-mappings`](/api/api-reference/scim/list-scim-organization-role-mappings) | List group-to-organization-role mappings | **SCIM → Read Only** |
+| [`POST /organization-role-mappings`](/api/api-reference/scim/create-a-scim-organization-role-mapping) | Map a group to an organization role | **SCIM → Read & Write** |
+| [`DELETE /organization-role-mappings/{id}`](/api/api-reference/scim/delete-a-scim-organization-role-mapping) | Remove an organization role mapping | **SCIM → Read & Write** |
+| [`POST /sync-jobs`](/api/api-reference/scim/start-a-scim-directory-sync) | Refresh groups from your identity provider | **SCIM → Read & Write** |
+| [`GET /sync-jobs/{id}`](/api/api-reference/scim/get-scim-directory-sync-status) | Check a refresh's status | **SCIM → Read Only** |
 
 `GET /groups` and `GET /group-mappings` are paginated with `offset` and `limit` (default 50, maximum 100), and every list returns `total_count`. Mapping changes made with the API appear in the [audit log](#audit-log) with the API key that made them.
 
@@ -181,7 +181,7 @@ curl -X POST https://openrouter.ai/api/v1/scim/group-mappings \
   }'
 ```
 
-The response's `data.id` is the mapping ID used by the other mapping routes. Creating a mapping that already exists with the same role succeeds and re-applies it to the group's members, as long as the key also has `scim:view`; without it, the retry returns `409`. Asking for a different role returns `409`, so [change the role](#change-a-mappings-role) instead.
+The response's `data.id` is the mapping ID used by the other mapping routes. Creating a mapping that already exists with the same role succeeds and re-applies it to the group's members. Asking for a different role returns `409`, so [change the role](#change-a-mappings-role) instead.
 
 ### List and Read Mappings
 
@@ -223,7 +223,7 @@ curl -X DELETE "https://openrouter.ai/api/v1/scim/group-mappings/MAPPING_ID?keep
 }
 ```
 
-The delete returns `404` if the mapping doesn't exist in your organization. If the mapping has guardrail policies attached, it returns `403` unless the key also has `guardrails:update` and SCIM group policies are turned on for your organization, in which case the policies are removed along with the mapping.
+The delete returns `404` if the mapping doesn't exist in your organization. If the mapping has guardrail policies attached, it returns `403` unless the key also has **Guardrails → Read & Write** (or is a Read/write key) and SCIM group policies are turned on for your organization, in which case the policies are removed along with the mapping.
 
 ### Map Groups to Organization Roles
 
@@ -275,7 +275,7 @@ curl -X DELETE https://openrouter.ai/api/v1/scim/organization-role-mappings/ROLE
 
 ### Refresh Groups from Your Identity Provider
 
-[Start a SCIM directory sync](/api/api-reference/scim/start-a-scim-directory-sync) to do what **Refresh from IdP** does. The request returns `202` with the job and a `Location` header to poll. If a sync is already running, you get that job instead of a new one; reading it needs `scim:view`, otherwise the request returns `403`.
+[Start a SCIM directory sync](/api/api-reference/scim/start-a-scim-directory-sync) to do what **Refresh from IdP** does. The request returns `202` with the job and a `Location` header to poll. If a sync is already running, you get that job instead of a new one.
 
 ```bash lines
 curl -X POST https://openrouter.ai/api/v1/scim/sync-jobs \
