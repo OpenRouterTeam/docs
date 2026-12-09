@@ -18,6 +18,116 @@ rss: true
 
 Curated release notes for the Ori CLI, newest version first. If you are new to Ori, start with [Ori Harness](/guides/ori/harness), which covers installing Ori and running your existing agent CLI. [File Writing](/guides/ori/files) explains what Ori puts in your project.
 
+<Update label="0.18.2" description="December 9, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.2", description: "Ori 0.18.2 adds personal session search as a built-in feature." }}>
+
+Ori 0.18.2 adds personal session search as a built-in feature. The desktop app adds leased auto-connect, a tray list of what needs you and one notification for each schedule. Slack adds an `!effort` command and posts to other threads, and the chat TUI adds `/rename` and `/feedback`. Feature authors get feature actions and UI events, and storage runs faster.
+
+## Session search
+
+- **Personal session search.** Ori now ships personal session search as a built-in feature.
+- **Full-text index.** Session search keeps a full-text index of the lines that you type. The index also holds the final answers.
+
+## Desktop app: chat and threads
+
+- **Follow-up default.** A follow-up message now steers the current turn by default.
+- **Late steers.** The server can skip a steer or deliver it late. In both cases, the app follows the turn on the server.
+- **Composer picks.** Model and thinking picks in the composer stay local to that composer.
+- **Stopped interns.** The app locks the model settings of a stopped Rust intern.
+- **Hidden notices.** The app hides internal timer notices. The app also hides a reply footer that has no reply.
+- **Blinking cursor.** A live reply shows one blinking cursor. The cursor goes away when the reply ends.
+- **Inline code.** Inline code in a reply shows as a smaller chip.
+- **Slack links.** The composer shows a preview of a Slack link that you paste.
+- **Page pane.** The chat's page pane shows only More and Close.
+- **Page menus.** Page menus say Open full screen instead of Open in Made by Ori.
+
+## Desktop app: speed
+
+- **New thread.** Cmd+N opens a new thread at once.
+- **Active thread.** A move to the active thread happens at once.
+- **Settings search.** Settings search shows its results at once.
+- **Subagents.** The app groups subagent updates and skips updates that change nothing. Threads with subagents respond faster.
+
+## Desktop app: notifications and schedules
+
+- **Tray menu.** The tray menu lists the items that need you. Mark all as seen clears the list.
+- **Schedule notifications.** The app keeps one notification for each schedule.
+- **Scheduled page.** The app adds a Scheduled page. Schedule text uses clearer words.
+- **Polish.** The connections screens and the composer look cleaner.
+
+## Desktop app: machines, connections and sign-in
+
+- **Leased auto-connect.** The app now connects to a local machine by itself and holds a lease on that machine. This replaces the local machine toggles.
+- **Connect list.** The app shows one connect list for all connections. Connecting works again.
+- **Refused key.** When the server refuses your sign-in key, the app explains the refusal. Before, the app looped on Sign in again.
+- **Dashboard session.** The app keeps the dashboard session when one request returns a 401 error.
+- **Dashboard access.** The app now reaches the dashboard with your Ori sign-in.
+- **Control API.** The app offers a live state snapshot and a typed action control API.
+
+## Slack
+
+- **Reasoning effort.** The `!effort` command sets the reasoning effort for a thread.
+- **Other threads.** The intern can post to other threads and other channels.
+- **Sent by footer.** The Sent by footer uses the display name of the bot. The intern name in the footer links to the dashboard.
+- **Model footer.** The latest model footer names one model.
+- **Working message.** The intern opens the Working message earlier.
+- **Stream reconnect.** After the event stream reconnects, a normal turn keeps its final text.
+
+## Chat TUI
+
+- **Rename.** `/rename` renames the current session.
+- **Feedback.** `/feedback` sends feedback. The feedback keeps your headline and adds short context.
+- **User messages.** The TUI shades your messages, so they stand out from agent replies.
+- **Session picker.** Each row in the `/sessions` picker shows the last time of activity.
+- **Diff colors.** Diff colors in tool rows are lighter.
+
+## CLI and launchers
+
+- **Help pages.** Help pages and their Examples sections follow `ORI_ENABLED_COMMANDS`.
+- **Kilo.** Ori reads your Kilo models from `kilo.jsonc`. Ori also reads a `kilo.json` file that uses JSONC syntax.
+- **Cline flags.** Ori stops reading Cline flags at `--`. When you give `--data-dir` more than once, Ori uses the last value.
+
+## Configuration
+
+- **Subagent limits.** The runtime applies changed `[subagents]` limits in `config.toml` without a restart.
+- **Launch settings.** When Ori cannot save launch settings to disk, Ori keeps one locked copy of the unsaved settings.
+
+## Schedules
+
+- **Shared names.** A live workflow stays active when a retired automation has the same name.
+
+## Managed machines and organization policy
+
+- **Claude Code subagents.** Administrators can set the model that Claude Code subagents use.
+- **Managed Machines.** Managed Machines fixes many reported issues.
+
+## Move to the Rust runtime
+
+- **Older chats.** When an intern moves, Ori carries its older desktop and dashboard chats one time.
+- **GitHub handoff.** The move gives the GitHub connection to the matching vault.
+- **Notion links.** The move accepts `app.notion.com` page links.
+
+## Memory
+
+- **Large turns.** Memory recognizes tool saves on turns with more than 100 items.
+
+## Telemetry
+
+- **Duplicate step.** Ori counts each run of the 12-hour memory duplicate step.
+
+## Feature authoring
+
+- **Feature actions.** Features can define actions and send UI events.
+- **Composable prompts.** Features can build prompts from smaller parts.
+- **Call identity.** A feature call takes its `session_id` and `thread_id` from the call location, not from the token claim.
+- **Recent items.** The agent API returns an empty `recent_items` list when the watch header fills the page budget.
+
+## Agent runtime
+
+- **Faster storage.** Session storage runs faster, also when many readers are active.
+- **Workspace watcher.** The runtime uses one shared workspace watcher. The watcher watches only the scan root of the working directory, so the runtime uses fewer resources.
+- **Router model IDs.** The runtime accepts custom router model IDs.
+
+</Update>
 <Update label="0.18.1" description="December 8, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.1", description: "Ori 0.18.1 makes OIDC sign-in and sign-out more reliable." }}>
 
 Ori 0.18.1 makes OIDC sign-in and sign-out more reliable. It also adds keyboard help, recent models and a safer quit to the chat TUI. Slack replies name the model that the Auto Router picked, and Slack can queue messages that arrive during a turn. The desktop app fixes workspace selection, intern lists and Managed Machines check-ins, and Ori shrinks images before they reach the model.
