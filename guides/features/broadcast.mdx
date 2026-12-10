@@ -29,11 +29,11 @@ To enable broadcast for your account or organization:
 2. Toggle the "Enable Broadcast" switch to turn on the feature
 3. Add one or more destinations where you want to send your traces
 
-{/* Keep the limit in sync with MAX_DESTINATIONS_PER_WORKSPACE in packages/schemas/broadcast/destination-limits.ts */}
-
 <Note>
-Each [workspace](/guides/features/workspaces) can have up to 5 enabled destinations across all destination types. Disabled destinations do not count toward the limit. A workspace already above the limit keeps its enabled destinations but cannot add or enable more until fewer than 5 are enabled. Every enabled destination in a workspace can receive a trace for each request made in that workspace, subject to its [API key filtering](#api-key-filtering) and [sampling rate](#sampling-rate). A destination in another workspace only receives that workspace's requests.
+Each [workspace](/guides/features/workspaces) has one limit for enabled destinations across all destination types. See the [API reference](/api/api-reference/observability/create-an-observability-destination) for the default; some workspaces have a higher limit. Disabled destinations do not count. A workspace above its limit keeps its enabled destinations, but it cannot add or enable more until the count drops below its limit.
 </Note>
+
+Every enabled destination in a workspace can receive a trace for each request made in that workspace, subject to its [API key filtering](#api-key-filtering) and [sampling rate](#sampling-rate). A destination in another workspace only receives that workspace's requests.
 
 <Tip>
 If you're using an organization account, you must be an organization admin to edit broadcast settings.
@@ -43,8 +43,7 @@ Once enabled, OpenRouter will automatically send trace data for all your API req
 
 ## Supported Destinations
 
-{/* When updating this list, sync with getPublicDestinationMetadata() in packages/domains/broadcast/registry.ts
-    which filters by isActive && releaseStatus === 'stable'. See destination metadata in packages/domains/broadcast/destinations/*.ts */}
+{/* Check this list against getPublicDestinationMetadata() in packages/domains/broadcast/metadata.ts. */}
 
 The following destinations are currently available:
 
