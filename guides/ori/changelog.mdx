@@ -18,6 +18,193 @@ rss: true
 
 Curated release notes for the Ori CLI, newest version first. If you are new to Ori, start with [Ori Harness](/guides/ori/harness), which covers installing Ori and running your existing agent CLI. [File Writing](/guides/ori/files) explains what Ori puts in your project.
 
+<Update label="0.18.5" description="December 10, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.5", description: "Ori 0.18.5 removes the telemetry Off level from the desktop app and from the launch settings catalog." }}>
+
+Ori 0.18.5 removes the telemetry Off level from the desktop app and from the launch settings catalog. The desktop Privacy pane shows the current telemetry level. The release also fixes reply sources and notice actions in the desktop app.
+
+## Desktop app
+
+- **Telemetry level.** The Privacy pane shows the current telemetry level and what that level sends. The pane no longer offers the Off level. A Mac that already has telemetry off keeps that setting and shows a Turn on button.
+- **Sources.** A fetch that Ori could not finish no longer shows as a source under a reply.
+- **Notice actions.** A notice row ignores clicks and key presses while its action runs.
+
+## Managed machines and organization policy
+
+- **Telemetry Off.** The launch settings catalog offers only the Full and No content telemetry levels. Ori still accepts a stored Off level.
+- **Telemetry text.** The telemetry descriptions and `ori doctor` lines say what each level can still send.
+
+</Update>
+<Update label="0.18.4" description="December 10, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.4", description: "Ori 0.18.4 expands voice mode in the desktop app with captions, push to talk, voice pickers and live intern activity." }}>
+
+Ori 0.18.4 expands voice mode in the desktop app with captions, push to talk, voice pickers and live intern activity. The desktop app offers only the current workspace's connections and follows a custom connection policy. Desktop replies render code, math and dark themes better, Slack warns before broadcast mentions, and the CLI trusts the system certificate store. Ori can also run your local MCP servers on your attached machine.
+
+## Desktop app: voice mode
+
+- **Start from New chat.** You can start voice mode from the New chat screen. You do not have to type first.
+- **Push to talk.** Voice mode supports push to talk.
+- **Pickers.** Voice mode has a microphone picker and a voice picker.
+- **Captions.** Voice mode shows captions.
+- **Recovery.** Voice mode recovers after a connection problem.
+- **Live activity.** The voice panel shows what the intern does while a turn runs.
+- **Reply length.** Voice mode limits the length of spoken replies. The intern speaks a progress note only when the situation needs it.
+
+## Desktop app: chat and threads
+
+- **Code blocks.** Plain text code blocks wrap. A wide code block shows that it scrolls.
+- **Dark replies.** Replies in the dark theme use a softer text color.
+- **Math.** The app renders LaTeX math between backslash delimiters. The app also renders math between single dollar signs.
+- **Read marks.** The app keeps the correct unread position when a read mark has no start time.
+
+## Desktop app: connections
+
+- **Workspace connections.** The app offers only the connections of the current workspace.
+- **Custom policy.** The app follows a custom connection policy of the workspace.
+- **Empty state.** The connections screen shows a correct empty state.
+- **Offline disconnect.** When you disconnect while offline, the app queues the pending detach. The app sends the detach later.
+
+## Chat TUI
+
+- **LaTeX.** The TUI shows LaTeX from the model as written. The TUI no longer changes LaTeX into Markdown.
+
+## Slack
+
+- **Broadcast mentions.** The intern warns before it posts an unconfirmed broadcast mention or group mention.
+- **User groups.** The intern can list the user groups of the Slack workspace.
+- **Paragraph breaks.** The intern puts a paragraph break between separate text items in a reply.
+- **Session status.** The intern sets its session status back to active when a turn ends.
+
+## MCP servers
+
+- **Local servers.** Ori can run your local MCP servers on your attached machine.
+
+## CLI
+
+- **System certificates.** The CLI trusts the certificate store of the system.
+- **Proxy errors.** When an inspecting proxy causes a TLS trust failure, the CLI names the cause.
+
+## Telemetry
+
+- **Voice data.** The `voice_end` event counts how much the intern talks.
+
+## Agent runtime
+
+- **Thread spawns.** The runtime keeps the changes from a thread spawn during a tool call.
+
+</Update>
+<Update label="0.18.3" description="December 10, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.3", description: "Ori 0.18.3 adds voice mode to the desktop app and makes memory more careful about what it saves." }}>
+
+Ori 0.18.3 adds voice mode to the desktop app and makes memory more careful about what it saves. Slack now shows tool questions and keeps thread files across turns. The chat TUI adds keybinding chords and turn notifications. The CLI also downloads releases and harnesses again after a stalled download, and telemetry traces are more complete.
+
+## Desktop app: voice mode
+
+- **Voice mode.** The chat has voice mode controls. Settings has a realtime voice model setting.
+- **Microphone.** The app asks for microphone permission before voice mode starts.
+- **Intern turns.** Voice mode sends your speech to intern turns. The app paces spoken progress while a turn runs.
+- **Barge-in.** You can speak during a reply to interrupt it.
+
+## Desktop app: chat and threads
+
+- **Live replies.** The app streams a live reply from its first token.
+- **Full replies.** The app shows long replies and summaries in full. The app marks text that it could not load.
+- **Empty posts.** The app hides a bare `NOTHING_TO_POST` reply in Slack threads and routine threads.
+- **Copy link.** The right-click menu of a reply link has a Copy link item.
+- **Composer control.** One composer control now sets the model, the thinking level and the provider.
+- **Model defaults.** The app clears stale model defaults. A brief error no longer makes the app use a fallback model.
+- **Shell steps.** An opened step shows the shell command that the intern ran.
+
+## Desktop app: connections and interns
+
+- **Connection policy.** The app follows the member connection policy of the workspace.
+- **Shared cards.** The connection cards and dialogs now match the web app.
+- **Connecting status.** The app shows the correct connecting status for a bearer token connection.
+- **Intern list.** The app reads the intern list again before a 404 error empties a listed library.
+- **Revoked token.** The app stops sending a dashboard token after the server revokes it.
+- **Control API.** The desktop control API now uses the same contract as the web app. The `/state` and `/action` routes check the capabilities of each caller.
+- **Artifact limits.** The app limits the actions that an artifact frame can ask the app to do.
+
+## Chat TUI
+
+- **Keybinding chords.** The TUI supports keybinding chords. Its keybindings now match Claude Code and Emacs.
+- **Turn notifications.** When a turn needs you, the TUI can quack, ring the bell or run `ORI_NOTIFY_COMMAND`.
+
+## Slack
+
+- **Tool questions.** Slack shows the questions that a tool asks through MCP. The intern sends your answer back to the tool.
+- **Thread files.** The intern keeps the files of a thread across turns.
+- **Steering.** A follow-up message no longer steers a turn that stopped. A follow-up also does not steer a turn that already took a steer.
+- **Post timeouts.** The intern no longer retries a post when Slack returns `request_timeout`. This prevents duplicate posts.
+
+## MCP servers
+
+- **Sign-in without a browser.** You can sign in to an MCP server from the `/mcp` card without a browser.
+- **Warning text.** An MCP warning names the error type. The warning no longer repeats the error text of the server.
+- **Delivered servers.** The intern server logs the MCP servers that the platform delivered. The intern server also logs the first time that a server is not reachable.
+
+## Memory
+
+- **Complaints.** Memory does not save a complaint as a lasting fact.
+- **Automation requests.** Memory does not save a request for an automation or a to-do item. Memory never learns such a request as a rule.
+- **Incomplete lines.** Memory skips bullet items, list intros and dangling fragments. Memory also deletes stored lines that do not stand on their own.
+
+## CLI and launchers
+
+- **Stalled downloads.** `ori code` and `ori update` download a release again after a cut-off or stalled download. A pinned harness also downloads again instead of a failure.
+- **Profiles.** When a profile does not exist, the profile `use` and `remove` commands say that Ori did not find it. The message also gives a hint.
+- **Intern sign-in.** The `ori code` intern sign-in uses the same callback page as `ori login`.
+- **Harness reports.** Ori reports the result of harness setup and reset. Ori also flags Codex threads that use another provider.
+- **Codex app.** Setup, reset and `ori doctor --fix` quit and reopen a Codex app that runs under another executable name.
+- **Codex refresh.** Ori creates the `~/.ori` directory before it records a Codex key refresh.
+- **Claude model.** `ori claude` starts on the first model of the workspace Models menu when the catalog has an Opus model.
+- **Claude subagents.** The Claude Code subagent check recognizes models with the `[1m]` option.
+
+## Managed machines and organization policy
+
+- **Retired keys.** Ori warns about retired managed preference keys at launch and in `ori doctor`.
+- **Fresh pins.** A launch runs a newly saved pin, also when another launch cached the pin first.
+- **Unpinned check-in.** A launch checks in again with the unpinned harness version that it runs.
+
+## Configuration
+
+- **Coding tools.** The intern server reads a `[tools]` table from `config.toml` for the coding tools.
+
+## Schedules
+
+- **Task titles.** Schedule task titles no longer contain the raw wake prompt.
+- **Signed runs.** A signed run now acts as the person that its schedule names.
+
+## Telemetry
+
+- **Trace gaps.** Ori now ends side, parked, tool and interrupted spans correctly.
+- **Trace links.** Ori carries the W3C `tracestate` across feature callbacks. An HTTP turn span now sits under its API request span.
+- **Desktop data.** The desktop app exports renderer spans and voice session data. The app adds route groups and latency histograms for Rust intern turns and threads.
+- **Desktop surface.** Rust intern turns from the desktop app report the desktop surface.
+- **User email.** Forwarded harness telemetry includes the email of the signed-in user.
+- **MCP client logs.** The intern server no longer exports MCP client logs over OTLP.
+
+## Feature authoring
+
+- **Metric budget.** The documented budget for metric series is now 80 for each feature.
+- **Thread inputs.** The agent API reads thread inputs without a full session start.
+
+## Agent runtime
+
+- **Tool call errors.** When a model refuses tool calls, the runtime says so. Before, the runtime showed an invalid request (400) error.
+- **Chromium.** The intern image includes Chromium for decks, PDFs and screenshots.
+- **Image size.** The OpenRouter provider can shrink an oversized image below 256 pixels.
+- **Retries.** The OpenRouter provider waits longer between each retry of a decision call.
+- **Waiting tools.** The runtime keeps changes to a tool call when the tool waits.
+- **Background output.** The runtime saves background tool output, also when the tool sends no background notice.
+- **Sessions.** A session copy keeps the journal of active tasks. A session delete that stops early still cleans up.
+- **Thread snapshots.** Thread snapshots skip unreadable and mismatched documents.
+- **Deadlines.** A very large deadline from a caller no longer crashes the runtime.
+- **Node.** The intern runtime uses Node 24.24.0, which has the December 2026 security fixes.
+
+## Install and update
+
+- **Desktop updates.** Ori Desktop keeps staging the latest update in the background. Ori Desktop restarts at once when you choose to restart.
+- **Source builds.** The docs list the prerequisites for a build from the source tarball.
+
+</Update>
 <Update label="0.18.2" description="December 9, 2026" tags={["Patch"]} rss={{ title: "Ori 0.18.2", description: "Ori 0.18.2 adds personal session search as a built-in feature." }}>
 
 Ori 0.18.2 adds personal session search as a built-in feature. The desktop app adds leased auto-connect, a tray list of what needs you and one notification for each schedule. Slack adds an `!effort` command and posts to other threads, and the chat TUI adds `/rename` and `/feedback`. Feature authors get feature actions and UI events, and storage runs faster.
