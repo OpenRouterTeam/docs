@@ -1,0 +1,475 @@
+---
+publish: true
+title: Custom Stop Conditions
+description: 'Write custom stopWhen conditions for callModel and combine them into time-, content-, and quality-based stopping patterns.'
+seoTitle: 'Custom Stop Conditions | OpenRouter Agent SDK'
+og:site_name: OpenRouter Documentation
+og:title: 'Custom Stop Conditions - OpenRouter SDK'
+og:description: 'Write custom stopWhen conditions for callModel and combine them into time-, content-, and quality-based stopping patterns.'
+og:image: https://openrouter.ai/dynamic-og?title=Custom%20Stop%20Conditions&description=Custom%20Execution%20Control
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: sliders
+---
+
+The TypeScript and Python tabs use the `openrouter` and `client` objects from [Basic Usage](/agent-sdk/call-model/stop-conditions#basic-usage); place the Python fragments inside its `async main()`, where `client` is defined. The Go tabs are fragments that call the helpers from [Go helpers](/agent-sdk/call-model/stop-conditions#go-helpers). `searchTool` and `analysisTool` (`search_tool`, `analysis_tool`) are the tools Basic Usage defines; examples that need other tools define them inline. When a check fires on a reply that still has tool calls, they call `finish` to get one final answer, as shown in [Final response after stop](/agent-sdk/call-model/stop-conditions#final-response-after-stop).
+
+Create custom conditions with a function:
+
+<CodeGroup>
+
+```typescript lines
+import { callModel } from '@openrouter/agent';
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Research the history of the TypeScript language',
+  tools: [searchTool] as const,
+  stopWhen: ({ steps }) => {
+    // Stop after 20 steps
+    if (steps.length >= 20) return true;
+
+    // Stop if last step had no tool calls
+    const lastStep = steps[steps.length - 1];
+    if (lastStep && !lastStep.toolCalls?.length) return true;
+
+    // Continue otherwise
+    return false;
+  },
+});
+```
+
+```python title="Python" lines
+from openrouter_agent import call_model
+
+
+def should_stop(ctx):
+    steps = ctx["steps"]
+    # Stop after 20 steps
+    if len(steps) >= 20:
+        return True
+
+    # Stop if last step had no tool calls
+    last_step = steps[-1] if steps else None
+    if last_step and not last_step.tool_calls:
+        return True
+
+    # Continue otherwise
+    return False
+
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": "Research the history of the TypeScript language",
+        "tools": [search_tool],
+        "stop_when": should_stop,
+    },
+)
+```
+
+```go title="Go" lines
+tools := []any{searchTool}
+messages := []any{map[string]string{"role": "user", "content": "Research the history of the TypeScript language"}}
+
+stopWhen := func(steps []Message) bool {
+	// Stop after 20 steps
+	if len(steps) >= 20 {
+		return true
+	}
+
+	// Stop if last step had no tool calls
+	if n := len(steps); n > 0 && len(steps[n-1].ToolCalls) == 0 {
+		return true
+	}
+
+	// Continue otherwise
+	return false
+}
+
+var steps []Message
+var text string
+for {
+	msg, raw := send("openai/gpt-5-nano", messages, tools)
+	steps = append(steps, msg)
+	if stopWhen(steps) {
+		text = finish("openai/gpt-5-nano", messages, tools, msg, raw)
+		break
+	}
+	messages = append(messages, raw)
+	messages = append(messages, runTools(msg.ToolCalls)...)
+}
+```
+
+</CodeGroup>
+
+## StopConditionContext
+
+Custom functions receive:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `steps` | `StepResult[]` | All completed steps including results and usage |
+
+
+## StepResult
+
+Each step contains:
+
+```typescript lines
+interface StepResult {
+  response: Response;
+  toolCalls?: ParsedToolCall[];
+  toolResults?: ToolExecutionResult[];
+  usage?: Usage | null; // token counts and `cost`, as in `step.usage?.cost`
+}
+```
+
+## Advanced Patterns
+
+### Time-Based Stopping
+
+Stop after a time limit:
+
+<CodeGroup>
+
+```typescript lines
+import { callModel } from '@openrouter/agent';
+
+const startTime = Date.now();
+const maxDuration = 30000; // 30 seconds
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Work on this task',
+  tools: [searchTool] as const,
+  stopWhen: () => {
+    return Date.now() - startTime > maxDuration;
+  },
+});
+```
+
+```python title="Python" lines
+import time
+from openrouter_agent import call_model
+
+start_time = time.time()
+max_duration = 30  # 30 seconds
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": "Work on this task",
+        "tools": [search_tool],
+        "stop_when": lambda ctx: time.time() - start_time > max_duration,
+    },
+)
+
+```
+
+```go title="Go" lines
+tools := []any{searchTool}
+messages := []any{map[string]string{"role": "user", "content": "Work on this task"}}
+
+startTime := time.Now()
+maxDuration := 30 * time.Second // 30 seconds
+
+stopWhen := func() bool {
+	return time.Since(startTime) > maxDuration
+}
+
+var text string
+for {
+	msg, raw := send("openai/gpt-5-nano", messages, tools)
+	if len(msg.ToolCalls) == 0 || stopWhen() {
+		text = finish("openai/gpt-5-nano", messages, tools, msg, raw)
+		break
+	}
+	messages = append(messages, raw)
+	messages = append(messages, runTools(msg.ToolCalls)...)
+}
+```
+
+</CodeGroup>
+
+### Content-Based Stopping
+
+Stop based on response content:
+
+<CodeGroup>
+
+```typescript lines
+import { callModel } from '@openrouter/agent';
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Use the search tool to find the capital of Australia. Keep searching until you find the answer.',
+  tools: [searchTool] as const,
+  stopWhen: ({ steps }) => {
+    const lastStep = steps[steps.length - 1];
+    if (!lastStep) return false;
+
+    // Check if the last step contains certain keywords
+    const content = JSON.stringify(lastStep) ?? '';
+    return content.includes('ANSWER FOUND') || content.includes('TASK COMPLETE');
+  },
+});
+```
+
+```python title="Python" lines
+from openrouter_agent import call_model
+
+
+def should_stop(ctx):
+    steps = ctx["steps"]
+    last_step = steps[-1] if steps else None
+    if not last_step:
+        return False
+
+    # Check if the last step contains certain keywords
+    content = str(last_step)
+    return "ANSWER FOUND" in content or "TASK COMPLETE" in content
+
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": "Use the search tool to find the capital of Australia. Keep searching until you find the answer.",
+        "tools": [search_tool],
+        "stop_when": should_stop,
+    },
+)
+
+```
+
+```go title="Go" lines
+tools := []any{searchTool}
+messages := []any{map[string]string{"role": "user", "content": "Use the search tool to find the capital of Australia. Keep searching until you find the answer."}}
+
+stopWhen := func(steps []Message) bool {
+	if len(steps) == 0 {
+		return false
+	}
+	lastStep := steps[len(steps)-1]
+
+	// Check if the last step contains certain keywords
+	content, _ := json.Marshal(lastStep)
+	return strings.Contains(string(content), "ANSWER FOUND") || strings.Contains(string(content), "TASK COMPLETE")
+}
+
+var steps []Message
+var text string
+for {
+	msg, raw := send("openai/gpt-5-nano", messages, tools)
+	steps = append(steps, msg)
+	if len(msg.ToolCalls) == 0 || stopWhen(steps) {
+		text = finish("openai/gpt-5-nano", messages, tools, msg, raw)
+		break
+	}
+	messages = append(messages, raw)
+	messages = append(messages, runTools(msg.ToolCalls)...)
+}
+```
+
+</CodeGroup>
+
+### Quality-Based Stopping
+
+Stop when results meet quality threshold:
+
+<CodeGroup>
+
+```typescript lines
+import { callModel, tool } from '@openrouter/agent';
+import { z } from 'zod';
+
+// Stand-ins for your own rewrite and scoring logic
+const improverTool = tool({
+  name: 'improver',
+  description: 'Rewrite text so it reads better',
+  inputSchema: z.object({ text: z.string() }),
+  execute: async ({ text }) => ({ text: text.replace('alot', 'a lot') }),
+});
+
+const scorerTool = tool({
+  name: 'scorer',
+  description: 'Score text quality from 0 to 1',
+  inputSchema: z.object({ text: z.string() }),
+  outputSchema: z.object({ score: z.number() }),
+  execute: async ({ text }) => ({ score: text.includes('alot') ? 0.5 : 0.95 }),
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input:
+    'Use the improver and scorer tools to improve this text until the scorer gives it a score above 0.9: "Our product is good and people like it alot."',
+  tools: [improverTool, scorerTool] as const,
+  stopWhen: ({ steps }) => {
+    // Look for score in tool results
+    for (const step of steps) {
+      for (const result of step.toolResults ?? []) {
+        if (result.toolName === 'scorer' && result.result?.score > 0.9) {
+          return true;
+        }
+      }
+    }
+    return false;
+  },
+});
+```
+
+```python title="Python" lines
+import json
+
+from openrouter_agent import call_model, tool
+from pydantic import BaseModel
+
+
+class TextInput(BaseModel):
+    text: str
+
+
+# Stand-ins for your own rewrite and scoring logic
+improver_tool = tool(
+    name="improver",
+    description="Rewrite text so it reads better",
+    input_schema=TextInput,
+    execute=lambda params, ctx: {"text": params.text.replace("alot", "a lot")},
+)
+
+scorer_tool = tool(
+    name="scorer",
+    description="Score text quality from 0 to 1",
+    input_schema=TextInput,
+    execute=lambda params, ctx: {"score": 0.5 if "alot" in params.text else 0.95},
+)
+
+
+def should_stop(ctx):
+    # Look for score in tool results (each tool result is a dict)
+    for step in ctx["steps"]:
+        for tool_result in step.tool_results or []:
+            name = tool_result.get("tool_name") or tool_result.get("name")
+            output = tool_result.get("result") or tool_result.get("output") or {}
+            if isinstance(output, str):
+                try:
+                    output = json.loads(output)
+                except ValueError:
+                    continue
+            if name == "scorer" and isinstance(output, dict) and output.get("score", 0) > 0.9:
+                return True
+    return False
+
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": 'Use the improver and scorer tools to improve this text until the scorer gives it a score above 0.9: "Our product is good and people like it alot."',
+        "tools": [improver_tool, scorer_tool],
+        "stop_when": should_stop,
+    },
+)
+
+```
+
+```go title="Go" lines
+improverTool := fn("improver", "Rewrite text so it reads better", "text")
+scorerTool := fn("scorer", "Score text quality from 0 to 1", "text")
+
+// Stand-ins for your own rewrite and scoring logic. Your execTools looks up
+// handlers[name] and calls it with the "text" argument; the stop check reads the numeric "score".
+improve := func(text string) map[string]any {
+	return map[string]any{"text": strings.ReplaceAll(text, "alot", "a lot")}
+}
+score := func(text string) map[string]any {
+	if strings.Contains(text, "alot") {
+		return map[string]any{"score": 0.5}
+	}
+	return map[string]any{"score": 0.95}
+}
+handlers := map[string]func(string) map[string]any{"improver": improve, "scorer": score}
+callTool := func(name string, args map[string]any) map[string]any {
+	text, _ := args["text"].(string)
+	return handlers[name](text)
+}
+_ = callTool // wire as the package-level callTool used by execTools in stop-conditions#go-helpers
+tools := []any{improverTool, scorerTool}
+messages := []any{map[string]string{"role": "user", "content": `Use the improver and scorer tools to improve this text until the scorer gives it a score above 0.9: "Our product is good and people like it alot."`}}
+
+var toolResults []ToolResult
+stopWhen := func() bool {
+	// Look for score in tool results
+	for _, r := range toolResults {
+		if score, ok := r.Result["score"].(float64); r.ToolName == "scorer" && ok && score > 0.9 {
+			return true
+		}
+	}
+	return false
+}
+
+var text string
+for {
+	msg, raw := send("openai/gpt-5-nano", messages, tools)
+	if len(msg.ToolCalls) == 0 {
+		text = msg.Content
+		break
+	}
+	messages = append(messages, raw)
+	for _, r := range execTools(msg.ToolCalls) {
+		toolResults = append(toolResults, r)
+		messages = append(messages, r.Message()) // tool-role message with the matching call ID
+	}
+	// Check the score before another tool-enabled turn
+	if stopWhen() {
+		final, _ := send("openai/gpt-5-nano", messages, tools, "none")
+		text = final.Content
+		break
+	}
+}
+```
+
+</CodeGroup>
+
+### Combination with Early Exit
+
+Combine conditions for complex logic:
+
+```typescript expandable lines
+import { callModel, maxCost, stepCountIs, tool } from '@openrouter/agent';
+import { z } from 'zod';
+
+const summarizeTool = tool({
+  name: 'summarize',
+  description: 'Write the final summary of the research',
+  inputSchema: z.object({ summary: z.string() }),
+  execute: async ({ summary }) => ({ summary }),
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5.2',
+  input: 'Complex research task',
+  tools: [searchTool, analysisTool, summarizeTool],
+  stopWhen: [
+    // Hard limits
+    stepCountIs(50),
+    maxCost(5.00),
+
+    // Custom success condition
+    ({ steps }) => {
+      const lastStep = steps[steps.length - 1];
+      const hasSummary = lastStep?.toolCalls?.some(
+        tc => tc.name === 'summarize'
+      );
+      return hasSummary;
+    },
+  ],
+});
+```
