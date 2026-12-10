@@ -36,7 +36,7 @@ For text generation, the cost estimate uses the output limit for the request for
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `endpoint` | Yes | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, or `/v1/images/generations`. Every request uses this endpoint. |
+| `endpoint` | Yes | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, `/v1/images/generations`, or `/v1/audio/transcriptions`. Every request uses this endpoint. |
 | `model` | Yes | The model for every request. A request body can leave out `model`. If it sets `model`, the value must match. |
 | `requests` | Yes, unless `input` is set | A non-empty array of `{ custom_id, body }`. `custom_id` must be unique in the batch. |
 | `input` | No | `{ "uri": "gs://bucket/object" }` or `{ "uri": "bq://project.dataset.table" }`: an input file in your own Cloud Storage bucket, or an input table in your own BigQuery dataset, sent in place of `requests`. Enabled per account, on Google Vertex with your own provider key only. See [BYOK](#byok). |
@@ -1255,6 +1255,29 @@ Send `GET` to the image `url` and follow the redirect. With curl, use `curl --fa
 The top-level batch `expires_at` is the provider's processing deadline, when known. Reading the result again doesn't renew its image links. An expired link can return `410` or `404`; the result row remains readable until the batch results expire or are deleted.
 
 If some provider image entries have unusable data, `data` lists the stored images and `missing_images` reports the unusable entries with a zero-based `index` and `message`. OpenRouter excludes missing image output from the charge but can still bill prompt tokens when a request partially succeeds. A row with no usable images returns an `error` and doesn't incur an OpenRouter charge. If you use your own provider key, the provider bills you separately.
+
+### Audio transcriptions
+
+Set `endpoint` to `/v1/audio/transcriptions` and pick a transcription model from the [batch models list](https://openrouter.ai/models?variant=batch). Each request `body` must pass a public HTTP(S) audio URL in `input_audio.url` (inline base64 audio via `input_audio.data` is rejected; use the synchronous `/api/v1/audio/transcriptions` endpoint for inline uploads). Optional parameters include `language`, `prompt` (honored by Together; ignored by Mistral), `temperature`, `response_format`, and `timestamp_granularities`. Sync-only options such as `stream`, `provider`, `diarize`, `keyterms`, `user`, `session_id`, and `trace` are rejected with `400`.
+
+```json title="Audio transcriptions" lines
+{
+  "endpoint": "/v1/audio/transcriptions",
+  "model": "mistralai/voxtral-mini-2602",
+  "requests": [
+    {
+      "custom_id": "clip-1",
+      "body": {
+        "input_audio": {
+          "url": "https://example.com/audio/clip-1.flac",
+          "format": "flac"
+        },
+        "language": "en"
+      }
+    }
+  ]
+}
+```
 
 ---
 
