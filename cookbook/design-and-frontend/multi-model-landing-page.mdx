@@ -1,0 +1,229 @@
+---
+publish: true
+title: Build a Landing Page with Multiple Models via OpenRouter MCP
+sidebarTitle: Multi-Model Landing Page
+description: Orchestrate Gemini 4 Neon, Nano Banana 3, and Claude Fable 5.2 inside your agent with OpenRouter MCP and OpenDesign MCP
+seoTitle: 'Build a Landing Page with Multiple Models via OpenRouter MCP | OpenRouter Cookbook'
+og:site_name: OpenRouter Documentation
+og:title: 'Build a Landing Page with Multiple Models via OpenRouter MCP - OpenRouter Cookbook'
+og:description: 'Connect OpenRouter MCP and OpenDesign MCP to your agent to pair Gemini 4 Neon for research and copy, Nano Banana 3 for transparent product visuals, and Claude Fable 5.2 for design and code.'
+og:image: https://openrouter.ai/dynamic-og?title=Build%20a%20Landing%20Page%20with%20Multiple%20Models&description=Gemini%204%20Neon%2C%20Nano%20Banana%203%2C%20and%20Claude%20Fable%205.2%20via%20MCP
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: layer-group
+models:
+  - google/gemini-4-neon
+  - google/gemini-nano-banana-3
+  - anthropic/claude-fable-5.2
+---
+
+Use this guide when you want to build a product landing page by routing research, copywriting, custom visuals, and frontend design to the model best suited for each step.
+
+## What you're building
+
+<Frame caption="Example output (Vesper L1 circadian desk lamp) orchestrated through OpenRouter MCP: product copy from Gemini 4 Neon, five reference-locked transparent WebP renders (184 KB total) from Nano Banana 3, and an interactive Kelvin dimmer and exploded cutaway built by Claude Fable 5.2.">
+  ![Vesper L1 landing page built with Gemini 4 Neon, Nano Banana 3, and Claude Fable 5.2](/assets/cookbook/design-and-frontend/multi-model-landing-page/vesper-l1-hero.png)
+</Frame>
+
+The hosted [OpenRouter MCP server](/guides/overview/mcp-server) exposes `send-message` for text models and `generate-image` for image models inside any MCP-compatible coding agent. Paired with [OpenDesign MCP](https://opendesign.cc/mcp/http) for design tokens from shipped websites, one orchestrating agent delegates each part of the page to a specialized model instead of asking one model to handle everything.
+
+## Run this with your agent
+
+Want your agent to build this for you? Give it this page and describe the landing page you want. Copy the prompt below into Claude Code, Cursor, Codex, Grok Bot, Duet, Dot, Muse, or any MCP-compatible agent:
+
+<Prompt
+  description="Give this cookbook to your agent and describe the landing page you want"
+  actions={["copy"]}
+>
+Follow https://openrouter.ai/docs/cookbook/design-and-frontend/multi-model-landing-page.md to build a landing page for [describe your product or idea].
+1. Connect OpenRouter MCP and OpenDesign MCP first if they are not configured.
+2. Run Step 2 and pause so I can review and approve the copy before design starts.
+3. Run Step 3 and pause so I can pick an art direction and confirm the hero visual before generating any additional variants.
+4. Build the page in Step 4, verify it in a browser at desktop and mobile widths with zero console errors or horizontal overflow, and return the preview path and what you verified.
+</Prompt>
+
+<Visibility for="agents">
+Agent execution rules:
+- Use `google/gemini-4-neon:online` (with the `:online` suffix) for Step 2. OpenRouter MCP `send-message` runs standalone on OpenRouter and cannot access local web search tools.
+- Keep competitor research internal. Do not place raw research notes, competitor tables, or "concept page" disclaimers on the customer-facing page unless the user asks for them.
+- Never include the words "checkerboard" or "white background" in transparent Nano Banana 3 prompts, or the model will paint a literal pattern behind the subject.
+- Save the generated hero visual and every state variant to local project files immediately instead of relying on expiring signed URLs.
+- Confirm the first hero visual with the user before generating reference-locked variants in parallel.
+- Route visual art direction and frontend implementation to `anthropic/claude-fable-5.2` (via OpenRouter MCP `send-message`, or directly if you are already running Fable 5.2).
+- Stick to the user-approved copy from Step 2 and avoid adding redundant controls or unrequested instructional text.
+- Done when: all interactive controls work cleanly, zero console errors appear, and desktop (1440px) and mobile (390px) viewports have zero horizontal overflow.
+</Visibility>
+
+## Before you start
+
+You need:
+
+- An OpenRouter account (browser OAuth creates a dedicated spend-capped key automatically)
+- An MCP-compatible coding agent such as Grok Bot, Claude Code, Cursor, Duet, Dot, Muse, Codex CLI, or OpenCode
+
+This recipe routes each step to one of three models through OpenRouter:
+
+- `google/gemini-4-neon:online` for live competitor research and product copy. Appending `:online` enables OpenRouter's [web search plugin](/guides/features/plugins/web-search) (powered by Exa for Gemini models), which is required even when the host agent has its own web search tool because `send-message` runs as a standalone request on OpenRouter. See the [Gemini 4 Neon](https://openrouter.ai/google/gemini-4-neon) model page for pricing.
+- `google/gemini-nano-banana-3` for transparent RGBA visuals and reference-locked state variants. See the [Nano Banana 3](https://openrouter.ai/google/gemini-nano-banana-3) model page for pricing.
+- `anthropic/claude-fable-5.2` for art direction and frontend implementation. See the [Claude Fable 5.2](https://openrouter.ai/anthropic/claude-fable-5.2) model page for pricing.
+
+## Step 1: Connect OpenRouter MCP and OpenDesign MCP
+
+Register both remote MCP servers and complete browser OAuth for OpenRouter. OpenDesign MCP is public and requires no login.
+
+```text title="One-line setup prompt" lines
+Add the OpenRouter MCP server (https://mcp.openrouter.ai/mcp) and OpenDesign MCP server (https://opendesign.cc/mcp/http) to my agent config and help me log in.
+```
+
+Manual CLI commands:
+
+```bash title="Claude Code" lines
+claude mcp add --transport http openrouter https://mcp.openrouter.ai/mcp
+claude mcp login openrouter
+claude mcp add --transport http opendesign https://opendesign.cc/mcp/http
+```
+
+```bash title="Codex CLI" lines
+codex mcp add openrouter --url https://mcp.openrouter.ai/mcp
+codex mcp login openrouter
+codex mcp add opendesign --url https://opendesign.cc/mcp/http
+```
+
+**Expected result:** Both `openrouter` (`send-message`, `generate-image`) and `opendesign` tools appear in the agent's active tool list.
+
+## Step 2: Research competitors and lock the copy
+
+Call `google/gemini-4-neon:online` through OpenRouter MCP `send-message` with the product brief:
+
+1. Research real competitors in the category to find a concrete positioning angle, and keep those research notes internal.
+2. Draft clear, direct landing page copy matched to the product and audience, avoiding generic AI filler.
+3. Pause for review and lock the copy before starting design work.
+
+For our Vesper L1 desk lamp example, Neon produced ~190 words of focused product copy:
+
+```markdown lines
+### Hero
+Title: Vesper L1
+Sentence: Circadian desk lamp in solid brass, honed stone, and hand-blown borosilicate glass.
+CTA: Reserve
+
+### Cutaway
+- 01 Borosilicate Dome: Hand-blown glass diffuser spreads light evenly across the desk surface.
+- 02 Dual-Channel LED: Full-spectrum array shifts colour temperature continuously from 5200K to 1800K.
+- 03 Brass Dimmer Ring: Mechanical rotary collar adjusts colour temperature and brightness in one motion.
+- 04 Travertine Base: Solid honed stone block provides weight and stability on the desk.
+```
+
+**Expected result:** Approved customer-facing copy ready to hand off to design, with competitor research kept in internal notes.
+
+## Step 3: Pick an art direction and generate visuals
+
+Pull 3 distinct design references from shipped websites using OpenDesign MCP and ask `anthropic/claude-fable-5.2` to propose 3 visual directions (palette, typography, layout structure, and an interactive focal point) that avoid generic card-grid templates.
+
+After selecting a direction, call `google/gemini-nano-banana-3` via `generate-image`:
+
+1. Generate 1 transparent-background hero visual first, save it to a local project file immediately (returned signed URLs expire after 24 hours), and confirm the composition, lighting, and framing.
+2. If the page uses interactive states (such as lighting modes, finishes, colorways, or alternate product views), pass that saved hero image back as an input reference in parallel and save every returned variant locally so every state stays locked to the same framing and never depends on expiring URLs.
+
+To script reference-locked transparent variants directly against `/api/v1/chat/completions`:
+
+```ts expandable lines
+import { readFile, writeFile } from "node:fs/promises";
+
+const apiKey = process.env.OPENROUTER_API_KEY;
+
+if (!apiKey) {
+  throw new Error("Set OPENROUTER_API_KEY first.");
+}
+
+// Load the approved hero render you saved locally
+const anchorBuffer = await readFile("./assets/hero-5200k.png");
+const anchorDataUri = `data:image/png;base64,${anchorBuffer.toString("base64")}`;
+
+const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    model: "google/gemini-nano-banana-3",
+    modalities: ["image", "text"],
+    image_config: { aspect_ratio: "1:1", image_size: "1K" },
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image_url", image_url: { url: anchorDataUri } },
+          {
+            type: "text",
+            text: "Keep the exact geometry, camera angle, and framing pixel-for-pixel from the reference image; shift the glass dome glow and brass reflections to deep 1800K amber ember light for a dark room. Isolated on a 100% transparent alpha background, zero drop shadow, no floor, no backdrop.",
+          },
+        ],
+      },
+    ],
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(await response.text());
+}
+
+const data = await response.json();
+const imageUrl: string | undefined = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+
+if (!imageUrl) {
+  throw new Error("No image returned in response.");
+}
+
+const outputBytes = imageUrl.startsWith("data:")
+  ? Buffer.from(imageUrl.split(",")[1], "base64")
+  : Buffer.from(await (await fetch(imageUrl)).arrayBuffer());
+
+await writeFile("./assets/hero-1800k.png", outputBytes);
+console.log("Saved ./assets/hero-1800k.png");
+```
+
+Convert the saved RGBA PNGs to WebP (`sharp().webp({ quality: 86, alphaQuality: 92 })`) to preserve full alpha transparency at a fraction of the file size. In the Vesper L1 example, five 1K renders compressed to 184 KB total:
+
+```text lines
+vesper_5200k_brass.webp   34 KB
+vesper_3400k_brass.webp   32 KB
+vesper_1800k_brass.webp   31 KB
+vesper_5200k_bronze.webp  27 KB
+vesper_exploded.webp      60 KB
+```
+
+**Expected result:** Transparent WebP assets saved in the project and ready to layer directly into the page without rectangular image frames.
+
+## Step 4: Design, build, and iterate
+
+Call `anthropic/claude-fable-5.2` (via OpenRouter MCP `send-message`, or directly if already running Fable 5.2) to build the page using the approved Step 2 copy, OpenDesign typography and color tokens, and the transparent Nano Banana 3 renders.
+
+Keep the build clean:
+
+- Stick to the approved copy and avoid inventing extra UI helper instructions or redundant controls.
+- Layer transparent visuals directly onto the page canvas instead of boxing them inside cards.
+- Run OpenDesign's critique rubric and fix spacing, contrast, or hierarchy issues before previewing.
+
+Open the rendered page in a browser, test every interactive state at desktop and mobile widths, and treat the first build as a starting point to refine until it matches your taste.
+
+## Troubleshooting
+
+| Symptom or error | Cause | Fix |
+| --- | --- | --- |
+| Neon returns generic or outdated competitor info | `:online` was omitted from `google/gemini-4-neon`, so the standalone OpenRouter MCP request had no web search access | Use `google/gemini-4-neon:online` in Step 2 |
+| Transparent PNG has a painted gray-and-white grid or white box behind the subject | The image prompt included the words `"checkerboard"` or `"white background"` | Describe only `"isolated on a 100% transparent alpha background, without a floor or backdrop"` |
+| Single-file HTML output stops before `</html>` on Fable 5.2 | Uncapped default reasoning tokens consumed `max_tokens` during a long single-file build | Split CSS and HTML into separate files, or pass top-level `reasoning_effort: "low"` to `send-message` |
+| Page includes extra UI instructions or redundant controls | The build model invented copy outside the approved Step 2 draft | Re-prompt Step 4 to use only the approved copy and one control per interactive feature |
+| Copy sounds overly promotional or includes a competitor table on the site | Over-prompting the copy model or passing internal research into the visible page | Keep the copy prompt concise and store competitor research separately from customer-facing copy |
+
+## Check your work
+
+1. Verify that every interactive control works cleanly and any state-variant visuals swap without shifting alignment.
+2. Confirm that the rendered page matches the approved copy with no stray disclaimers or placeholder sections.
+3. Inspect the page at desktop (`1440px`) and mobile (`390px`) widths with zero horizontal overflow or console errors.
