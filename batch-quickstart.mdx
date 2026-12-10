@@ -736,7 +736,7 @@ For large batches—or when polling an in-flight batch without risking a massive
 
 - **4 MiB row-byte budget:** A page stops before result-row bytes exceed 4 MiB even if fewer than `limit` rows were collected (the serialized JSON envelope and `next_cursor` add a small overhead beyond 4 MiB). Keep paging whenever `has_more` is `true` and `next_cursor` is non-null; never stop just because `data.length < limit`.
 - **Retry-safe, batch-bound cursors:** Each `next_cursor` is opaque and bound to its batch ID. Retrying a request with the same `cursor` returns the same slice of rows for the 30-day retention window without skipping or duplicating items. A malformed cursor or a cursor from another batch returns `400`.
-- **Poll `/results` directly for large batches:** Skip `GET /api/v1/batches/{id}` and poll the first `/results` page directly so you never download the full inline `results` array. Retry `409` while the batch is running, finalizing, or settling. Right after `202 Accepted`, allow a short bounded retry on `404` in case the job row is not visible yet.
+- **Poll `/results` directly for large batches:** Skip `GET /api/v1/batches/{id}` and poll the first `/results` page directly so you never download the full inline `results` array. Retry `409` while the batch is running, finalizing, or settling. Right after `202 Accepted`, the job row can take a moment to become readable; until then the request returns `503` with a `Retry-After` header. Retry it after that many seconds, within a bounded deadline (for example 16 minutes).
 - **Check batch status on an empty first page:** A failed, expired, or cancelled batch with no output artifact returns `200` with `data: []`, `has_more: false`, and `next_cursor: null`. When the first page is empty, call `GET /api/v1/batches/{id}` to inspect `status` and `error.message`.
 - **Unsupported batch types:** `/v1/audio/speech` batches and older caller-owned Vertex batches without a normalized artifact return `400`. Use `GET /api/v1/batches/{id}` (or `output.uri` for legacy Vertex batches) instead.
 
@@ -755,9 +755,9 @@ curl --fail-with-body "https://openrouter.ai/api/v1/batches/$BATCH_ID/results?li
 ```typescript title="TypeScript (fetch)" lines
 async function readAllBatchResults(batchId: string, pollTimeoutMs = 96 * 60 * 60 * 1_000) {
   let cursor: string | null = null;
-  let notFoundRetries = 0;
   let transientRetries = 0;
   const pollDeadline = Date.now() + pollTimeoutMs;
+  const acceptDeadline = Date.now() + 16 * 60 * 1_000;
 
   while (true) {
     const params = new URLSearchParams({ limit: '500' });
@@ -768,11 +768,11 @@ async function readAllBatchResults(batchId: string, pollTimeoutMs = 96 * 60 * 60
       { headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}` } },
     );
 
-    if (response.status === 404 && cursor === null && notFoundRetries < 3) {
-      // Freshly accepted batches can briefly return 404 before the job row is visible.
+    const retryAfter = response.headers.get('retry-after');
+    if (response.status === 503 && retryAfter !== null && Date.now() < acceptDeadline) {
+      // A just-accepted batch returns 503 with Retry-After until its job row is readable.
       await response.body?.cancel();
-      notFoundRetries += 1;
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      await new Promise((resolve) => setTimeout(resolve, Number(retryAfter) * 1_000));
       continue;
     }
 
@@ -837,9 +837,9 @@ headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
 
 def read_all_batch_results(batch_id: str, poll_timeout_s: float = 96 * 60 * 60) -> None:
     cursor: str | None = None
-    not_found_retries = 0
     transient_retries = 0
     poll_deadline = time.monotonic() + poll_timeout_s
+    accept_deadline = time.monotonic() + 16 * 60
 
     while True:
         params: dict[str, str | int] = {"limit": 500}
@@ -852,9 +852,10 @@ def read_all_batch_results(batch_id: str, poll_timeout_s: float = 96 * 60 * 60) 
             params=params,
         )
 
-        if response.status_code == 404 and cursor is None and not_found_retries < 3:
-            not_found_retries += 1
-            time.sleep(2)
+        retry_after = response.headers.get("Retry-After")
+        if response.status_code == 503 and retry_after is not None and time.monotonic() < accept_deadline:
+            # A just-accepted batch returns 503 with Retry-After until its job row is readable.
+            time.sleep(float(retry_after))
             continue
 
         if response.status_code == 409 and time.monotonic() < poll_deadline:
@@ -930,11 +931,12 @@ def read_all_batch_results(batch_id: str, poll_timeout_s: float = 96 * 60 * 60) 
 |--------|-------|--------|
 | `400` | Invalid `limit` or `cursor`, cursor from another batch, `/v1/audio/speech` batch, or legacy caller-owned Vertex batch without a normalized artifact. | Fix query params or restart from page 1. For speech or legacy Vertex batches, use `GET /api/v1/batches/{id}`. |
 | `402` | Finalized batch cost exceeds your available balance (when payment gating is enforced). | Add credits and retry. The batch is not re-run. |
-| `404` | Batch does not exist, was deleted, or is not visible to this key. | Right after submit, retry briefly; otherwise stop. |
+| `404` | Batch does not exist, was deleted, or is not visible to this key. | Check the batch ID and API key. |
 | `409` | Batch is still running, finalizing, or settling. | Wait and retry the first page within your polling deadline. |
 | `410` | OpenRouter results artifact expired after 30 days. | OpenRouter-stored results cannot be recovered. For caller-owned Vertex input batches, read `output.uri` from `GET /api/v1/batches/{id}` if your GCS or BigQuery storage retained it. |
 | `413` | A single result row exceeds the 4 MiB row-byte budget. | Read via `GET /api/v1/batches/{id}` (inline batches) or `output.uri` from `GET /api/v1/batches/{id}` (caller-owned input batches). |
 | `429` | Rate limit exceeded. | Back off and retry with the same `cursor`. |
+| `503` with `Retry-After` | The batch was just accepted and its job row is not readable yet. | Retry after `Retry-After` seconds. |
 
 ### Paginating the batch list
 
