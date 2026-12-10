@@ -121,7 +121,7 @@ Each model carries its inputs and its speech output parameters, merged across ev
 
 | Parameter | Description |
 |---|---|
-| `voice` | `enum` lists the voice IDs published for the model, for example `{ "type": "enum", "values": ["george", "sarah", "adam"] }`. A provider can also accept custom or cloned voices that aren't listed. `unknown` means no voice list is published, so check the provider's documentation for valid IDs. |
+| `voice` | `enum` lists the voice IDs published for the model, for example `{ "type": "enum", "values": ["george", "sarah", "adam"] }`. The API publishes voice IDs only, not descriptions; see [Voices](#voices) for naming conventions and provider voice catalogs. A provider can also accept custom or cloned voices that aren't listed. `unknown` means no voice list is published, so check the provider's documentation for valid IDs. |
 | `response_format` | Output audio formats the model can return. |
 | `speed` | Published playback speed range. When `speed` is missing, no range is published, which doesn't always mean the model ignores `speed`. |
 | `instructions` | Present when the model accepts free-text delivery instructions. |
@@ -361,7 +361,7 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 |---|---|---|---|
 | `model` | string | Yes | The TTS model to use (e.g., `mistralai/voxtral-mini-tts-2603`) |
 | `input` | string or array | Yes | The text to synthesize into speech, or a list of turns for multi-speaker input. See [Multi-Speaker Input](#multi-speaker-input) below. Some models treat a string input as a prompt that can also describe non-speech audio; see [Non-Speech Prompts](#non-speech-prompts) below |
-| `voice` | string | Provider-dependent | Voice identifier. Available voices vary by model, so check each model's page on the [Models page](/guides/overview/models) for supported voices. Omit this parameter only when the selected provider documents a default voice; otherwise an explicit voice is required. |
+| `voice` | string | Provider-dependent | Voice identifier. Available voices vary by model, so check the [Speech Models API](#via-the-speech-models-api) or each model's page on the [Models page](/guides/overview/models) for advertised voice IDs, and see [Voices](#voices) for naming conventions and upstream voice descriptions. Omit this parameter when the selected provider documents a default voice or rejects `voice` (for example `qwen/qwen-audio-3.1-tts-next`, which returns a 400 if `voice` is set); otherwise an explicit voice is required. |
 | `instructions` | string | No | Delivery instructions for the whole request, such as `Speak in a warm and friendly tone.` For the selected endpoint in the [Speech Models API](#via-the-speech-models-api), look for `supported_parameters.instructions` in the `output_modalities` entry with `type: speech`. |
 | `response_format` | string | No | Audio output format: `mp3`, `pcm`, or `wav`. Defaults to `pcm`, or to `mp3` when `timestamp_granularities` is nonempty. `wav` is supported only by Gemini TTS (24 kHz mono, up to 32 MiB of audio); other models return a 400 for it. HeyGen Voice and Gemini TTS don't support `mp3` and return a 400 for it. MiniMax returns `pcm` only after the whole clip is synthesized, while its `mp3` streams; MiniMax `pcm` clips longer than about 2.5 minutes return a 502, so use `mp3` or shorter inputs for long clips |
 | `output_delivery` | string | No | Audio delivery mode: `stream` (default) returns a raw audio byte stream; `url` stores the generated audio and returns a JSON response with a signed download `url` (expires after 24 hours), `expires_at`, and `media_type`. Falls back to raw audio streaming when zero-data-retention applies or the request has no workspace |
@@ -376,6 +376,35 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 | `trace` | object | No | Observability and tracing metadata forwarded to configured Broadcast destinations. Named fields (`trace_id`, `trace_name`, `span_name`, `generation_name`, `parent_span_id`) are optional strings; custom keys may hold other JSON value types |
 
 When `voice` is omitted, OpenRouter only forwards the request to providers whose adapter supports a provider-side default voice. For other providers, the request is rejected with a validation error.
+
+### Voices
+
+The [Speech Models API](#via-the-speech-models-api) publishes advertised `voice` IDs when available (`supported_parameters.voice.values`), not prose descriptions of tone, gender, or accent. The list isn't exhaustive (providers can also accept custom or cloned voices), and if any endpoint omits a published list the model-level response returns `type: "unknown"` without `values` even when another endpoint lists them—check `endpoints` for per-provider voice lists. Several models encode language, locale, gender, or style directly in the voice ID:
+
+- **Kokoro (`hexgrad/kokoro-82m`):** `<language><gender>_<name>`, where the first letter is the language (`a` US English, `b` UK English, `e` Spanish, `f` French, `h` Hindi, `i` Italian, `j` Japanese, `p` Brazilian Portuguese, `z` Chinese) and the second letter is gender (`f` female, `m` male). All `p`-prefixed voices are Brazilian Portuguese (`pt-BR`): `pf_dora` (female), `pm_alex` (male), and `pm_santa` (male).
+- **Azure MAI-Voice (`microsoft/mai-voice-*`):** `<locale>-<Name>:<Model>` (for example `pt-BR-Luana:MAI-Voice-2.1` for Brazilian Portuguese and `pt-PT-Rui:MAI-Voice-2.1` for European Portuguese).
+- **Deepgram (`deepgram/aura-2`, `deepgram/flux-tts`):** `<model>-<name>-<language>` (for example `flux-bianca-pt`, `aura-2-agathe-fr`).
+- **Mistral Voxtral (`mistralai/voxtral-mini-tts-2603`):** `<accent>_<speaker>_<emotion>` (`en_` US English, `gb_` UK English, `fr_` French; for example `en_paul_happy`).
+- **MiniMax (`minimax/speech-2.8-hd`, `minimax/speech-2.8-turbo`):** descriptive IDs combining language and persona (for example `English_expressive_narrator`, `English_Aussie_Bloke`).
+- **Qwen-Audio 3.1 TTS Flash (`qwen/qwen-audio-3.1-tts-flash`):** non-Mandarin voices often carry a locale suffix such as `_pt_br` (`qwen-audio-3.1-tts-flash-aurora_pt_br` for Brazilian Portuguese).
+
+For full voice descriptions, gender, accents, and audio previews, check the provider's voice catalog. Providers update these catalogs over time, so the linked documentation is the source of truth.
+
+| Model | Voice catalog and notes |
+|---|---|
+| `qwen/qwen-audio-3.1-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, `qwen/qwen-audio-3.0-tts-*` | [Alibaba Cloud Qwen Audio TTS voice list](https://www.alibabacloud.com/help/en/model-studio/qwen-audio-tts-voice-list) (gender, language/accent, feature support, and audio previews). `qwen/qwen-audio-3.1-tts-plus` has 4 voices: `longanlingxin_v3.1` (female), `longanhuan_v3.1` (female), `longanfengyue_v3.1` (female), and `xunanchuan_v3.1` (male). `qwen/qwen-audio-3.1-tts-next` rejects `voice` with HTTP 400; omit `voice` and describe the speaker in `input` instead |
+| `qwen/qwen3-tts-1.7b` | [Qwen3-TTS CustomVoice model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) (9 preset voices with timbre and native language notes) |
+| `google/gemini-*-tts` | [Gemini speech generation voices](https://ai.google.dev/gemini-api/docs/speech-generation#voices) (30 preset voices with style descriptions such as Bright, Upbeat, Firm, Informative) |
+| `elevenlabs/*` | [ElevenLabs Text-to-Speech docs](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) (21 preset voices plus custom or cloned voice IDs) |
+| `microsoft/mai-voice-*` | [Azure Speech language and voice support](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts) (locale-prefixed voices, including `pt-BR` and `pt-PT` on MAI-Voice 2.1) |
+| `x-ai/grok-voice-tts-1.0` | [xAI Text-to-Speech voices](https://docs.x.ai/developers/model-capabilities/audio/text-to-speech#voices) (5 voices: `eve`, `ara`, `rex`, `sal`, `leo`, with tone descriptions) |
+| `deepgram/aura-2`, `deepgram/flux-tts` | [Deepgram TTS models and voices](https://developers.deepgram.com/docs/tts-models) (voice characteristics, accents, and previews) |
+| `hexgrad/kokoro-82m` | [Kokoro-82M VOICES.md](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) (54 voices grouped by language/accent and gender) |
+| `bytedance-seed/seed-audio-1-5`, `bytedance-seed/seed-tts-3-0` | [BytePlus Seed Speech voice list](https://docs.byteplus.com/en/docs/byteplusvoice/tts-voice-list) (speaker IDs, languages, and styles) |
+| `heygen/heygen-voice-1`, `heygen/heygen-voice-1-turbo` | [HeyGen Voices docs](https://developers.heygen.com/docs/voices) (24 preset voices plus stateless cloning via `input_references`) |
+| `minimax/speech-2.8-hd`, `minimax/speech-2.8-turbo` | [MiniMax Speech-2 T2A docs](https://platform.minimax.io/docs/api-reference/speech-t2a-http) (45 preset voices with descriptive IDs) |
+| `assemblyai/assemblyai-tts-1`, `assemblyai/assemblyai-tts-1-1` | [AssemblyAI Text-to-Speech docs](https://www.assemblyai.com/docs/text-to-speech) |
+| `mistralai/voxtral-mini-tts-3-0`, `mistralai/voxtral-mini-tts-2603` | [Mistral Audio docs](https://docs.mistral.ai/capabilities/audio/) |
 
 ### Supported Languages
 
@@ -397,7 +426,7 @@ The table lists the languages each provider publishes for each model. Providers 
 | `google/gemini-3.8-flash-tts` | 130+, including Hindi and Slovenian ([list](https://ai.google.dev/gemini-api/docs/speech-generation#languages)) | Detected from the text |
 | `google/gemini-3.8-flash-lite-tts` | 100+, including Hindi ([list](https://ai.google.dev/gemini-api/docs/speech-generation#languages)) | Detected from the text |
 | `google/gemini-2.5-flash-tts`, `google/gemini-2.5-pro-tts`, `google/gemini-3.1-flash-tts-preview` | 24 generally available locales, including Hindi, plus 60+ preview locales, including Slovenian ([list](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts)) | Detected from the text |
-| `microsoft/mai-voice-2.1`, `microsoft/mai-voice-2.1-flash` | 23: Chinese, Czech, Danish, Dutch, English, Finnish, French, German, Hindi, Hungarian, Indonesian, Italian, Korean, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Vietnamese | The voice's locale prefix |
+| `microsoft/mai-voice-2.1`, `microsoft/mai-voice-2.1-flash` | 23: Chinese, Czech, Danish, Dutch, English, Finnish, French, German, Hindi, Hungarian, Indonesian, Italian, Korean, Norwegian Bokmål, Polish, Portuguese (Brazil `pt-BR` and Portugal `pt-PT`), Romanian, Russian, Spanish, Swedish, Thai, Turkish, Vietnamese | The voice's locale prefix |
 | `microsoft/mai-voice-2`, `microsoft/mai-voice-2-flash` | English (US), French (France), German, Spanish (Mexico) through the listed voices | The voice's locale prefix |
 | `x-ai/grok-voice-tts-1.0` | 20, including Hindi ([list](https://docs.x.ai/developers/model-capabilities/audio/text-to-speech#supported-languages)). Every voice speaks every language | Detected from the text, or `provider.options.xai.language` (BCP 47 or `auto`) |
 | `speechify/simba-3.5` | 48 ([list](https://docs.speechify.ai/docs/language-support)). Every voice speaks every language | `provider.options.speechify.language` (BCP 47). Without it, the voice's locale applies |
@@ -409,11 +438,11 @@ The table lists the languages each provider publishes for each model. Providers 
 | `fish-audio/s1` | 13: Arabic, Chinese, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish | Detected from the text |
 | `deepgram/aura-2` | Dutch, English, French, German, Italian, Japanese, Spanish | The voice's suffix (for example `-en`, `-fr`) |
 | `deepgram/flux-tts` | 10: Dutch, English, French, German, Hindi, Italian, Japanese, Portuguese, Russian, Spanish | The voice's suffix (for example `-en`, `-de`) |
-| `hexgrad/kokoro-82m` | English (US and UK), Chinese, French, Hindi, Italian, Japanese, Portuguese (Brazil), Spanish | The voice's first letter: `a` US English, `b` UK English, `e` Spanish, `f` French, `h` Hindi, `i` Italian, `j` Japanese, `p` Portuguese, `z` Chinese |
+| `hexgrad/kokoro-82m` | English (US and UK), Chinese, French, Hindi, Italian, Japanese, Portuguese (Brazil), Spanish | The voice's first letter is the language (`a` US English, `b` UK English, `e` Spanish, `f` French, `h` Hindi, `i` Italian, `j` Japanese, `p` Brazilian Portuguese, `z` Chinese) and the second letter is gender (`f` female, `m` male) |
 | `qwen/qwen3-tts-1.7b` | 10: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish | Detected from the text |
 | `sesame/csm-1b`, `canopylabs/orpheus-3b-0.1-ft` | English | Not applicable |
 
-`bytedance-seed/seed-tts-3-0`, `bytedance-seed/seed-audio-1-0`, `fish-audio/drama-3`, `qwen/qwen-audio-3.0-tts-flash`, `qwen/qwen-audio-3.0-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, and `qwen/qwen-audio-3.1-tts-plus` don't have a per-language list published by their providers. Test them with a short request in your target language before relying on them.
+`bytedance-seed/seed-tts-3-0`, `bytedance-seed/seed-audio-1-0`, `fish-audio/drama-3`, `qwen/qwen-audio-3.0-tts-flash`, `qwen/qwen-audio-3.0-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, `qwen/qwen-audio-3.1-tts-plus`, and `qwen/qwen-audio-3.1-tts-next` don't have a per-language list published by their providers (though individual voice IDs can indicate a locale, such as `qwen-audio-3.1-tts-flash-aurora_pt_br` or `multi_male_audiobookbrazilianportuguesemalevoice_v3_uranus_bigtts`). Test them with a short request in your target language before relying on them.
 
 ### Multi-Speaker Input
 
