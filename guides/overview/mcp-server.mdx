@@ -94,7 +94,7 @@ Not all clients pop up the auth automatically; some need a one-time login step a
 
 ## What you can do
 
-The MCP exposes these tools. Most are read-only lookups against live OpenRouter data. Two exceptions exist. `send-message` and `generate-image` make billable inference calls, and `send-feedback` writes feedback on one of your own generations.
+Most MCP tools look up live OpenRouter data. Inference tools such as `send-message` and `generate-image` can spend credits. Sending feedback does not spend credits.
 
 | Tool | What it does |
 | --- | --- |
@@ -113,10 +113,12 @@ The MCP exposes these tools. Most are read-only lookups against live OpenRouter 
 | `list-benchmarks` | Third-party quality scores from Artificial Analysis (the Intelligence Index, the six Capability Indexes, and the Cyber, Openness, Multilingual and Decision indexes) and Design Arena (head-to-head elo, win rate) |
 | `list-task-classifications` | What OpenRouter traffic is used for: market share by task type (code generation, web search, summarization, …) with the top models for each and macro-category (Code, Data, Agent, General) aggregates |
 | `search-docs` | Search the full OpenRouter docs to answer "how do I…" questions |
-| `send-feedback` | Report a problem with one of your own generations (category + optional comment), sent to the OpenRouter team |
+| `send-feedback` | Report an issue with a generation by including its `generation_id`, a category, and an optional comment. For general OpenRouter or MCP feedback, omit the ID and provide a type, impact, summary, and details if your client shows that option. General reports return a feedback ID. |
 | `spawn-ori-eval` | Get the instructions for running a model eval with Ori (your own agent on your own prompts, on a pinned harness and model), then follow them |
 | `install-ori-harness` | Get the argument-free recipe for installing the Ori harness and follow it |
 | `ping` | Health check to verify the connection |
+
+When the tool offers general feedback, both personal and organization API keys can submit it.
 
 ## Pick the right model for a task
 
@@ -156,7 +158,7 @@ By benchmark and provider:
 
 1. **Discovery & auth.** An unauthenticated request returns a `401` that points your client to OpenRouter's OAuth authorization server. The client registers, you approve the consent page, and a token is issued via PKCE.
 2. **Dedicated key.** The issued token is a standard OpenRouter API key labeled `OpenRouter MCP: <app name>`, minted with a 7-day expiry and a `$10` default spend limit so you can find and revoke it from your [dashboard](https://openrouter.ai/settings/keys). The 7-day ceiling is fixed and enforced by OpenRouter, and an expiry requested by the client is ignored, so a key that leaks stops working on its own.
-3. **Live data, no local state.** Tools proxy the public OpenRouter API with your key. Nothing is installed locally, and no source code is sent anywhere unless you call `send-message`, `generate-image`, or `send-feedback`.
+3. **Live data, no local state.** Tools proxy OpenRouter APIs with your key. Inference and feedback tools send the content you pass to them. Leave out secrets, personal data, and full conversations when you send feedback.
 
 ## Troubleshooting
 
