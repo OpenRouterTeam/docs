@@ -1,0 +1,1346 @@
+---
+publish: true
+title: Tool Execution
+description: 'How callModel runs tools across turns: execution flow and rounds, tool calls, stream and result events, parallel and manual handling, and errors.'
+seoTitle: 'Tool Execution | OpenRouter Agent SDK'
+og:site_name: OpenRouter Documentation
+og:title: 'Tool Execution - OpenRouter SDK'
+og:description: 'How callModel runs tools across turns: execution flow and rounds, tool calls, stream and result events, parallel and manual handling, and errors.'
+og:image: https://openrouter.ai/dynamic-og?title=Tool%20Execution&description=Multi-turn%20Tool%20Execution
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: gears
+---
+
+callModel automatically executes tools and handles multi-turn conversations. When the model calls a tool, the SDK executes it, sends the result back, and continues until the model provides a final response.
+
+## Automatic Execution Flow
+
+When you provide tools with execute functions:
+
+The Python tab starts with the setup that the other Python samples on this page assume: the imports, plus a `client`. The Go tabs on this page are fragments that use application-defined helpers rather than the [Go agent SDK](/agent-sdk/overview). `Tool`, `TurnContext`, `CallModelRequest`, `Step`, and `callModel` in the Go tabs of this section stand for a tool loop that your application defines; they are not imported from a library. Later Go tabs call the chat completions endpoint (`/api/v1/chat/completions`) directly through `chat` and `complete`, which are also application-defined helpers: each one sends the messages and tool definitions and exits on an HTTP error, an empty `choices` list, or a provider error on the first choice (`choices[0].error`, which can arrive with HTTP 200), as the [Go helpers](/agent-sdk/call-model/stop-conditions#go-helpers) do. `chat` returns the first choice's message and `complete` returns the whole response. When a reply goes back into `messages`, keep its `role` and each tool call's `type`, or append the raw assistant message as the Go helpers do; a decoded struct that drops them can make the follow-up request invalid. `runTool` in the Go tabs is also application-defined: it runs one tool call and returns its output as a string.
+
+Later TypeScript, Python, and `callModel` Go samples reuse `weatherTool` (`weather_tool`) from the first example. The Go tabs that call `chat` or `complete` send tool definitions as JSON, so they use `weatherToolDef` and `calculatorToolDef`: the JSON-ready `weatherTool` and `calculatorTool` maps from [Single Tool](/agent-sdk/call-model/tools#single-tool) and [Regular Tools](/agent-sdk/call-model/tools#regular-tools). The executable `weatherTool` above can't be encoded, because of its `Execute` function. Those loops stop after a fixed number of rounds, as in [Tool Execution Errors](#tool-execution-errors). `searchTool` and `analysisTool` (`search_tool`, `analysis_tool`) are the tools from [Stop Conditions](/agent-sdk/call-model/stop-conditions#basic-usage); in the `callModel` Go tabs, wrap each one as a `Tool` the way `weatherTool` is built, with its JSON declaration as `Name`, `Description` and `Parameters` and its handler as `Execute`. `calculatorTool` (`calculator_tool`) is the calculator from [Tools](/agent-sdk/call-model/tools#regular-tools). Functions such as `sendEmail` and `showConfirmDialog` stand in for your application's code.
+
+<CodeGroup>
+
+```typescript expandable lines
+import { OpenRouter, callModel, stepCountIs, tool } from '@openrouter/agent';
+import { z } from 'zod';
+
+const openrouter = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
+
+// Stand-in for your weather lookup
+async function fetchTemperature(location: string): Promise<number> {
+  return 18;
+}
+
+const weatherTool = tool({
+  name: 'get_weather',
+  description: 'Get the current temperature for a location',
+  inputSchema: z.object({ location: z.string() }),
+  outputSchema: z.object({ temperature: z.number() }),
+  execute: async ({ location }) => {
+    return { temperature: await fetchTemperature(location) };
+  },
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'What is the weather in Paris?',
+  tools: [weatherTool] as const,
+});
+
+// getText() waits for all tool execution to complete
+const text = await result.getText();
+console.log(text);
+// "The weather in Paris is 18°C."
+
+```
+
+```python title="Python" lines
+import asyncio
+import os
+
+from pydantic import BaseModel
+from openrouter_agent import OpenRouter, call_model, tool
+
+client = OpenRouter(api_key=os.environ["OPENROUTER_API_KEY"])
+
+
+# Stand-in for your weather lookup
+async def fetch_temperature(location: str) -> float:
+    return 18
+
+
+class WeatherInput(BaseModel):
+    location: str
+
+
+class WeatherOutput(BaseModel):
+    temperature: float
+
+
+async def get_weather(params, ctx):
+    return WeatherOutput(temperature=await fetch_temperature(params.location))
+
+
+weather_tool = tool(
+    name="get_weather",
+    description="Get the current temperature for a location",
+    input_schema=WeatherInput,
+    output_schema=WeatherOutput,
+    execute=get_weather,
+)
+
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "What is the weather in Paris?",
+            "tools": [weather_tool],
+        },
+    )
+
+    # get_text() waits for all tool execution to complete
+    text = await result.get_text()
+    print(text)
+    # "The weather in Paris is 18°C."
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+weatherTool := Tool{
+	Name:        "get_weather",
+	Description: "Get the current temperature for a location",
+	Parameters: map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"location": map[string]any{"type": "string"}},
+		"required":   []string{"location"},
+	},
+	Execute: func(input map[string]any, ctx TurnContext) map[string]any {
+		location, _ := input["location"].(string)
+		return map[string]any{"temperature": fetchTemperature(location)}
+	},
+}
+
+result := callModel(CallModelRequest{
+	Model: "openai/gpt-5-nano",
+	Input: "What is the weather in Paris?",
+	Tools: []Tool{weatherTool},
+})
+
+// GetText() waits for all tool execution to complete
+text := result.GetText()
+// "The weather in Paris is 18°C."
+```
+
+</CodeGroup>
+
+```text title="Output"
+Right now in Paris it’s 18°C (about 64°F).
+
+Would you like more details (conditions, humidity, wind) or a forecast for the rest of the day? I can also provide Fahrenheit if you prefer.
+```
+
+## Execution Sequence
+
+1. Model receives prompt and generates tool call
+2. SDK extracts tool call and validates arguments
+3. Tool's execute function runs
+4. Result is formatted and sent back to model
+5. Model generates final response (or more tool calls)
+6. Process repeats until model is done
+
+## Controlling Execution Rounds
+
+### stopWhen (Step Count)
+
+Limit the maximum number of tool execution rounds:
+
+<CodeGroup>
+
+```typescript lines
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Research this topic thoroughly',
+  tools: [searchTool, analysisTool],
+  stopWhen: stepCountIs(3), // Stop after 3 rounds of tool execution
+});
+```
+
+```python title="Python" lines
+from openrouter_agent import step_count_is
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": "Research this topic thoroughly",
+        "tools": [search_tool, analysis_tool],
+        "stop_when": step_count_is(3),  # Stop after 3 rounds of tool execution
+    },
+)
+
+```
+
+```go title="Go" lines
+result := callModel(CallModelRequest{
+	Model:    "openai/gpt-5-nano",
+	Input:    "Research this topic thoroughly",
+	Tools:    []Tool{searchTool, analysisTool},
+	StopWhen: stepCountIs(3), // Stop after 3 rounds of tool execution
+})
+```
+
+</CodeGroup>
+
+`maxToolRounds` is deprecated in the TypeScript SDK: use `stopWhen` as shown, and see [Migration from maxToolRounds](/agent-sdk/call-model/stop-conditions#migration-from-maxtoolrounds). To get raw tool calls without running them, define the tool with `execute: false`.
+
+### stopWhen (Function)
+
+Use a function for dynamic control:
+
+<CodeGroup>
+
+```typescript lines
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Research and analyze',
+  tools: [searchTool] as const,
+  stopWhen: ({ steps }) => {
+    // Stop once 5 tool rounds have run
+    return steps.length >= 5;
+  },
+});
+```
+
+```python title="Python" lines
+def stop_after_five_rounds(ctx):
+    # Stop once 5 tool rounds have run
+    return len(ctx["steps"]) >= 5
+
+
+result = call_model(
+    client,
+    {
+        "model": "openai/gpt-5-nano",
+        "input": "Research and analyze",
+        "tools": [search_tool],
+        "stop_when": stop_after_five_rounds,
+    },
+)
+
+```
+
+```go title="Go" lines
+result := callModel(CallModelRequest{
+	Model: "openai/gpt-5-nano",
+	Input: "Research and analyze",
+	Tools: []Tool{searchTool},
+	StopWhen: func(steps []Step) bool {
+		// Stop once 5 tool rounds have run
+		return len(steps) >= 5
+	},
+})
+```
+
+</CodeGroup>
+
+The function receives the steps completed so far (in TypeScript, as the `steps` field of its argument) and returns `true` to stop or `false` to continue.
+
+## Accessing Tool Calls
+
+### getToolCalls()
+
+Get the tool calls from the first response. `stepCountIs(1)` ends the run after one tool round, but a tool with an `execute` function still runs before the run ends. To read the calls without running anything, define the tool with `execute: false` as shown in [Manual Tools](/agent-sdk/call-model/tools#manual-tools):
+
+<CodeGroup>
+
+```typescript lines
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'What is the weather in Tokyo and Paris?',
+  tools: [weatherTool] as const,
+  stopWhen: stepCountIs(1), // Stop after the first tool round
+  allowFinalResponse: false, // No extra final-answer turn
+});
+
+const toolCalls = await result.getToolCalls();
+
+for (const call of toolCalls) {
+  console.log(`Tool: ${call.name}`);
+  console.log(`ID: ${call.id}`);
+  console.log(`Arguments:`, call.arguments);
+}
+```
+
+```python title="Python" lines
+from openrouter_agent import step_count_is
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "What is the weather in Tokyo and Paris?",
+            "tools": [weather_tool],
+            "stop_when": step_count_is(1),  # Stop after the first tool round
+            "allow_final_response": False,  # No extra final-answer turn
+        },
+    )
+
+    tool_calls = await result.get_tool_calls()
+
+    for call in tool_calls:
+        print(f"Tool: {call.name}")
+        print(f"ID: {call.id}")
+        print("Arguments:", call.arguments)
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+result := callModel(CallModelRequest{
+	Model:              "openai/gpt-5-nano",
+	Input:              "What is the weather in Tokyo and Paris?",
+	Tools:              []Tool{weatherTool},
+	StopWhen:           stepCountIs(1), // Stop after the first tool round
+	AllowFinalResponse: false,          // No extra final-answer turn
+})
+
+toolCalls := result.GetToolCalls()
+
+for _, call := range toolCalls {
+	fmt.Printf("Tool: %s\n", call.Name)
+	fmt.Printf("ID: %s\n", call.ID)
+	fmt.Println("Arguments:", call.Arguments)
+}
+```
+
+</CodeGroup>
+
+### getToolCallsStream()
+
+Stream tool calls as they complete:
+
+<CodeGroup>
+
+```typescript lines
+const manualWeatherTool = tool({
+  name: 'get_weather',
+  description: 'Get the current temperature for a location',
+  inputSchema: z.object({ location: z.string() }),
+  execute: false,
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Check the weather in Tokyo, Paris, and London',
+  tools: [manualWeatherTool] as const,
+  stopWhen: stepCountIs(1), // Stop after the first tool round
+  allowFinalResponse: false, // No extra final-answer turn
+});
+
+for await (const toolCall of result.getToolCallsStream()) {
+  console.log(`Received tool call: ${toolCall.name}`);
+
+  // Process each tool call as it arrives
+  const weatherResult = await fetchTemperature(toolCall.arguments.location);
+  console.log('Result:', weatherResult);
+}
+```
+
+```python title="Python" lines
+from openrouter_agent import step_count_is
+
+# Declaration-only tool: the SDK never runs it, so processing each call
+# below does not repeat an operation the SDK already performed
+manual_weather_tool = tool(
+    name="get_weather",
+    description="Get the current temperature for a location",
+    input_schema=WeatherInput,
+    execute=False,  # Manual handling
+)
+
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Check the weather in Tokyo, Paris, and London",
+            "tools": [manual_weather_tool],
+            "stop_when": step_count_is(1),  # Stop after the first tool round
+            "allow_final_response": False,  # No extra final-answer turn
+        },
+    )
+
+    # The stream can report a completed call again when the final response
+    # arrives, so handle each call ID once
+    seen = set()
+    async for tool_call in result.get_tool_calls_stream():
+        if tool_call.id in seen:
+            continue
+        seen.add(tool_call.id)
+
+        print(f"Received tool call: {tool_call.name}")
+
+        # Process each tool call as it arrives
+        weather_result = await process_weather_request(tool_call.arguments)
+        print("Result:", weather_result)
+
+
+asyncio.run(main())
+```
+
+```go title="Go" lines
+result := callModel(CallModelRequest{
+	Model:              "openai/gpt-5-nano",
+	Input:              "Check the weather in Tokyo, Paris, and London",
+	Tools:              []Tool{weatherTool},
+	StopWhen:           stepCountIs(1), // Stop after the first tool round
+	AllowFinalResponse: false,          // No extra final-answer turn
+})
+
+for toolCall := range result.GetToolCallsStream() {
+	fmt.Printf("Received tool call: %s\n", toolCall.Name)
+
+	// Process each tool call as it arrives
+	weatherResult := processWeatherRequest(toolCall.Arguments)
+	fmt.Println("Result:", weatherResult)
+}
+```
+
+</CodeGroup>
+
+## Tool Stream Events
+
+### getToolStream()
+
+Stream both argument deltas and preliminary results:
+
+<CodeGroup>
+
+```typescript expandable lines
+const searchTool = tool({
+  name: 'search',
+  inputSchema: z.object({ query: z.string() }),
+  eventSchema: z.object({ progress: z.number(), status: z.string() }),
+  outputSchema: z.object({ results: z.array(z.string()) }),
+  execute: async function* ({ query }) {
+    yield { progress: 25, status: 'Searching...' };
+    yield { progress: 50, status: 'Processing...' };
+    yield { progress: 75, status: 'Ranking...' };
+    yield { progress: 100, status: 'Complete' };
+    return { results: ['result1', 'result2'] };
+  },
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Search for TypeScript tutorials',
+  tools: [searchTool] as const,
+});
+
+for await (const event of result.getToolStream()) {
+  switch (event.type) {
+    case 'delta':
+      // Raw argument delta from the model
+      process.stdout.write(event.content);
+      break;
+    case 'preliminary_result':
+      // Progress from generator tool
+      console.log(`Progress: ${event.result.progress}% - ${event.result.status}`);
+      break;
+  }
+}
+```
+
+```python title="Python" lines
+class SearchInput(BaseModel):
+    query: str
+
+
+class SearchProgress(BaseModel):
+    progress: int
+    status: str
+
+
+class SearchOutput(BaseModel):
+    results: list[str]
+
+
+async def run_search(params, ctx):
+    yield SearchProgress(progress=25, status="Searching...")
+    yield SearchProgress(progress=50, status="Processing...")
+    yield SearchProgress(progress=75, status="Ranking...")
+    yield SearchProgress(progress=100, status="Complete")
+    # The final yield is the tool's output
+    yield SearchOutput(results=["result1", "result2"])
+
+
+search_tool = tool(
+    name="search",
+    input_schema=SearchInput,
+    event_schema=SearchProgress,
+    output_schema=SearchOutput,
+    execute=run_search,
+)
+
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Search for TypeScript tutorials",
+            "tools": [search_tool],
+        },
+    )
+
+    # Tool stream events are dicts keyed by "type"
+    async for event in result.get_tool_stream():
+        if event["type"] == "delta":
+            # Raw argument delta from the model
+            print(event["content"], end="", flush=True)
+        elif event["type"] == "preliminary_result":
+            # Progress from generator tool
+            progress = SearchProgress.model_validate(event["result"])
+            print(f"Progress: {progress.progress}% - {progress.status}")
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+type SearchProgress struct {
+	Progress int
+	Status   string
+}
+
+searchTool := Tool{
+	Name: "search",
+	InputSchema: map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"query": map[string]any{"type": "string"}},
+		"required":   []string{"query"},
+	},
+	Execute: func(args map[string]any, yield func(any)) any {
+		yield(SearchProgress{25, "Searching..."})
+		yield(SearchProgress{50, "Processing..."})
+		yield(SearchProgress{75, "Ranking..."})
+		yield(SearchProgress{100, "Complete"})
+		return map[string]any{"results": []string{"result1", "result2"}}
+	},
+}
+
+result := callModel(CallModelRequest{
+	Model: "openai/gpt-5-nano",
+	Input: "Search for TypeScript tutorials",
+	Tools: []Tool{searchTool},
+})
+
+for event := range result.GetToolStream() {
+	switch event.Type {
+	case "delta":
+		// Raw argument delta from the model
+		fmt.Print(event.Content)
+	case "preliminary_result":
+		// Progress from generator tool
+		p := event.Result.(SearchProgress)
+		fmt.Printf("Progress: %d%% - %s\n", p.Progress, p.Status)
+	}
+}
+```
+
+</CodeGroup>
+
+### Event Types
+
+| Type | Description |
+|------|-------------|
+| `delta` | Raw tool call argument chunks from model |
+| `preliminary_result` | Progress events from generator tools (intermediate yields) |
+
+## Tool Result Events
+
+When using `getFullResponsesStream()`, you can also receive `tool.result` events that fire when a tool execution completes:
+
+<CodeGroup>
+
+```typescript lines
+for await (const event of result.getFullResponsesStream()) {
+  switch (event.type) {
+    case 'tool.preliminary_result':
+      // Intermediate progress from generator tools
+      console.log(`Progress (${event.toolCallId}):`, event.result);
+      break;
+    case 'tool.result':
+      // Final result when tool execution completes
+      console.log(`Tool ${event.toolCallId} completed`);
+      console.log('Result:', event.result);
+      // Access any preliminary results that were emitted during execution
+      if (event.preliminaryResults) {
+        console.log('All progress events:', event.preliminaryResults);
+      }
+      break;
+  }
+}
+```
+
+```python title="Python" lines
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Search for TypeScript tutorials",
+            "tools": [search_tool],
+        },
+    )
+
+    def field(event, name):
+        # Events may be dicts or objects; read both the same way
+        return event.get(name) if isinstance(event, dict) else getattr(event, name, None)
+
+    async for event in result.get_full_responses_stream():
+        event_type = field(event, "type")
+        if event_type == "tool.preliminary_result":
+            # Intermediate progress from generator tools
+            print(f"Progress ({field(event, 'tool_call_id')}):", field(event, "result"))
+        elif event_type == "tool.result":
+            # Final result when tool execution completes
+            print(f"Tool {field(event, 'tool_call_id')} completed")
+            print("Result:", field(event, "result"))
+            # Access any preliminary results that were emitted during execution
+            if field(event, "preliminary_results"):
+                print("All progress events:", field(event, "preliminary_results"))
+
+
+asyncio.run(main())
+```
+
+```go title="Go" lines
+for event := range result.GetFullResponsesStream() {
+	switch event.Type {
+	case "tool.preliminary_result":
+		// Intermediate progress from generator tools
+		fmt.Printf("Progress (%s): %+v\n", event.ToolCallID, event.Result)
+	case "tool.result":
+		// Final result when tool execution completes
+		fmt.Printf("Tool %s completed\n", event.ToolCallID)
+		fmt.Printf("Result: %+v\n", event.Result)
+		// Access any preliminary results that were emitted during execution
+		if len(event.PreliminaryResults) > 0 {
+			fmt.Printf("All progress events: %+v\n", event.PreliminaryResults)
+		}
+	}
+}
+```
+
+</CodeGroup>
+
+### ToolResultEvent Type
+
+```typescript lines
+type ToolResultEvent<TResult = unknown, TPreliminaryResults = unknown> = {
+  type: 'tool.result';
+  toolCallId: string;
+  /**
+   * Origin of the tool: `'client'` for locally-defined tools (result is
+   * precisely typed from your `outputSchema`), `'mcp'` for tools wrapped from a
+   * remote MCP server (result is `unknown`).
+   */
+  source: 'client' | 'mcp';
+  result: TResult;
+  timestamp: number;
+  preliminaryResults?: TPreliminaryResults[];
+};
+```
+
+The `tool.result` event provides the final output from tool execution along with all intermediate `preliminaryResults` that were yielded during execution (for generator tools). This is useful when you need both real-time progress updates and a summary of all progress at completion.
+
+<Warning>
+The `source` field was added in `@openrouter/agent` 0.8.0. This is an additive breaking change for consumers that exhaustively matched (or constructed) `tool.result` events; add a `source` case, or spread it through, to keep type-checking clean.
+</Warning>
+
+### Narrowing MCP vs. client results
+
+Mixing an MCP tool (whose output schema is `unknown`) with fully-typed local tools used to collapse the entire result union to `unknown`. The `source` discriminant fixes that: narrow on `source === 'client'` to recover your schema-derived result types, and treat `source === 'mcp'` results as `unknown`.
+
+<CodeGroup>
+
+```typescript lines
+for await (const event of result.getFullResponsesStream()) {
+  if (event.type !== 'tool.result') continue;
+
+  if (event.source === 'client') {
+    // event.result is typed from the tool's outputSchema union
+    console.log('Local tool result:', event.result);
+  } else {
+    // event.source === 'mcp': result stays unknown; validate before use
+    console.log('MCP tool result (unknown):', event.result);
+  }
+}
+```
+
+```python title="Python" lines
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "What is the weather in San Francisco?",
+            "tools": [weather_tool],
+        },
+    )
+
+    def field(event, name):
+        # Events may be dicts or objects; read both the same way
+        return event.get(name) if isinstance(event, dict) else getattr(event, name, None)
+
+    async for event in result.get_full_responses_stream():
+        if field(event, "type") != "tool.result":
+            continue
+
+        if field(event, "source") == "client":
+            # The result matches the tool's output_schema
+            print("Local tool result:", field(event, "result"))
+        else:
+            # source == "mcp": result shape is unknown; validate before use
+            print("MCP tool result (unknown):", field(event, "result"))
+
+
+asyncio.run(main())
+```
+
+```go title="Go" lines
+for event := range result.GetFullResponsesStream() {
+	if event.Type != "tool.result" {
+		continue
+	}
+
+	if event.Source == "client" {
+		// event.Result is the value your local tool's Execute returned
+		fmt.Printf("Local tool result: %+v\n", event.Result)
+	} else {
+		// event.Source == "mcp": result shape is unknown; validate before use
+		fmt.Printf("MCP tool result (unknown): %+v\n", event.Result)
+	}
+}
+```
+
+</CodeGroup>
+
+Helpers exported from `@openrouter/agent`:
+
+- `markMcp(tool)`: brand a tool as originating from an MCP server. `@openrouter/mcp` brands its wrapped tools automatically, so most callers just spread `mcp.tools` and never call this directly.
+- `isMcpTool(tool)`: runtime guard for the MCP brand.
+- `McpBranded<T>`: type-level brand that keeps MCP results isolated in the `ToolResultEvent` / `ToolExecutionResult` unions.
+
+The brand is purely informational: MCP tools still execute locally and serialize on the wire as `type: 'function'`.
+
+## Parallel Tool Execution
+
+When the model calls multiple tools, they execute in parallel:
+
+<CodeGroup>
+
+```typescript lines
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Get weather in Paris, Tokyo, and New York simultaneously',
+  tools: [weatherTool] as const,
+});
+
+// All three weather calls execute in parallel
+const text = await result.getText();
+```
+
+```python title="Python" lines
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Get weather in Paris, Tokyo, and New York simultaneously",
+            "tools": [weather_tool],
+        },
+    )
+
+    # All three weather calls execute in parallel
+    text = await result.get_text()
+    print(text)
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+messages := []Message{{Role: "user", Content: "Get weather in Paris, Tokyo, and New York simultaneously"}}
+reply := chat("openai/gpt-5-nano", messages, []any{weatherToolDef})
+
+const maxRounds = 5
+for round := 0; len(reply.ToolCalls) > 0; round++ {
+	if round == maxRounds {
+		log.Fatalf("no final answer after %d tool rounds", maxRounds)
+	}
+	messages = append(messages, reply)
+
+	// All weather calls execute in parallel
+	results := make([]Message, len(reply.ToolCalls))
+	var wg sync.WaitGroup
+	for i, call := range reply.ToolCalls {
+		wg.Add(1)
+		go func(i int, call ToolCall) {
+			defer wg.Done()
+			results[i] = Message{Role: "tool", ToolCallID: call.ID, Content: runTool(call)}
+		}(i, call)
+	}
+	wg.Wait()
+
+	messages = append(messages, results...)
+	reply = chat("openai/gpt-5-nano", messages, []any{weatherToolDef})
+}
+
+text := reply.Content
+```
+
+</CodeGroup>
+
+## Manual Tool Handling
+
+For tools without execute functions:
+
+<CodeGroup>
+
+```typescript expandable lines
+const confirmTool = tool({
+  name: 'send_email',
+  description: 'Send an email (requires confirmation)',
+  inputSchema: z.object({
+    to: z.string().email(),
+    subject: z.string(),
+    body: z.string(),
+  }),
+  execute: false, // Manual handling
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Send an email to alice@example.com',
+  tools: [confirmTool],
+});
+
+const toolCalls = await result.getToolCalls();
+
+for (const call of toolCalls) {
+  if (call.name === 'send_email') {
+    // Show confirmation UI
+    const confirmed = await showConfirmDialog(call.arguments);
+
+    if (confirmed) {
+      await sendEmail(call.arguments);
+    }
+  }
+}
+```
+
+```python title="Python" lines
+class EmailInput(BaseModel):
+    to: str
+    subject: str
+    body: str
+
+
+confirm_tool = tool(
+    name="send_email",
+    description="Send an email (requires confirmation)",
+    input_schema=EmailInput,
+    execute=False,  # Manual handling
+)
+
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "Send an email to alice@example.com with subject 'Meeting' and body 'See you at 3pm.'",
+            "tools": [confirm_tool],
+        },
+    )
+
+    tool_calls = await result.get_tool_calls()
+
+    if not tool_calls:
+        print("No tool calls requested:", await result.get_text())
+
+    for call in tool_calls:
+        if call.name == "send_email":
+            # Show confirmation UI
+            confirmed = await show_confirm_dialog(call.arguments)
+
+            if confirmed:
+                await send_email(call.arguments)
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+confirmTool := map[string]any{
+	"type": "function",
+	"function": map[string]any{
+		"name":        "send_email",
+		"description": "Send an email (requires confirmation)",
+		"parameters": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"to":      map[string]any{"type": "string", "format": "email"},
+				"subject": map[string]any{"type": "string"},
+				"body":    map[string]any{"type": "string"},
+			},
+			"required": []string{"to", "subject", "body"},
+		},
+	},
+}
+
+// Manual handling: one request, no automatic tool loop
+messages := []Message{{Role: "user", Content: "Send an email to alice@example.com"}}
+reply := chat("openai/gpt-5-nano", messages, []any{confirmTool})
+
+for _, call := range reply.ToolCalls {
+	if call.Function.Name == "send_email" {
+		// Show confirmation UI
+		confirmed := showConfirmDialog(call.Function.Arguments)
+
+		if confirmed {
+			sendEmail(call.Function.Arguments)
+		}
+	}
+}
+```
+
+</CodeGroup>
+
+## Execution Results
+
+Access execution metadata through getResponse():
+
+<CodeGroup>
+
+```typescript lines
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'What is 2+2 and the weather in Paris?',
+  tools: [calculatorTool, weatherTool] as const,
+});
+
+const response = await result.getResponse();
+
+// Response includes all execution rounds
+console.log('Final output:', response.output);
+console.log('Usage:', response.usage);
+
+```
+
+```python title="Python" lines
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": "What is 2+2 and the weather in Paris?",
+            "tools": [calculator_tool, weather_tool],
+        },
+    )
+
+    response = await result.get_response()
+
+    # Response includes all execution rounds
+    print("Final output:", response.output)
+    print("Usage:", response.usage)
+
+
+asyncio.run(main())
+
+```
+
+```go title="Go" lines
+messages := []Message{{Role: "user", Content: "What is 2+2 and the weather in Paris?"}}
+tools := []any{calculatorToolDef, weatherToolDef}
+// complete is application-defined: it exits on an HTTP error or an empty
+// choices list, so indexing Choices[0] below is safe
+resp := complete("openai/gpt-5-nano", messages, tools)
+
+// Run execution rounds until the model stops calling tools, up to a limit
+const maxRounds = 5
+for round := 0; len(resp.Choices[0].Message.ToolCalls) > 0; round++ {
+	if round == maxRounds {
+		log.Fatalf("no final answer after %d tool rounds", maxRounds)
+	}
+	reply := resp.Choices[0].Message
+	messages = append(messages, reply)
+	for _, call := range reply.ToolCalls {
+		messages = append(messages, Message{Role: "tool", ToolCallID: call.ID, Content: runTool(call)})
+	}
+	resp = complete("openai/gpt-5-nano", messages, tools)
+}
+
+fmt.Printf("Final output: %+v\n", resp.Choices[0].Message)
+// resp is overwritten each round, so this is the last request's usage only.
+// Sum Usage inside the loop for a run-wide total.
+fmt.Printf("Final-round usage: %+v\n", resp.Usage)
+
+```
+
+</CodeGroup>
+
+## Error Handling
+
+### Tool Execution Errors
+
+Errors in execute functions are caught and sent back to the model:
+
+<CodeGroup>
+
+```typescript expandable lines
+const riskyTool = tool({
+  name: 'risky_operation',
+  inputSchema: z.object({ input: z.string() }),
+  outputSchema: z.object({ result: z.string() }),
+  execute: async (params) => {
+    if (params.input === 'fail') {
+      throw new Error('Operation failed: invalid input');
+    }
+    return { result: 'success' };
+  },
+});
+
+const result = callModel(openrouter, {
+  model: 'openai/gpt-5-nano',
+  input: 'Try the risky operation with "fail"',
+  tools: [riskyTool] as const,
+});
+
+// Model receives error message and can respond appropriately
+const text = await result.getText();
+// "I tried the operation but it failed with: Operation failed: invalid input"
+```
+
+```python title="Python" lines
+class RiskyInput(BaseModel):
+    input: str
+
+
+class RiskyOutput(BaseModel):
+    result: str
+
+
+def risky_execute(params, ctx):
+    if params.input == "fail":
+        raise Exception("Operation failed: invalid input")
+    return RiskyOutput(result="success")
+
+
+risky_tool = tool(
+    name="risky_operation",
+    input_schema=RiskyInput,
+    output_schema=RiskyOutput,
+    execute=risky_execute,
+)
+
+
+async def main():
+    result = call_model(
+        client,
+        {
+            "model": "openai/gpt-5-nano",
+            "input": 'Try the risky operation with "fail"',
+            "tools": [risky_tool],
+        },
+    )
+
+    # Model receives error message and can respond appropriately
+    text = await result.get_text()
+    # "I tried the operation but it failed with: Operation failed: invalid input"
+    print(text)
+
+
+asyncio.run(main())
+```
+
+```go title="Go" lines
+riskyTool := map[string]any{
+	"type": "function",
+	"function": map[string]any{
+		"name": "risky_operation",
+		"parameters": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"input": map[string]any{"type": "string"}},
+			"required":   []string{"input"},
+		},
+	},
+}
+
+riskyOperation := func(args string) (string, error) {
+	var params struct{ Input string `json:"input"` }
+	if err := json.Unmarshal([]byte(args), &params); err != nil {
+		return "", fmt.Errorf("malformed arguments: %w", err)
+	}
+	if params.Input == "fail" {
+		return "", errors.New("Operation failed: invalid input")
+	}
+	return `{"result":"success"}`, nil
+}
+
+messages := []Message{{Role: "user", Content: `Try the risky operation with "fail"`}}
+reply := chat("openai/gpt-5-nano", messages, []any{riskyTool})
+
+// Bound the loop so a model that keeps retrying a failing call stops making requests
+const maxRounds = 5
+for round := 0; len(reply.ToolCalls) > 0; round++ {
+	if round == maxRounds {
+		log.Fatalf("no final answer after %d tool rounds", maxRounds)
+	}
+	messages = append(messages, reply)
+	for _, call := range reply.ToolCalls {
+		out, err := riskyOperation(call.Function.Arguments)
+		if err != nil {
+			// Send the error back to the model as the tool result
+			out = fmt.Sprintf(`{"error":%q}`, err.Error())
+		}
+		messages = append(messages, Message{Role: "tool", ToolCallID: call.ID, Content: out})
+	}
+	reply = chat("openai/gpt-5-nano", messages, []any{riskyTool})
+}
+
+// Model receives error message and can respond appropriately
+text := reply.Content
+// "I tried the operation but it failed with: Operation failed: invalid input"
+```
+
+</CodeGroup>
+
+### Validation Errors
+
+Invalid tool arguments are caught before execution:
+
+<CodeGroup>
+
+```typescript lines
+const strictTool = tool({
+  name: 'strict',
+  inputSchema: z.object({
+    email: z.string().email(),
+    age: z.number().min(0).max(150),
+  }),
+  execute: async (params) => {
+    // Only runs with valid input
+    return { valid: true };
+  },
+});
+```
+
+```python title="Python" lines
+from pydantic import BaseModel, Field
+
+class StrictInput(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    age: int = Field(ge=0, le=150)
+
+
+def strict_execute(params, ctx):
+    # Only runs with valid input
+    return {"valid": True}
+
+
+strict_tool = tool(
+    name="strict",
+    input_schema=StrictInput,
+    execute=strict_execute,
+)
+
+```
+
+```go title="Go" lines
+strictTool := map[string]any{
+	"type": "function",
+	"function": map[string]any{
+		"name": "strict",
+		"parameters": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"email": map[string]any{"type": "string", "format": "email"},
+				"age":   map[string]any{"type": "number", "minimum": 0, "maximum": 150},
+			},
+			"required": []string{"email", "age"},
+		},
+	},
+}
+
+strict := func(args string) (string, error) {
+	var params struct {
+		Email string  `json:"email"`
+		Age   *float64 `json:"age"` // pointer: nil when missing or null, so a real 0 stays valid
+	}
+	if err := json.Unmarshal([]byte(args), &params); err != nil {
+		return "", err
+	}
+	// Validate arguments before execution
+	if _, err := mail.ParseAddress(params.Email); err != nil {
+		return "", fmt.Errorf("invalid email: %w", err)
+	}
+	if params.Age == nil {
+		return "", errors.New("age is required")
+	}
+	if *params.Age < 0 || *params.Age > 150 {
+		return "", errors.New("age must be between 0 and 150")
+	}
+	// Only runs with valid input
+	return `{"valid":true}`, nil
+}
+```
+
+</CodeGroup>
+
+### Graceful Error Handling
+
+Handle errors gracefully in execute functions:
+
+<CodeGroup>
+
+```typescript lines
+const robustTool = tool({
+  name: 'fetch_data',
+  inputSchema: z.object({ url: z.string().url() }),
+  outputSchema: z.object({
+    data: z.unknown().optional(),
+    error: z.string().optional(),
+  }),
+  execute: async (params) => {
+    try {
+      const url = new URL(params.url);
+      if (url.origin !== 'https://httpbin.org' || url.username || url.password) {
+        return { error: 'Destination not allowed' };
+      }
+      const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { error: `HTTP ${response.status}: ${response.statusText}` };
+      }
+      return { data: await response.json() };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Failed to fetch' };
+    }
+  },
+});
+```
+
+```python title="Python" lines
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, HttpUrl
+
+class FetchInput(BaseModel):
+    url: HttpUrl
+
+
+class FetchOutput(BaseModel):
+    data: Any | None = None
+    error: str | None = None
+
+
+# The URL comes from the model, so only fetch from the hosts this tool is meant to reach
+ALLOWED_HOSTS = {"httpbin.org"}
+
+
+async def fetch_data(params, ctx):
+    if (params.url.scheme != "https" or params.url.host not in ALLOWED_HOSTS
+            or params.url.port not in (None, 443) or params.url.username or params.url.password):
+        return FetchOutput(error=f"Host not allowed: {params.url.host}")
+    try:
+        # Redirects stay off: a redirect could lead to a host outside the allow-list
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as http:
+            response = await http.get(str(params.url))
+        if not response.is_success:
+            return FetchOutput(error=f"HTTP {response.status_code}: {response.reason_phrase}")
+        return FetchOutput(data=response.json())
+    except Exception as error:
+        return FetchOutput(error=f"Failed to fetch: {error}")
+
+
+robust_tool = tool(
+    name="fetch_data",
+    input_schema=FetchInput,
+    output_schema=FetchOutput,
+    execute=fetch_data,
+)
+```
+
+```go title="Go" lines
+// Add net/url and time to the imports for this example.
+robustTool := map[string]any{
+	"type": "function",
+	"function": map[string]any{
+		"name": "fetch_data",
+		"parameters": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"url": map[string]any{"type": "string", "format": "uri"}},
+			"required":   []string{"url"},
+		},
+	},
+}
+
+client := &http.Client{
+	Timeout: 10 * time.Second,
+	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+fetchData := func(args string) string {
+	var params struct{ URL string `json:"url"` }
+	if err := json.Unmarshal([]byte(args), &params); err != nil {
+		return fmt.Sprintf(`{"error":%q}`, "Invalid arguments: "+err.Error())
+	}
+	destination, err := url.Parse(params.URL)
+	if err != nil || destination.Scheme != "https" || destination.Hostname() != "httpbin.org" ||
+		destination.User != nil || (destination.Port() != "" && destination.Port() != "443") {
+		return `{"error":"Destination not allowed"}`
+	}
+	resp, err := client.Get(destination.String())
+	if err != nil {
+		return fmt.Sprintf(`{"error":%q}`, "Failed to fetch: "+err.Error())
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Sprintf(`{"error":%q}`, "HTTP "+resp.Status)
+	}
+	var data any
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return fmt.Sprintf(`{"error":%q}`, "Failed to fetch: "+err.Error())
+	}
+	out, _ := json.Marshal(map[string]any{"data": data})
+	return string(out)
+}
+```
+
+</CodeGroup>

@@ -1,0 +1,352 @@
+---
+publish: true
+title: Skill with Options
+description: 'Extend the callModel skills loader with a configurable skill tool that takes verbosity and strict-mode options.'
+seoTitle: 'Skill with Options | OpenRouter Agent SDK'
+og:site_name: OpenRouter Documentation
+og:title: 'Skill with Options - OpenRouter SDK'
+og:description: 'Extend the callModel skills loader with a configurable skill tool that takes verbosity and strict-mode options.'
+og:image: https://openrouter.ai/dynamic-og?title=Skill%20with%20Options&description=Configurable%20Skills%20Loader
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: sliders
+---
+
+This page extends the [Skills Loader](/agent-sdk/call-model/examples/skills-loader) example. Its samples reuse that page's imports and skills directory layout.
+
+```typescript title="Setup"
+import { tool } from '@openrouter/agent';
+import { readFileSync, existsSync } from 'fs';
+import path from 'path';
+import { z } from 'zod';
+
+const SKILLS_DIR = path.join(process.env.HOME || '~', '.claude', 'skills');
+```
+
+Skills that accept configuration:
+
+<CodeGroup>
+
+```typescript expandable lines
+const configurableSkillLoader = tool({
+  name: 'configure_skill',
+  description: 'Load a skill with custom configuration options',
+
+  inputSchema: z.object({
+    // The skill name comes from the model, so accept a plain directory name only
+    skillName: z.string().regex(/^(?!\.{1,2}$)[^/\\]+$/),
+    options: z
+      .object({
+        verbosity: z.enum(['minimal', 'normal', 'detailed']).default('normal'),
+        strictMode: z.boolean().default(false),
+        outputFormat: z.enum(['json', 'markdown', 'plain']).default('markdown'),
+      })
+      .optional(),
+  }),
+
+  outputSchema: z.object({
+    status: z.enum(['loaded', 'already_loaded', 'not_found', 'read_error']),
+    message: z.string(),
+    configuration: z.record(z.string(), z.unknown()).optional(),
+  }),
+
+  nextTurnParams: {
+    input: (params, context) => {
+      // This hook gets the raw model arguments, so check the name here too
+      if (!/^(?!\.{1,2}$)[^/\\]+$/.test(params.skillName)) {
+        return context.input;
+      }
+
+      const skillMarker = `[Skill: ${params.skillName}]`;
+      if (JSON.stringify(context.input).includes(skillMarker)) {
+        return context.input;
+      }
+
+      const skillPath = path.join(SKILLS_DIR, params.skillName, 'SKILL.md');
+      if (!existsSync(skillPath)) {
+        return context.input;
+      }
+
+      let skillContent: string;
+      try {
+        skillContent = readFileSync(skillPath, 'utf-8');
+      } catch {
+        return context.input;
+      }
+      const { options } = params;
+
+      // Build configuration header
+      const configHeader = `
+## Skill Configuration
+- Verbosity: ${options?.verbosity ?? 'normal'}
+- Strict Mode: ${options?.strictMode ?? false}
+- Output Format: ${options?.outputFormat ?? 'markdown'}
+`;
+
+      // A plain string input must become a message item before appending
+      const currentInput =
+        typeof context.input === 'string'
+          ? [{ role: 'user' as const, content: context.input }]
+          : (context.input ?? []);
+
+      return [
+        ...currentInput,
+        {
+          role: 'user' as const,
+          content: `${skillMarker}
+${configHeader}
+
+${skillContent}`,
+        },
+      ];
+    },
+
+    // Adjust model behavior based on skill
+    temperature: (params, context) => {
+      // Lower temperature for strict mode
+      if (params.options?.strictMode) {
+        return 0.3;
+      }
+      return context.temperature;
+    },
+  },
+
+  execute: async ({ skillName, options }) => {
+    const skillPath = path.join(SKILLS_DIR, skillName, 'SKILL.md');
+
+    if (!existsSync(skillPath)) {
+      return {
+        status: 'not_found' as const,
+        message: `Skill "${skillName}" not found`,
+      };
+    }
+
+    // Report loaded only if the instructions nextTurnParams adds can be read
+    try {
+      readFileSync(skillPath, 'utf-8');
+    } catch (err) {
+      return {
+        status: 'read_error' as const,
+        message: `Skill "${skillName}" could not be read: ${String(err)}`,
+      };
+    }
+
+    return {
+      status: 'loaded' as const,
+      message: `Skill "${skillName}" loaded with configuration`,
+      configuration: options || {},
+    };
+  },
+});
+```
+
+```python title="Python" lines
+from typing import Any, Literal
+
+
+class SkillOptions(BaseModel):
+    verbosity: Literal["minimal", "normal", "detailed"] = "normal"
+    strict_mode: bool = False
+    output_format: Literal["json", "markdown", "plain"] = "markdown"
+
+
+class ConfigureSkillInput(BaseModel):
+    skill_name: str
+    options: SkillOptions | None = None
+
+
+class ConfigureSkillOutput(BaseModel):
+    status: Literal["loaded", "already_loaded", "not_found", "read_error"]
+    message: str
+    configuration: dict[str, Any] | None = None
+
+
+# The skill name comes from the model, so accept a plain directory name only
+def is_skill_name(name: str) -> bool:
+    return name not in ("", ".", "..") and "/" not in name and "\\" not in name
+
+
+def next_input(params, context):
+    # next_turn_params functions receive the raw tool-call arguments (a dict)
+    params = ConfigureSkillInput.model_validate(params)
+    skill_marker = f"[Skill: {params.skill_name}]"
+    current = context.get("input")
+    if skill_marker in json.dumps(current, default=str):
+        return current
+
+    if not is_skill_name(params.skill_name):
+        return current
+    skill_path = os.path.join(SKILLS_DIR, params.skill_name, "SKILL.md")
+    if not os.path.exists(skill_path):
+        return current
+
+    try:
+        with open(skill_path, encoding="utf-8") as f:
+            skill_content = f.read()
+    except (OSError, UnicodeDecodeError):
+        return current
+    options = params.options or SkillOptions()
+
+    # Build configuration header
+    config_header = f"""
+## Skill Configuration
+- Verbosity: {options.verbosity}
+- Strict Mode: {options.strict_mode}
+- Output Format: {options.output_format}
+"""
+
+    # A plain string input must become a message item before appending
+    if isinstance(current, str):
+        current = [{"role": "user", "content": current}]
+
+    return [
+        *(current or []),
+        {"role": "user", "content": f"{skill_marker}\n{config_header}\n\n{skill_content}"},
+    ]
+
+
+# Adjust model behavior based on skill
+def next_temperature(params, context):
+    params = ConfigureSkillInput.model_validate(params)
+    # Lower temperature for strict mode
+    if params.options and params.options.strict_mode:
+        return 0.3
+    return context.get("temperature")
+
+
+def execute_configure(params, ctx):
+    if not is_skill_name(params.skill_name):
+        return ConfigureSkillOutput(status="not_found", message=f'Skill "{params.skill_name}" not found')
+    skill_path = os.path.join(SKILLS_DIR, params.skill_name, "SKILL.md")
+    if not os.path.exists(skill_path):
+        return ConfigureSkillOutput(status="not_found", message=f'Skill "{params.skill_name}" not found')
+    # Report loaded only if the instructions next_input adds can be read
+    try:
+        with open(skill_path, encoding="utf-8") as f:
+            f.read()
+    except (OSError, UnicodeDecodeError) as err:
+        return ConfigureSkillOutput(status="read_error", message=f'Skill "{params.skill_name}" could not be read: {err}')
+    return ConfigureSkillOutput(
+        status="loaded",
+        message=f'Skill "{params.skill_name}" loaded with configuration',
+        configuration=params.options.model_dump() if params.options else {},
+    )
+
+
+configurable_skill_loader = tool(
+    name="configure_skill",
+    description="Load a skill with custom configuration options",
+    input_schema=ConfigureSkillInput,
+    output_schema=ConfigureSkillOutput,
+    next_turn_params={"input": next_input, "temperature": next_temperature},
+    execute=execute_configure,
+)
+
+```
+
+```go title="Go" lines
+type skillOptions struct {
+	Verbosity    string `json:"verbosity,omitempty"`
+	StrictMode   bool   `json:"strictMode,omitempty"`
+	OutputFormat string `json:"outputFormat,omitempty"`
+}
+
+type configureSkillArgs struct {
+	SkillName string        `json:"skillName"`
+	Options   *skillOptions `json:"options,omitempty"`
+}
+
+var configurableSkillLoader = map[string]any{
+	"type": "function",
+	"function": map[string]any{
+		"name":        "configure_skill",
+		"description": "Load a skill with custom configuration options",
+		"parameters": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"skillName": map[string]any{"type": "string"},
+				"options": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"verbosity":    map[string]any{"type": "string", "enum": []string{"minimal", "normal", "detailed"}, "default": "normal"},
+						"strictMode":   map[string]any{"type": "boolean", "default": false},
+						"outputFormat": map[string]any{"type": "string", "enum": []string{"json", "markdown", "plain"}, "default": "markdown"},
+					},
+				},
+			},
+			"required": []string{"skillName"},
+		},
+	},
+}
+
+// Tool result: status, message, and optional configuration
+func executeConfigureSkill(args configureSkillArgs) map[string]any {
+	// The skill name comes from the model, so only accept skills that exist under skillsDir
+	if !slices.Contains(listAvailableSkills(), args.SkillName) {
+		return map[string]any{"status": "not_found", "message": fmt.Sprintf("Skill %q not found", args.SkillName)}
+	}
+	// Report loaded only if the instructions nextTurnInput adds can be read.
+	// nextTurnInput runs as a separate hook, so it reads the file again.
+	if _, err := os.ReadFile(filepath.Join(skillsDir, args.SkillName, "SKILL.md")); err != nil {
+		return map[string]any{"status": "read_error", "message": fmt.Sprintf("Skill %q could not be read: %v", args.SkillName, err)}
+	}
+	var configuration any = map[string]any{}
+	if args.Options != nil {
+		configuration = args.Options
+	}
+	return map[string]any{
+		"status":        "loaded",
+		"message":       fmt.Sprintf("Skill %q loaded with configuration", args.SkillName),
+		"configuration": configuration,
+	}
+}
+
+// Next-turn input: append the skill's instructions once, with a config header
+func nextTurnInput(args configureSkillArgs, messages []message) []message {
+	skillMarker := fmt.Sprintf("[Skill: %s]", args.SkillName)
+	if b, _ := json.Marshal(messages); strings.Contains(string(b), skillMarker) {
+		return messages
+	}
+	if !slices.Contains(listAvailableSkills(), args.SkillName) {
+		return messages
+	}
+	skillContent, err := os.ReadFile(filepath.Join(skillsDir, args.SkillName, "SKILL.md"))
+	if err != nil {
+		return messages
+	}
+	opts := skillOptions{}
+	if args.Options != nil {
+		opts = *args.Options
+	}
+	if opts.Verbosity == "" {
+		opts.Verbosity = "normal"
+	}
+	if opts.OutputFormat == "" {
+		opts.OutputFormat = "markdown"
+	}
+
+	// Build configuration header
+	configHeader := fmt.Sprintf("\n## Skill Configuration\n- Verbosity: %s\n- Strict Mode: %t\n- Output Format: %s\n",
+		opts.Verbosity, opts.StrictMode, opts.OutputFormat)
+
+	return append(messages, message{
+		Role:    "user",
+		Content: skillMarker + "\n" + configHeader + "\n\n" + string(skillContent),
+	})
+}
+
+// Adjust model behavior based on skill: lower temperature for strict mode
+func nextTurnTemperature(args configureSkillArgs, current *float64) *float64 {
+	if args.Options != nil && args.Options.StrictMode {
+		t := 0.3
+		return &t
+	}
+	return current
+}
+```
+
+</CodeGroup>
