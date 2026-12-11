@@ -32,7 +32,7 @@ Before you start, you need:
 
 A batch has one model, one endpoint, and a list of requests. Each request `body` is the same body you send to the sync endpoint.
 
-For text generation, the cost estimate uses the output limit for the request format: `max_completion_tokens` (or the older `max_tokens`) for Chat Completions, `max_output_tokens` for Responses, and `max_tokens` for Messages. If you omit an optional output limit, the estimate uses 1,024 completion tokens per request. For image generation, the estimate includes prompt tokens and reserves output cost for every requested image (`n`, default 1) using the selected provider's image pricing.
+For text generation, the cost estimate uses the output limit for the request format: `max_completion_tokens` (or the older `max_tokens`) for Chat Completions, `max_output_tokens` for Responses, and `max_tokens` for Messages, clamped to the selected endpoint's `max_completion_tokens` when known. If you omit an optional output limit, the estimate uses 1,024 completion tokens per request. For image generation, the estimate includes prompt tokens and reserves output cost for every requested image (`n`, default 1) using the selected provider's image pricing.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -161,6 +161,7 @@ On Google Vertex, image URLs must use HTTPS without embedded credentials, end in
 | A request with no input, or a max output token cap below 1 | Fix the request. |
 | A web search tool with an `engine` other than `auto` or `native` | Remove `engine`, or set it to `native`. |
 | A provider web search or web fetch tool when your workspace disables or restricts that tool | Batch can't apply workspace server tool restrictions to provider tools, so the line is rejected. If the workspace disables the tool, remove it. If the workspace restricts it, remove it, or send the request to the sync API with the OpenRouter tool (`openrouter:web_search` or `openrouter:web_fetch`), which applies the restriction. |
+| Long-decode continuation (Gemini 4) | Batch rows cannot return or accept continuation tokens and stop at the endpoint's per-row output limit (32,768 tokens for `google/gemini-4-argon:batch`). Use the sync API for prompts that need continuation, or lower `reasoning.effort` on batch. |
 
 Unknown parameters are dropped before the request reaches the provider, the same as the sync API.
 
