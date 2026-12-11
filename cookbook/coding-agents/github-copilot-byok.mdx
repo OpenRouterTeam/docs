@@ -1,0 +1,46 @@
+---
+publish: true
+title: GitHub Copilot
+description: Use GitHub Copilot bring-your-own-key models with OpenRouter
+seoTitle: 'GitHub Copilot BYOK Integration | OpenRouter'
+og:site_name: OpenRouter Documentation
+og:title: 'GitHub Copilot BYOK Integration - OpenRouter'
+og:description: 'Learn how to configure GitHub Copilot bring-your-own-key models to use OpenRouter, and which endpoint type to choose.'
+og:image: https://openrouter.ai/dynamic-og?title=GitHub%20Copilot&description=Use%20GitHub%20Copilot%20BYOK%20with%20OpenRouter
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: github
+---
+
+GitHub Copilot lets you bring your own key (BYOK) and add models from OpenRouter. You configure each model separately, and each model has an **Endpoint type** setting that decides which OpenRouter API Copilot calls.
+
+## Choose the Responses endpoint type
+
+<Warning>
+Set **Endpoint type** to **Responses** for every OpenRouter chat model you add to Copilot, whatever the model family.
+</Warning>
+
+Both OpenRouter APIs serve every chat model. Copilot handles the two APIs differently:
+
+| Endpoint type | OpenRouter API | Behavior in Copilot |
+| --- | --- | --- |
+| Responses | `POST /api/v1/responses` | Sends one request per message, plus one follow-up request for each tool result. Recommended. |
+| Chat completions API | `POST /api/v1/chat/completions` | Can send the same turn twice, so the reply appears twice and Copilot can show a `missing_finish_reason` error. |
+
+## Configure a model
+
+1. Create an API key on the [OpenRouter API keys page](https://openrouter.ai/keys).
+2. In Copilot, add OpenRouter as a BYOK provider with your API key. In VS Code, follow the [VS Code instructions for bringing your own language model key](https://code.visualstudio.com/docs/copilot/customization/language-models#_bring-your-own-language-model-key).
+3. Add each model by its [OpenRouter model ID](https://openrouter.ai/models), for example `z-ai/glm-5.3`.
+4. In the model's configuration, set **Endpoint type** to **Responses**.
+5. Under **Capabilities**, select the features the model supports, such as tool calling, streaming, vision, and thinking.
+6. Click **Test connection**, and then click **Save**.
+
+## Troubleshooting
+
+- **Replies appear twice, or Copilot shows `missing_finish_reason`:** the model uses the **Chat completions API** endpoint type. Edit the model and change **Endpoint type** to **Responses**.
+- **Check what Copilot sent:** open the [Logs page](https://openrouter.ai/logs). If you see two requests a few seconds apart with the same input for one message, Copilot resent the turn. A follow-up request that carries a tool result is expected and is not a duplicate.
