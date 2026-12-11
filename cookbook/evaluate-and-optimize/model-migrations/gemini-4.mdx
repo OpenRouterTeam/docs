@@ -258,6 +258,7 @@ Gemini 4 Argon always reasons. `reasoning.effort` accepts `low`, `medium`, and `
 - **Token size grows with the decode** and can reach several MB for a long answer. Your client must accept and resend bodies of that size on later hops.
 - **Continuations stay on one provider.** A continuation token only works on the provider that issued it. OpenRouter routes a continuation request back to that provider and does not fall back to another one. If that provider is unavailable, the request fails instead of restarting the answer elsewhere.
 - **`reasoning.exclude` keeps the token.** With `reasoning: { "exclude": true }`, reasoning text is hidden but the continuation item is still returned, so long decode keeps working.
+- **Batch API rows cannot be continued.** Batch endpoints (`:batch`) do not return or accept continuation tokens and stop at the batch endpoint's per-row output limit (32,768 tokens for `google/gemini-4-argon:batch`). Use the sync API for prompts that need long decode, or lower `reasoning.effort` on batch.
 
 ## Migration Checklist
 
