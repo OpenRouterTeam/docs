@@ -527,6 +527,7 @@ Each model entry includes capability matrices and pricing units:
         "conditioningScale",
         "enhancePrompt"
       ],
+      "required_input_modalities": ["text"],
       "input_modalities": [
         { "type": "text" },
         {
@@ -564,6 +565,7 @@ Use the model's entry in `GET /api/v1/videos/models` to choose parameter values 
 | `aspect_ratio` | `supported_aspect_ratios` | Must be one of the listed values. |
 | `size` | `supported_sizes` | Must be one of the listed `WIDTHxHEIGHT` values. |
 | `frame_images[].frame_type` | `supported_frame_images` | Each frame type must be listed. Omit `frame_images` when the field is `null`. |
+| `prompt`, `frame_images`, `input_references` | `required_input_modalities` | Lists the baseline input modalities required by the model (for example, `["text", "image"]` on image-to-video-only models like `tbc/mischief-1`, `["video"]` on video-to-video models like `runway/aleph-2`, or `["image", "audio"]` on `heygen/avatar-iv`), or `[]` when none are declared. Omitting a required modality returns `400` unless a provider option satisfies it (such as passing a text script with `provider.options.heygen.voice_id` on `heygen/avatar-iv` instead of an audio reference). |
 | `generate_audio` | `generate_audio` | Set to `true` only when the field is `true`. |
 | `seed` | `seed` | Send only when the field is `true`. |
 | `provider.options.<provider>` | `allowed_passthrough_parameters` | Only listed keys are forwarded. See [provider-specific video options](/cookbook/video-generation/provider-specific-video-options). |
