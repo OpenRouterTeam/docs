@@ -1008,9 +1008,10 @@ If you have ZDR enforcement enabled (either via [account settings](https://openr
 - Check that any reference images are accessible and in supported formats
 
 **Submit returns `402` while your balance is positive?**
-- Each video job holds its estimated cost against your [in-flight spending budget](/api_reference/limits#in-flight-spending-budget) from submit until the job finishes, so jobs that are still rendering count against it
+- Each video job holds its estimated cost against your account's [in-flight spending budget](/api_reference/limits#in-flight-spending-budget) from submit until the job finishes, so jobs that are still rendering count against it. The same budget applies across all paid requests on your account (text/chat, image, and video models), whether sent through the API or the OpenRouter web UI (Playground and Chatroom)
+- On accounts subject to the in-flight budget, the budget is a fraction of your current credit balance (up to a ceiling), so a job can be rejected even when your balance is higher than the clip's final cost; exact fractions and exemption thresholds are managed dynamically and are not published
 - If `error.metadata.reason` is `in_flight_budget_exhausted`, wait for the `Retry-After` header and retry, or let running jobs finish first
-- If `error.metadata.reason` is `weight_exceeds_budget`, this one job costs more than your whole budget: add credits, or, on models whose price depends on `duration` and `resolution`, request a shorter or lower-resolution video (upscale models such as FLUX Video Upscale use a fixed estimate, so only adding credits helps)
+- If `error.metadata.reason` is `weight_exceeds_budget`, this single job's up-front hold exceeds your whole in-flight budget: add credits, or, on models whose price depends on `duration` and `resolution` (or video-to-video models that probe the source clip's duration), request a shorter or lower-resolution video. Models that use a fixed or maximum-duration estimate — such as Runway Aleph 2 (which holds for its maximum supported input duration and settles on the actual output length) and fixed-estimate upscale models such as FLUX Video Upscale — reserve that fixed up-front hold regardless of clip length, so only adding credits helps
 - `GET /api/v1/key` (`limit_remaining` and `effective_budget`) rules out a key limit or configured budget, but does not show in-flight capacity: you can see headroom there and still get `in_flight_budget_exhausted` while other jobs render
 
 **Model not found?**
