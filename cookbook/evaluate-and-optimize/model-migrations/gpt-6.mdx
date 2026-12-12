@@ -49,13 +49,14 @@ This guide also applies to GPT-6.1 Sol and Terra ([`openai/gpt-6.1-sol`](https:/
 
 The tiers share one API. Sol and Luna accept `none` as a reasoning effort, Astra does not. Pro reasoning is selected with `reasoning.mode: "pro"` on a standard slug or by using the `-pro` slug, the same as the [GPT-5.6 family](/cookbook/evaluate-and-optimize/model-migrations/gpt-5-6#pro-mode-with-reasoningmode).
 
-There are no breaking changes. Existing requests keep working as-is. This guide covers the two additive pieces worth adopting and one behavior to handle:
+Existing requests keep working as-is. This guide covers the following features and behaviors:
 
 - [Async tool calling](#async-tool-calling): let the model continue its turn after calling a tool and return the result in a later Responses request
 - [Mid-conversation effort with `configuration_update`](#mid-conversation-effort-with-configuration_update): change reasoning effort from a point in the conversation onward without invalidating the prompt cache
+- [Persistent reasoning](#persistent-reasoning): give GPT-6.3 Astra a deadline across tool calls
 - [Safety policy blocks](#safety-policy-blocks): how OpenAI's biology and cybersecurity classifier blocks surface on OpenRouter
 
-The examples below use `openai/gpt-6-astra` for async tools and `openai/gpt-6-sol` for effort updates. Every request shape is the same on `openai/gpt-6-luna`.
+The async tool and effort update examples also work on `openai/gpt-6-luna`. Persistent reasoning requires `openai/gpt-6.3-astra`.
 
 <Note>
 OpenAI supports `configuration_update` on the standard GPT-6 models (`gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`) and on GPT-6.1 Sol and Terra, in single-agent mode only. Support on the GPT-6.2 models has not been confirmed yet. In pro mode (`reasoning.mode: "pro"`, or a `-pro` slug such as `openai/gpt-6-sol-pro`) OpenAI rejects the item with `The 'configuration_update' item type is not supported with pro or tournament models.` Keep mid-conversation effort changes on the standard models. On OpenRouter, a request that carries an update is routed only to endpoints that accept it, and a request for a model that does not support it is rejected with a 400 rather than sent with the update silently dropped.
@@ -291,6 +292,50 @@ OpenRouter checks these rules before forwarding, regardless of which API the upd
 ### Prompt caching
 
 Because the update is an item in the conversation history rather than a request-level field, the items before it are byte-identical across turns. Cache reads continue on the shared prefix and only the new tail is written. Compare `cached_tokens` in `usage.input_tokens_details` (Responses) or `usage.prompt_tokens_details` (Chat Completions) before and after adopting updates to confirm the prefix is being reused.
+
+## Persistent reasoning
+
+Use [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) to give GPT-6.3 Astra up to 24 hours to finish a turn, including time spent waiting for your tools. The deadline applies across requests. It doesn't guarantee that a single connection stays open for 24 hours.
+
+### Responses API
+
+Send this body to `POST /api/v1/responses`. At launch, only direct OpenAI endpoints support this feature. Use the hosted clock instead of a reasoning effort or token budget. Don't enable Pro mode, automatic truncation, or multi-agent mode. OpenRouter skips response caching for these requests so that OpenAI checks the current time on every call.
+
+```json
+{
+  "model": "openai/gpt-6.3-astra",
+  "input": [{ "role": "user", "content": "Check the clock and report the current UTC time." }],
+  "tools": [{ "type": "clock" }],
+  "reasoning": { "experimental": { "persistent": { "deadline": "24h" } } },
+  "include": ["reasoning.encrypted_content"],
+  "store": false
+}
+```
+
+Use client-run functions or provider-native tools. Omit `deferred_tools` and don't set `defer_loading: true`. OpenRouter rejects deferred tools, subagent resumes, and requests that require its server-tool loop, such as `openrouter:datetime`, because managed execution can't preserve the deadline.
+
+Omit `file_search` and client-executed `tool_search`. OpenRouter can't reliably replay their calls. For Code Interpreter, use your own OpenAI key on every turn so you can replay the same container.
+
+OpenRouter skips context compression so it doesn't remove a deadline renewal or tool result. The full replay must fit in the model's context window.
+
+Look for a `reasoning_deadline` item with `reason: "activated"` in `output`. OpenRouter is stateless. Wait for each response to finish, then append **every output item in order** to the original input, including timing items, encrypted reasoning, assistant messages with their `phase`, and tool calls. Preserve explicit `null` values and the full precision of timestamps. Append each tool result with the matching `call_id`. Keep the same tools and reasoning settings on the next request.
+
+Returning a tool result doesn't renew the deadline. If the deadline passes while your tool runs, the continuation returns HTTP 400 or a `response.failed` event on an open stream. To renew, append this item immediately after the tool result and resend the history:
+
+```json
+{
+  "type": "configuration_update",
+  "reasoning": { "experimental": { "persistent": { "deadline": "24h" } } }
+}
+```
+
+A renewal returns `reason: "updated"`. A new user turn after a final answer returns `reason: "turn_start"`. After compaction, `activated` can repeat without extending the deadline. Compare the UTC timestamps rather than resetting your timer.
+
+OpenAI checks the deadline before each model step. A step that started before the deadline can still finish with `status: "completed"`. If the model needs another step, look for `status: "incomplete"` or the `response.incomplete` streaming event with `incomplete_details.reason: "reasoning_deadline_exceeded"`. To continue, append the returned output and the renewal item to your history.
+
+Don't execute a `function_call` with `status: "incomplete"`. Its arguments may be partial even if you received `response.output_item.done`. Replay the call unchanged and append a `function_call_output` with the same `call_id` and an explanation such as `"Not executed: incomplete arguments."` before any renewal. OpenAI requires a matching output even for an incomplete call.
+
+If a connection drops, replay from your last complete response. Save tool results by `call_id` so you don't repeat an external action. OpenRouter doesn't support background polling or `previous_response_id` for recovery.
 
 ## Safety Policy Blocks
 
