@@ -38,7 +38,7 @@ When two sources set the same key, Ori uses the first one in this list:
 
 For a harness's own settings, this order picks the value Ori passes to the harness. The harness's own rules then decide whether a person can still change it. For example, Pi lets a project's `.pi/settings.json` override `pi.defaultThinkingLevel`. Some harness settings reach the harness only as launch arguments: `codex.sandbox_mode` applies to `ori codex`, not to the Codex app or to plain `codex` after `ori harness setup codex`.
 
-The model lists (`ORI_MODELS`, `ORI_CLAUDE_MODELS`, `ORI_CODEX_MODELS`) pick from the models the OpenRouter key can use. A per-app list overrides `ORI_MODELS` for that app, and Ori skips any listed model the key can't use.
+The model lists (`ORI_MODELS`, `ORI_CLAUDE_MODELS`, `ORI_CODEX_MODELS`) pick from the models the OpenRouter key can use. A per-app list narrows `ORI_MODELS` for that app, and Ori skips any listed model the key can't use. Keeping a per-app list or workspace Guardrails preserves server-side filtering for that app on OpenRouter.
 
 The sign-in restrictions are an exception: the required organization, workspace and region, and the key limit and its reset. When MDM and the machine file set different values for one of them, Ori doesn't pick one. It treats the difference as a policy conflict and refuses the commands that need an OpenRouter key until the two agree. If you set the key limit reset on the machine, set the key limit there too: a reset with no limit makes the policy unusable, and every sign-in under it is refused.
 
@@ -48,7 +48,7 @@ A few settings skip some of these sources. [Which source wins](/guides/ori/confi
 
 ## Every setting
 
-These 332 settings come from the settings catalog of ori 0.17.6, the same list the Managed Machines page saves.
+These 332 settings are the same list the Managed Machines page saves. Newer keys such as `ORI_MODELS` take effect once machines run an ori version that reads them.
 
 The **Read by** column names the Apps that read each key:
 
