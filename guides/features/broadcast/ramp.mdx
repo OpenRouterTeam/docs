@@ -81,7 +81,8 @@ Ramp receives traces via the OpenTelemetry Protocol (OTLP). Each trace includes:
 - **Cost information**: The total cost of the request
 - **Timing**: Request start time, end time, and latency metrics
 - **Model information**: The model slug and provider name used for the request
-- **Request and response content**: The input messages and model output (unless [Privacy Mode](#privacy-mode) is enabled)
+
+Ramp does not receive the request messages or model output (`span.input`, `span.output`, `gen_ai.prompt`, or `gen_ai.completion`), because it reads only usage and cost. Provider error text is still sent unless [Privacy Mode](#privacy-mode) is enabled.
 
 ## Custom Metadata
 
@@ -124,4 +125,4 @@ Custom metadata from the `trace` field is sent as span attributes in the OTLP pa
 
 ## Privacy Mode
 
-When [Privacy Mode](/guides/features/broadcast#privacy-mode) is enabled for this destination, prompt and completion content and provider error text are excluded from traces. All other trace data (token usage, costs, timing, model information, and custom metadata) is still sent normally. See [Privacy Mode](/guides/features/broadcast#privacy-mode) for details.
+Ramp never receives the request messages or model output. When [Privacy Mode](/guides/features/broadcast#privacy-mode) is enabled for this destination, provider error text is also excluded from traces. All other trace data (token usage, costs, timing, model information, and custom metadata) is still sent normally. Raw provider usage is replaced with `null` and reported as `privacy_mode`, because a provider's usage object can contain arbitrary future fields. See [Privacy Mode](/guides/features/broadcast#privacy-mode) for details.
