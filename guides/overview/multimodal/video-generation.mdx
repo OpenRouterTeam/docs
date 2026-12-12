@@ -162,7 +162,7 @@ The response returns a `data` array where each model includes:
 | `supported_sizes` | List of supported pixel dimensions (e.g., `1280x720`) |
 | `supported_frame_images` | Frame positions advertised for `frame_images` (`first_frame`, `last_frame`), or `null` if none are advertised |
 | `supported_tasks` | `task` values the model accepts (`generate`, `edit`, `extend`), or `null` if it only generates |
-| `generate_audio` | The serving endpoint's default for the `generate_audio` request parameter, or `null` if not declared. `false` means audio is off by default, not necessarily unsupported |
+| `generate_audio` | See [Parameter support by model](/api_reference/videos#parameter-support-by-model). |
 | `seed` | Whether the endpoint declares support for a `seed` for reproducible output, or `null` if not declared (not an explicit no) |
 | `upscale_factor` | Advertised range for the `upscale_factor` request parameter as `min` and `max`, either of which can be `null` for no bound on that side; `null` if no factor range is advertised (some models upscale by target resolution instead) |
 | `creativity` | Supported `creativity` levels (upscaling models), or `null` |
@@ -452,7 +452,7 @@ Send this JSON body to `POST /api/v1/videos`, replacing the example URL with you
 | `size` | string | No | Exact pixel dimensions in `WIDTHxHEIGHT` format (e.g., `1280x720`). Interchangeable with `resolution` + `aspect_ratio` |
 | `frame_images` | array | No | Images for first/last frames (image-to-video). Each `url` is a public `https://` URL or a base64 data URL |
 | `input_references` | array | For video upscaling | Reference assets for generation, such as images for style guidance. For upscaling, provide the source video as a `video_url` entry. Each `url` must be a public `https://` URL; images also accept base64 data URLs, and video or audio data URLs work only on [a few models](/api_reference/videos#reference-urls) |
-| `generate_audio` | boolean | No | Whether to generate audio alongside the video. When omitted, the serving endpoint's default applies (see `generate_audio` in the models endpoint), which can be `false` |
+| `generate_audio` | boolean | No | Whether to generate audio alongside the video. See [Parameter support by model](/api_reference/videos#parameter-support-by-model) and the [request schema](/api/api-reference/video-generation/submit-a-video-generation-request). |
 | `seed` | integer | No | Seed for deterministic generation (not guaranteed by all providers) |
 | `callback_url` | string | No | URL to receive a webhook notification when the job completes. Overrides the workspace-level default callback URL if set. Must be HTTPS |
 | `previous_job_id` | string | No | ID of a completed video job to edit or extend. The new job runs on the same model and endpoint as the previous one. Only models that support continuation accept it. The API checks that the job belongs to your account, not to the request's `user`, so if you share one OpenRouter account across end users, verify that the signed-in user owns the job before forwarding a client-supplied ID |
