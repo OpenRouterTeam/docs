@@ -34,7 +34,7 @@ The Batch API takes thousands of requests in one call, runs them in the backgrou
 |------|---------|
 | Price | Typically 50% of the sync per-token price. Each model page shows its batch price. |
 | Models | Models with a batch variant. [Browse batch models](https://openrouter.ai/models?variant=batch). |
-| Endpoints | `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, `/v1/embeddings`, `/v1/images/generations` |
+| Endpoints | See the [`endpoint` field in the quickstart](/batch-quickstart#build-the-batch). |
 | Size | Up to 200 MB per batch, with a cap on the number of requests. See [Limits](#limits). One model and one endpoint per batch. |
 | Turnaround | Within 24 hours on most providers. Google Vertex can take up to 96 hours. Most batches finish in minutes. |
 | Input | Requests go inline in the JSON body. There is no JSONL file to upload. |
@@ -210,7 +210,9 @@ Before OpenRouter accepts a batch, it estimates the cost. If the estimate is mor
 | Cancel a batch other than an OpenAI batch or Google Vertex batch job, or in an organization without [cancellation](/batch-quickstart#cancel-the-batch) enabled | Wait for the batch to finish, then [delete it](/batch-quickstart#delete-the-batch). |
 | Results from a cancelled batch on a provider other than OpenAI | OpenRouter returns no results, including for requests that finished before the cancellation. The provider still charges for those requests. |
 | Audio output, and image edits or `input_references` on the Images API | Use the sync API. For prompt-only image generation in a batch, use [the image generation endpoint](/batch-quickstart#image-generation). |
-| Base64 images, audio input, and video other than YouTube | Send public image URLs, or use the sync API. See [Images and files](/batch-quickstart#add-images-and-files). |
+| Base64 images and video other than YouTube | Send public image URLs, or use the sync API. See [Images and files](/batch-quickstart#add-images-and-files). |
+| `input_audio` message parts in Chat Completions batches | Use the sync API. See [Images and files](/batch-quickstart#add-images-and-files) for the separate Google Vertex BYOK file option. |
+| Inline audio in transcription batches | Send a public audio URL for [batch audio transcriptions](/batch-quickstart#audio-transcriptions), or use the sync API for inline audio. |
 | OpenRouter web search (`:online`, the `web` plugin) | Use the provider's own search tool on a model that supports it. |
 | Zero Data Retention | Use the sync API. Batch keeps data for 30 days, so it cannot run when your privacy settings require ZDR for the model's provider. |
 | Provider `order` and `sort` | Use `provider.only` to choose providers. See [Choose a provider](/batch-quickstart#choose-a-provider). |
