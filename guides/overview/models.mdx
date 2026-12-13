@@ -656,7 +656,7 @@ Some endpoints charge different rates under certain conditions. Examples include
 }
 ```
 
-An entry applies when all of its condition fields match the request. When multiple entries apply, later entries win per key. Price keys absent from an entry inherit the base price. The top-level pricing keys always reflect the price that applies to a request under default conditions; `overrides` carries the conditional exceptions.
+An entry applies when all of its condition fields match the request. When multiple entries apply, entries without `min_prompt_tokens` apply in order, then only the applicable entry with the highest `min_prompt_tokens` applies. Price keys absent from an entry inherit the base price. The top-level pricing keys always reflect the price that applies to a request under default conditions; `overrides` carries the conditional exceptions.
 
 For example, a model that charges \$2.50/M input tokens normally and \$5/M beyond 200K prompt tokens:
 
