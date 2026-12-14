@@ -1,0 +1,543 @@
+---
+publish: true
+title: Build Your Own 2D Game with Gemini 4 Neon, Nano Banana 3, Lyria 3, and Qwen TTS
+sidebarTitle: 2D Game Generator
+description: Chain four OpenRouter models to plan a 2D game, generate transparent sprites and parallax layers, and produce looping music and voice lines
+seoTitle: 'Build Your Own 2D Game with Gemini 4 Neon, Nano Banana 3, Lyria 3, and Qwen TTS | OpenRouter Cookbook'
+og:site_name: OpenRouter Documentation
+og:title: 'Build Your Own 2D Game with Gemini 4 Neon, Nano Banana 3, Lyria 3, and Qwen TTS - OpenRouter Cookbook'
+og:description: 'Use Gemini 4 Neon, Nano Banana 3, Lyria 3, and Qwen TTS through one OpenRouter API key to generate a playable 2D game asset pack from a single prompt.'
+og:image: https://openrouter.ai/dynamic-og?title=Build%20Your%20Own%202D%20Game%20with%20Gemini%204%20Neon%2C%20Nano%20Banana%203%2C%20Lyria%203%2C%20and%20Qwen%20TTS&description=Four%20models%2C%20transparent%20sprites%2C%20parallax%20layers%2C%20and%20audio
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: gamepad
+models:
+  - google/gemini-4-neon
+  - google/gemini-nano-banana-3
+  - google/lyria-3-clip-preview
+  - qwen/qwen-audio-3.1-tts-flash
+---
+
+Use this guide when you want to turn a one-sentence game pitch into a complete 2D asset pack with transparent sprites, style-matched parallax layers, looping music, and voice lines through one OpenRouter API key.
+
+## What you're building
+
+<Frame caption="A one-sentence prompt turned into a playable 2D runner with three parallax layers, four-pose animated hero sprites, live single-asset editing, looping music, and announcer audio. 39 seconds.">
+  <video
+    controls
+    playsInline
+    preload="none"
+    poster="/assets/cookbook/gaming/2d-game-generator/demo-poster.jpg"
+    className="w-full aspect-video rounded-xl"
+    src="/assets/cookbook/gaming/2d-game-generator/demo.mp4"
+  ></video>
+</Frame>
+
+<Accordion title="What happens in the video">
+- Enter a single-sentence game concept to kick off the pipeline.
+- Generate three horizontal parallax layers and a four-pose animated hero sprite sheet.
+- Play the 2D side-scrolling runner with looping arcade music and an announcer callout.
+- Click the hero tile to recolor the jacket in place with Nano Banana 3 and swap the edited sprite directly into the live game.
+</Accordion>
+
+You will build a single script (`generate-game.mts`) that chains four models: Gemini 4 Neon writes a strict JSON game spec, Nano Banana 3 renders transparent RGBA sprites, parallax layers, and reference-locked edits, Lyria 3 streams an instrumental soundtrack, and Qwen TTS records the announcer line. You can also test the full browser game wrapper in [OpenRouter Labs](https://openrouter.ai/labs/game-generator).
+
+## Run this with your agent
+
+Want your agent to build this for you? Give it this page and describe the game you want.
+
+<Prompt
+  description="Give this cookbook to your agent and describe the 2D game you want"
+  actions={["copy"]}
+>
+Follow https://openrouter.ai/docs/cookbook/gaming/2d-game-generator.md to build a playable 2D HTML5 Canvas runner from my game idea: "[DESCRIBE YOUR GAME IN ONE SENTENCE]".
+
+1. Verify that `OPENROUTER_API_KEY` is exported in my shell before generating anything (connecting the OpenRouter MCP server at https://mcp.openrouter.ai/mcp is optional for checking models and credits while you build, but `generate-game.mts` requires `OPENROUTER_API_KEY` directly for structured outputs, streaming audio, and TTS).
+2. Generate the structured GameSpec with `google/gemini-4-neon` first, print the title, palette, and prompts, and pause so I can approve the art direction before generating images.
+3. Generate the 3 reference-locked parallax layers and transparent RGBA hero poses, hazard, and collectible with `google/gemini-nano-banana-3`, then pause so I can inspect the PNGs in `game-assets/`.
+4. Generate the looping soundtrack with `google/lyria-3-clip-preview` and the announcer MP3 with `qwen/qwen-audio-3.1-tts-flash`.
+5. Wire all 12 assets into a local HTML5 Canvas playable runner, start a local server, and verify in a headless browser that every PNG has valid dimensions, transparent layers have non-opaque alpha pixels, and audio loads without console errors.
+</Prompt>
+
+<Visibility for="agents">
+Agent execution rules for this cookbook:
+
+- Pass `layer-0-sky.png` (`skyUrl`) as an `image_url` reference when generating `layer-1-midground.png`, `layer-2-foreground.png`, `hazard.png`, and `collectible.png` so lighting and palette stay locked.
+- Pass `hero-idle.png` (`heroIdleUrl`) as an `image_url` reference when generating `hero-run.png`, `hero-jump.png`, `hero-dash.png`, and any targeted sprite edits so character proportions and colors do not drift.
+- Set `image_config.background = "transparent"` and `modalities: ["image", "text"]` on `google/gemini-nano-banana-3` for foreground layers and sprites. Never write "checkerboard", "alpha grid", or "white background" in prompts for transparent assets, or the model will paint literal grid squares into the RGB pixels.
+- Call `google/lyria-3-clip-preview` with `stream: true` and `modalities: ["audio", "text"]`. Decode each SSE `delta.audio.data` base64 string to bytes with `Buffer.from(b64, "base64")` independently before calling `Buffer.concat`. Concatenating raw base64 strings across chunks corrupts the audio stream at padding boundaries.
+- Use a `_v3.1` voice ID such as `Eric_v3.1` or `Emily_v3.1` with `qwen/qwen-audio-3.1-tts-flash` on `/api/v1/audio/speech`.
+
+Done when:
+- All 10 PNGs and 2 MP3s exist in `game-assets/` and are non-empty.
+- `hero-idle.png`, `hero-run.png`, `hero-jump.png`, `hero-dash.png`, `layer-1-midground.png`, and `layer-2-foreground.png` contain RGBA channels with transparent background pixels (`alpha === 0`).
+- `bgm.mp3` and `announcer.mp3` decode cleanly in an `<audio>` element or `ffprobe`.
+</Visibility>
+
+## Before you start
+
+You need:
+
+- An OpenRouter account with `OPENROUTER_API_KEY` exported in your shell (required for running `generate-game.mts`, since the script uses structured outputs, streaming audio, and `/api/v1/audio/speech` directly).
+- Node.js 20+ or Bun (and optionally an MCP-compatible coding agent such as Claude Code, Cursor, Codex CLI, or OpenCode).
+
+This pipeline calls four models. Check each model page for token, image, and audio pricing:
+
+- `google/gemini-4-neon`: [Gemini 4 Neon](https://openrouter.ai/google/gemini-4-neon) using [Structured Outputs](/guides/features/structured-outputs) for the game design spec.
+- `google/gemini-nano-banana-3`: [Nano Banana 3](https://openrouter.ai/google/gemini-nano-banana-3) using [Image Generation](/guides/overview/multimodal/image-generation) for native RGBA sprites, parallax layers, and targeted edits.
+- `google/lyria-3-clip-preview`: [Lyria 3 Clip Preview](https://openrouter.ai/google/lyria-3-clip-preview) for streaming instrumental game music.
+- `qwen/qwen-audio-3.1-tts-flash`: [Qwen-Audio-3.1-TTS Flash](https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash) using [Text-to-Speech](/guides/overview/multimodal/tts) for announcer voice lines.
+
+## Step 1: Set your OpenRouter API key (and optionally connect MCP)
+
+Create an API key at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) and export it in your shell before running the script:
+
+```bash title="Export API key" lines
+export OPENROUTER_API_KEY="sk-or-..."
+```
+
+**Optional:** If you want your coding agent to inspect live OpenRouter models, pricing, or your credit balance from your editor while you build, you can also register the hosted [OpenRouter MCP server](/guides/overview/mcp-server). Note that MCP sign-in does not replace `OPENROUTER_API_KEY` for this recipe, because `generate-game.mts` calls the OpenRouter API directly for structured outputs, streaming Lyria audio, and TTS.
+
+```bash title="Claude Code (optional)" lines
+claude mcp add --transport http openrouter https://mcp.openrouter.ai/mcp
+claude mcp login openrouter
+```
+
+```bash title="Codex CLI (optional)" lines
+codex mcp add openrouter --url https://mcp.openrouter.ai/mcp
+codex mcp login openrouter
+```
+
+**Expected result:** Running `echo "${OPENROUTER_API_KEY:+configured}"` prints `configured`.
+
+## Step 2: Plan the game spec
+
+Create a project folder (`mkdir 2d-game-generator && cd 2d-game-generator`) and start `generate-game.mts` (using `.mts` so Node.js 20+ runs it as ESM with top-level `await`) by calling `google/gemini-4-neon` with `response_format` set to a strict JSON schema. Having one planner model write every visual and audio prompt keeps the palette, era, and lighting consistent across downstream calls. Tell the planner to describe only the subject for transparent layers and sprites so scenery does not bleed into cutouts.
+
+Add this setup and Step 2 block to `generate-game.mts`:
+
+```ts expandable lines
+import { mkdir, writeFile } from "node:fs/promises";
+
+const apiKey = process.env.OPENROUTER_API_KEY;
+if (!apiKey) {
+  throw new Error("Set OPENROUTER_API_KEY first.");
+}
+
+const HEADERS = {
+  Authorization: `Bearer ${apiKey}`,
+  "Content-Type": "application/json",
+};
+
+const OUT_DIR = "game-assets";
+await mkdir(OUT_DIR, { recursive: true });
+
+// Step 1: Plan the game spec with structured outputs
+type GameSpec = {
+  title: string;
+  tagline: string;
+  skyPrompt: string;
+  midgroundPrompt: string;
+  foregroundPrompt: string;
+  heroPrompt: string;
+  hazardPrompt: string;
+  collectiblePrompt: string;
+  musicPrompt: string;
+  announcerStartLine: string;
+};
+
+const concept =
+  "A clockwork courier sprinting across rainy brass rooftops at twilight";
+
+const planResponse = await fetch(
+  "https://openrouter.ai/api/v1/chat/completions",
+  {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({
+      model: "google/gemini-4-neon",
+      messages: [
+        {
+          role: "system",
+          content:
+            "Design a cohesive 2D side-scrolling runner from the user's sentence. " +
+            "Write concise, specific visual prompts with one consistent illustrated art style and color palette. " +
+            "For transparent layers and sprites, describe only the subject with no background scenery.",
+        },
+        { role: "user", content: concept },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "game_spec",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              tagline: { type: "string" },
+              skyPrompt: { type: "string" },
+              midgroundPrompt: { type: "string" },
+              foregroundPrompt: { type: "string" },
+              heroPrompt: { type: "string" },
+              hazardPrompt: { type: "string" },
+              collectiblePrompt: { type: "string" },
+              musicPrompt: { type: "string" },
+              announcerStartLine: { type: "string" },
+            },
+            required: [
+              "title",
+              "tagline",
+              "skyPrompt",
+              "midgroundPrompt",
+              "foregroundPrompt",
+              "heroPrompt",
+              "hazardPrompt",
+              "collectiblePrompt",
+              "musicPrompt",
+              "announcerStartLine",
+            ],
+            additionalProperties: false,
+          },
+        },
+      },
+    }),
+  },
+);
+
+if (!planResponse.ok) {
+  throw new Error(`Plan failed: ${await planResponse.text()}`);
+}
+
+const planJson = await planResponse.json();
+const spec = JSON.parse(planJson.choices[0].message.content) as GameSpec;
+console.log("Step 1 - Game spec:");
+console.log(JSON.stringify({ title: spec.title, tagline: spec.tagline, announcerStartLine: spec.announcerStartLine }, null, 2));
+```
+
+```json lines
+{
+  "title": "Mainspring Express",
+  "tagline": "Beat the twilight chime across the rain-slicked brass skyline.",
+  "announcerStartLine": "Mainspring wound tight! Hit the brass roofs and outrun the storm!"
+}
+```
+
+**Expected result:** `spec` parses cleanly into all ten required string fields with no markdown fences or missing keys.
+
+## Step 3: Generate three reference-locked parallax layers
+
+Side-scrollers get depth by scrolling stacked layers at different speeds. If you generate three layers independently, their horizons and color temperatures clash. Generate the opaque `16:9` sky backdrop first, then pass its data URL as an `image_url` reference when generating the transparent midground and foreground layers in parallel.
+
+Append the `generateImage` helper and Step 3 code to `generate-game.mts`:
+
+```ts expandable lines
+// Helper for Nano Banana 3 image generation and editing
+async function generateImage(opts: {
+  prompt: string;
+  aspectRatio: "16:9" | "1:1";
+  transparent?: boolean;
+  referenceDataUrl?: string;
+}): Promise<string> {
+  const content: Array<Record<string, unknown>> = [];
+  if (opts.referenceDataUrl) {
+    content.push({
+      type: "image_url",
+      image_url: { url: opts.referenceDataUrl },
+    });
+  }
+  content.push({ type: "text", text: opts.prompt });
+
+  const imageConfig: Record<string, string> = {
+    aspect_ratio: opts.aspectRatio,
+  };
+  if (opts.transparent) {
+    imageConfig.background = "transparent";
+  }
+
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({
+      model: "google/gemini-nano-banana-3",
+      modalities: ["image", "text"],
+      image_config: imageConfig,
+      messages: [{ role: "user", content }],
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Image failed: ${await res.text()}`);
+  }
+
+  const data = await res.json();
+  const dataUrl: string | undefined =
+    data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+  if (!dataUrl) {
+    throw new Error("No image returned in response.");
+  }
+  return dataUrl;
+}
+
+async function saveDataUrl(filename: string, dataUrl: string): Promise<number> {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const buf = Buffer.from(base64, "base64");
+  await writeFile(`${OUT_DIR}/${filename}`, buf);
+  return buf.length;
+}
+
+// Step 2: Generate 3 reference-locked parallax background layers
+const skyUrl = await generateImage({
+  aspectRatio: "16:9",
+  prompt: `${spec.skyPrompt}. Seamless horizontal tileable 2D game sky backdrop, crisp illustrated style, no characters, no text.`,
+});
+
+const [midgroundUrl, foregroundUrl] = await Promise.all([
+  generateImage({
+    aspectRatio: "16:9",
+    transparent: true,
+    referenceDataUrl: skyUrl,
+    prompt: `Match the exact art style and lighting of the reference sky. Draw only the distant midground silhouettes: ${spec.midgroundPrompt}. Leave the upper sky area completely empty and transparent. No text.`,
+  }),
+  generateImage({
+    aspectRatio: "16:9",
+    transparent: true,
+    referenceDataUrl: skyUrl,
+    prompt: `Match the exact art style and lighting of the reference sky. Draw only the near foreground platform edge along the bottom third: ${spec.foregroundPrompt}. Leave the upper two-thirds completely empty and transparent. No text.`,
+  }),
+]);
+
+const skyBytes = await saveDataUrl("layer-0-sky.png", skyUrl);
+const midBytes = await saveDataUrl("layer-1-midground.png", midgroundUrl);
+const fgBytes = await saveDataUrl("layer-2-foreground.png", foregroundUrl);
+console.log(
+  `Step 2 - Parallax layers: sky=${(skyBytes / 1024).toFixed(0)}KB, midground=${(midBytes / 1024).toFixed(0)}KB, foreground=${(fgBytes / 1024).toFixed(0)}KB`,
+);
+```
+
+```text lines
+Step 2 - Parallax layers: sky=776KB, midground=1899KB, foreground=2067KB
+```
+
+**Expected result:** Three `16:9` PNGs save to `game-assets/`, where `layer-1-midground.png` and `layer-2-foreground.png` have real RGBA alpha channels so `layer-0-sky.png` shows cleanly behind them.
+
+## Step 4: Generate transparent sprites, animation frames, and targeted edits
+
+Generate the `1:1` idle hero sprite first with `background: "transparent"`. Then pass `heroIdleUrl` as `referenceDataUrl` into three parallel calls for the run, jump, and dash poses so the character keeps identical clothing, proportions, and colors across frames. In the same batch, lock the hazard and collectible sprites to `skyUrl` so world objects match the scene palette.
+
+The same reference pattern handles live asset edits: pass `heroIdleUrl` back into `generateImage` and ask for a single change (adding a crimson scarf) without regenerating the rest of the sprite.
+
+Append Step 4 to `generate-game.mts`:
+
+```ts expandable lines
+// Step 3: Generate transparent hero frames, world sprites, and a targeted edit
+const heroIdleUrl = await generateImage({
+  aspectRatio: "1:1",
+  transparent: true,
+  prompt: `${spec.heroPrompt}. Full-body 2D side-view game sprite facing right, centered, idle ready stance, crisp clean silhouette, no ground, no shadow, no text.`,
+});
+
+const [heroRunUrl, heroJumpUrl, heroDashUrl, hazardUrl, collectibleUrl] =
+  await Promise.all([
+    generateImage({
+      aspectRatio: "1:1",
+      transparent: true,
+      referenceDataUrl: heroIdleUrl,
+      prompt:
+        "Keep this exact character design, outfit, colors, and proportions. Change only the pose to a mid-stride forward running pose facing right. Centered, no ground, no text.",
+    }),
+    generateImage({
+      aspectRatio: "1:1",
+      transparent: true,
+      referenceDataUrl: heroIdleUrl,
+      prompt:
+        "Keep this exact character design, outfit, colors, and proportions. Change only the pose to an airborne upward jump pose facing right. Centered, no ground, no text.",
+    }),
+    generateImage({
+      aspectRatio: "1:1",
+      transparent: true,
+      referenceDataUrl: heroIdleUrl,
+      prompt:
+        "Keep this exact character design, outfit, colors, and proportions. Change only the pose to a low forward speed-dash pose facing right with motion energy. Centered, no ground, no text.",
+    }),
+    generateImage({
+      aspectRatio: "1:1",
+      transparent: true,
+      referenceDataUrl: skyUrl,
+      prompt: `Match the art style of the reference scene. Draw a single 2D game obstacle sprite: ${spec.hazardPrompt}. Centered, crisp silhouette, no ground, no text.`,
+    }),
+    generateImage({
+      aspectRatio: "1:1",
+      transparent: true,
+      referenceDataUrl: skyUrl,
+      prompt: `Match the art style of the reference scene. Draw a single 2D game collectible icon sprite: ${spec.collectiblePrompt}. Centered, bright readable silhouette, no ground, no text.`,
+    }),
+  ]);
+
+// Save the six core sprites before running the targeted edit so a transient edit failure never discards them
+const spriteSizes: Record<string, number> = {
+  idle: await saveDataUrl("hero-idle.png", heroIdleUrl),
+  run: await saveDataUrl("hero-run.png", heroRunUrl),
+  jump: await saveDataUrl("hero-jump.png", heroJumpUrl),
+  dash: await saveDataUrl("hero-dash.png", heroDashUrl),
+  hazard: await saveDataUrl("hazard.png", hazardUrl),
+  collectible: await saveDataUrl("collectible.png", collectibleUrl),
+};
+
+// Targeted edit: swap one detail on the existing hero sprite
+const heroEditedUrl = await generateImage({
+  aspectRatio: "1:1",
+  transparent: true,
+  referenceDataUrl: heroIdleUrl,
+  prompt:
+    "Keep the exact character, pose, and art style unchanged. Add a bright crimson scarf streaming behind the character's neck.",
+});
+spriteSizes.edited = await saveDataUrl("hero-edited.png", heroEditedUrl);
+console.log(
+  "Step 3 - Sprites (KB):",
+  Object.fromEntries(
+    Object.entries(spriteSizes).map(([k, v]) => [k, Math.round(v / 1024)]),
+  ),
+);
+```
+
+```text lines
+Step 3 - Sprites (KB): { idle: 1773, run: 1864, jump: 1844, dash: 1890, edited: 2490, hazard: 2052, collectible: 2447 }
+```
+
+**Expected result:** Seven `1:1` RGBA PNG sprites land in `game-assets/` with clean alpha cutouts, matching character proportions across poses, and a crimson scarf added on `hero-edited.png`.
+
+## Step 5: Generate looping music and announcer voice lines
+
+Finish the asset pack by running music and speech generation in parallel. `google/lyria-3-clip-preview` streams audio over `/api/v1/chat/completions` when `stream: true` and `modalities: ["audio", "text"]` are set. Decode each SSE `delta.audio.data` chunk to a `Buffer` right away before concatenating bytes at the end.
+
+For the announcer voice, send `spec.announcerStartLine` to `/api/v1/audio/speech` using `qwen/qwen-audio-3.1-tts-flash` and `Eric_v3.1`.
+
+Append Step 5 to `generate-game.mts` and run the complete script:
+
+```ts expandable lines
+// Step 4: Generate looping BGM (Lyria 3 SSE) and announcer voice (Qwen TTS) in parallel
+async function generateBgm(musicPrompt: string): Promise<Buffer> {
+  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({
+      model: "google/lyria-3-clip-preview",
+      modalities: ["audio", "text"],
+      stream: true,
+      messages: [
+        {
+          role: "user",
+          content: `Create an instrumental looping 2D arcade game soundtrack: ${musicPrompt}. No vocals, energetic steady tempo.`,
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok || !res.body) {
+    throw new Error(`BGM failed: ${await res.text()}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  const audioChunks: Buffer[] = [];
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+
+    for (const line of lines) {
+      if (!line.startsWith("data: ")) continue;
+      const payload = line.slice(6).trim();
+      if (!payload || payload === "[DONE]") continue;
+      const chunk = JSON.parse(payload);
+      if (chunk.error || chunk.choices?.[0]?.finish_reason === "error") {
+        await reader.cancel();
+        throw new Error(
+          `BGM stream error: ${chunk.error?.message ?? "provider returned finish_reason=error"}`,
+        );
+      }
+      const b64 = chunk.choices?.[0]?.delta?.audio?.data;
+      if (typeof b64 === "string" && b64.length > 0) {
+        // Decode each base64 chunk independently to avoid mid-stream padding corruption
+        audioChunks.push(Buffer.from(b64, "base64"));
+      }
+    }
+  }
+
+  if (audioChunks.length === 0) {
+    throw new Error("BGM stream ended without audio data.");
+  }
+
+  return Buffer.concat(audioChunks);
+}
+
+async function generateAnnouncer(text: string): Promise<Buffer> {
+  const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+    method: "POST",
+    headers: HEADERS,
+    body: JSON.stringify({
+      model: "qwen/qwen-audio-3.1-tts-flash",
+      input: text,
+      voice: "Eric_v3.1",
+      response_format: "mp3",
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`TTS failed: ${await res.text()}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
+const [bgmBuf, announcerBuf] = await Promise.all([
+  generateBgm(spec.musicPrompt),
+  generateAnnouncer(spec.announcerStartLine),
+]);
+
+await writeFile(`${OUT_DIR}/bgm.mp3`, bgmBuf);
+await writeFile(`${OUT_DIR}/announcer.mp3`, announcerBuf);
+console.log(
+  `Step 4 - Audio: bgm.mp3=${(bgmBuf.length / 1024).toFixed(0)}KB, announcer.mp3=${(announcerBuf.length / 1024).toFixed(0)}KB`,
+);
+```
+
+Run the script with Node.js (via `tsx`) or Bun:
+
+```bash lines
+npx tsx generate-game.mts
+# or: bun run generate-game.mts
+```
+
+```text lines
+Step 4 - Audio: bgm.mp3=729KB, announcer.mp3=90KB
+```
+
+**Expected result:** `bgm.mp3` and `announcer.mp3` write to `game-assets/` and play cleanly without glitches or truncation.
+
+## Troubleshooting
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `Audio output requires stream: true` | `google/lyria-3-clip-preview` called without streaming enabled | Set `stream: true` and read base64 audio chunks from `delta.audio.data` |
+| `Invalid option: expected one of "auto"\|"transparent"\|"opaque"` | `image_config.background` has an unsupported value | Set `background` to `"transparent"`, `"opaque"`, or `"auto"` |
+| `No image returned in response.` | `modalities: ["image", "text"]` was omitted on `google/gemini-nano-banana-3`, so the model returned text only | Pass `modalities: ["image", "text"]` in the request body |
+| `InvalidParameter: [cosyvoice:]Engine error [411]: TTS speak operation failed` | Unsupported voice name sent to `qwen/qwen-audio-3.1-tts-flash` | Pick a voice ending in `_v3.1` (such as `Eric_v3.1` or `Emily_v3.1`) from `supported_voices` in the [models API](https://openrouter.ai/api/v1/models?output_modalities=speech) |
+
+## Check your work
+
+Verify that `game-assets/` contains all 12 generated files:
+
+- **Parallax layers (3):** `layer-0-sky.png` (opaque RGB), `layer-1-midground.png` (RGBA), `layer-2-foreground.png` (RGBA).
+- **Sprites (7):** `hero-idle.png`, `hero-run.png`, `hero-jump.png`, `hero-dash.png`, `hero-edited.png`, `hazard.png`, `collectible.png` (all RGBA).
+- **Audio (2):** `bgm.mp3` and `announcer.mp3`.
+
+Confirm that the nine transparent assets actually contain transparent background pixels (`alpha === 0`, not just an opaque RGBA channel) by inspecting them over a contrasting canvas background or checking pixel alpha values, and open `bgm.mp3` and `announcer.mp3` in any media player to confirm clean playback. Load the generated files from `game-assets/` into your own HTML5 Canvas runner, or try a separate live browser demo of this same four-model pipeline in [OpenRouter Labs](https://openrouter.ai/labs/game-generator).
