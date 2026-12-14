@@ -36,7 +36,7 @@ Prerequisites:
 - You've configured `OPENROUTER_API_KEY`.
 - You have `@openrouter/sdk` installed.
 - You've typed `process.env` through your runtime's type definitions.
-- Keep the [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request) open for the verification endpoint.
+- Keep the [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request) open for the verification endpoint.
 </Tip>
 
 ## 1. Draft with the cheap model
@@ -282,7 +282,7 @@ Every tier is paid. The cost per question is your cheap draft plus one Jev check
 
 The state object has three fields: `help_center_excerpts`, `customer_question`, and `assistant_answer`. The one choice question has three labels. `supported` means the draft addresses the question and every fact, number, and policy in it appears in the excerpts. `unsupported` means the draft states something the excerpts don't contain or contradict, or answers a different question. `declined` means the draft says the excerpts don't cover the question and adds no facts of its own.
 
-The Decisions API is at `https://openrouter.ai/api/alpha/decisions`, outside the `/api/v1` prefix the Responses client uses. Use a separate OpenRouter instance with `serverURL` set to `https://openrouter.ai`, since the default SDK base URL doesn't work for this path. `verifyAnswer` returns a verdict: the chosen label, a confidence number, and an object with a probability per label.
+The Decisions API is at `https://openrouter.ai/api/v1/decisions`. `verifyAnswer` returns a verdict: the chosen label, a confidence number, and an object with a probability per label.
 
 <CodeGroup>
 
@@ -298,7 +298,7 @@ function isLabel(choice: string): choice is Verdict['choice'] {
 }
 
 async function verifyAnswer(question: string, excerpts: string[], answer: string): Promise<Verdict> {
-  const res = await fetch('https://openrouter.ai/api/alpha/decisions', {
+  const res = await fetch('https://openrouter.ai/api/v1/decisions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -351,7 +351,7 @@ import requests
 
 def verify_answer(question, excerpts, answer):
     response = requests.post(
-        "https://openrouter.ai/api/alpha/decisions",
+        "https://openrouter.ai/api/v1/decisions",
         headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
         timeout=60,
         json={
@@ -426,7 +426,7 @@ func verifyAnswer(question string, excerpts []string, answer string) (Verdict, e
 			},
 		},
 	})
-	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
@@ -481,7 +481,7 @@ func main() {
 # verify_answer QUESTION EXCERPTS_JSON ANSWER prints the verdict as one line of JSON.
 verify_answer() {
   local question=$1 excerpts=$2 answer=$3 response
-  response=$(curl -fsS --max-time 60 https://openrouter.ai/api/alpha/decisions \
+  response=$(curl -fsS --max-time 60 https://openrouter.ai/api/v1/decisions \
     -H "Authorization: Bearer $OPENROUTER_API_KEY" \
     -H "Content-Type: application/json" \
     -d "$(jq -n --argjson excerpts "$excerpts" --arg question "$question" --arg answer "$answer" '{
@@ -519,7 +519,7 @@ verify_answer "$QUESTION" "$EXCERPTS" "$DRAFT" || exit 1
 ```
 
 <Info>
-**Confidence.** Confidence is Jev's probability that the chosen label is correct. It ranges from 0 to 1 and appears only with `choice` and `score` answers. `probabilities` has one value per label. The [Decisions schema](/api/api-reference/alphadecisions/submit-a-decisions-request) marks both optional, so the code above defaults a missing confidence to `0`, which fails acceptance in step 3, and a missing probabilities object to `{}`.
+**Confidence.** Confidence is Jev's probability that the chosen label is correct. It ranges from 0 to 1 and appears only with `choice` and `score` answers. `probabilities` has one value per label. The [Decisions schema](/api/api-reference/decisions/submit-a-decisions-request) marks both optional, so the code above defaults a missing confidence to `0`, which fails acceptance in step 3, and a missing probabilities object to `{}`.
 </Info>
 
 ## 3. Route on the verdict
@@ -787,7 +787,7 @@ Another thing `supported` requires is that the answer addresses `customer_questi
 The following are things to check about the behavior you've implemented.
 
 - **Decisions response.** `answers.support.type` equals `'choice'`, `answers.support.choice` is one of `'supported'`, `'unsupported'`, or `'declined'`, `confidence` is between 0 and 1, and `probabilities` has one entry per label, including labels at 0.
-- **Endpoint.** Requests from the `decisions` client reach `https://openrouter.ai/api/alpha/decisions`. A client without `serverURL` gets a 404 for this call.
+- **Endpoint.** Verification requests reach `https://openrouter.ai/api/v1/decisions`.
 - **Routing.** A `supported` draft at or above `ACCEPT_CONFIDENCE` returns `route: 'send'` with one verdict entry and `model` equal to `DRAFT_MODEL`.
 - **Declined.** A `declined` draft returns `route: 'handoff'` with one verdict entry and no call to `ESCALATION_MODEL`.
 - **Escalation.** A wrong draft returns `choice: 'unsupported'`, and the result then has two verdict entries and `model` equal to `ESCALATION_MODEL`.
@@ -798,7 +798,7 @@ The following are things to check about the behavior you've implemented.
 
 Here are a few things you can try next:
 
-- [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request)
+- [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request)
 - [Gate Agent Tool Calls with Jev](/cookbook/building-agents/gate-tool-calls-with-jev) to apply the same approve, block, or review pattern to agent tool calls
 - [Classify and Tag Text at Scale with Jev](/cookbook/evaluate-and-optimize/jev-classification) to run `choice` and `noul` questions over a batch and pick thresholds from labeled data
 - [Jev SDK for TypeScript and Python](/guides/community/typesafe-sdk) to call Jev through the TypeSafe SDK

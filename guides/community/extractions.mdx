@@ -2,7 +2,7 @@
 publish: true
 title: 'Extractions API: Typed Fields from Text, Images, and PDFs'
 sidebarTitle: Extractions API
-description: Pull typed fields (text, numbers, dates, lists, estimates, forecasts) out of text, images, and PDFs with the alpha /api/alpha/extractions route. Request shape, field types, assets, provider options, and per-model limits.
+description: Pull typed fields (text, numbers, dates, lists, estimates, forecasts) out of text, images, and PDFs with value questions on POST /api/v1/decisions. Request shape, question types, assets, provider options, and per-model limits.
 seoTitle: 'Extractions API | Typed Fields from Text, Images, and PDFs on OpenRouter'
 og:site_name: OpenRouter Documentation
 og:title: 'Extractions API - Typed Fields from Text, Images, and PDFs on OpenRouter'
@@ -32,31 +32,29 @@ retiredModels:
 import ExtractionsFieldTypes from '/snippets/exports/ExtractionsFieldTypes.mdx';
 
 <Note>
-  [`POST /api/v1/decisions`](/guides/features/decisions-v1) serves every field type on this page as a question type (`extract_text`, `multi_extract_text`, `extract_forecast`, and so on), alongside Decisions questions in the same request. See [Migrating from the alpha routes](/guides/features/decisions-v1#migrating-from-the-alpha-routes). This route keeps working.
+  This page covers the value questions (`extract_*` and `multi_extract_*`) of [`POST /api/v1/decisions`](/guides/features/decisions) model by model. The alpha `POST /api/alpha/extractions` route still works; to move a request off it, see [Migrating from the alpha routes](/guides/features/decisions#migrating-from-the-alpha-routes).
 </Note>
 
-`POST /api/alpha/extractions` asks an extraction model for typed fields: the invoice number in a document, the total as a number, a due date, a list of names, or an estimate with its distribution. You describe each field once in a `fields` map and get one typed answer per field back, with the probability that the text contains nothing for it.
-
-The route is alpha and its shape can change. It takes the [Decisions](/api/api-reference/alphadecisions/submit-a-decisions-request) envelope (`model`, `state`, `assets`, `provider`, `user`, `session_id`, `trace`) with a `fields` map in place of `questions`. The envelope is shared, but the specs inside it are not: a field spec is one of the types in the table below, not a Decisions question (`noul`, `choice`, `score`, `box`), so moving a request between the routes means rewriting each question as a field as well as renaming the key. A top-level `questions` field on this route fails with a `400` that says so.
+Value questions on `POST /api/v1/decisions` ask an extraction model for typed fields: the invoice number in a document, the total as a number, a due date, a list of names, or an estimate with its distribution. You describe each field once as a question in the `questions` map and get one typed answer per question back, with the probability that the text contains nothing for it. A request can mix value questions with judgment questions (`noul`, `choice`, `score`, `box`) on a model that serves both; see [Mixed requests](/guides/features/decisions#mixed-requests).
 
 ## Supported models
 
 | Model | Reads | Field types | Provider options |
 | --- | --- | --- | --- |
 | [`cloudflare/clairic`](https://openrouter.ai/cloudflare/clairic) | Text and up to 4 PNG, JPEG, or WebP images | Every type in the table below (no `null_threshold` on `list`, `estimate`, or `forecast`) | `include_quantiles`, `return_state_text` under `provider.options.cloudflare` |
-| [`inception/mercury-decide`](https://openrouter.ai/inception/mercury-decide) | Text only | `text`, and `list` with `items: "text"` | `snap_to_words`, `threshold`, `group_fields` under `provider.options.inception` |
-| [`inference-net/schematron-v2-small`](https://openrouter.ai/inference-net/schematron-v2-small), [`inference-net/schematron-v2-turbo`](https://openrouter.ai/inference-net/schematron-v2-turbo) | Text only | `text`, `number` (as stated: no `unit`), `date`, `time`, `datetime`, and `list` of `text`, `number`, or `date` items; no `null_threshold` or `reference_date` | None |
-| [`liquid/d1.2`](https://openrouter.ai/liquid/d1.2), [`liquid/d1.2-ultra`](https://openrouter.ai/liquid/d1.2-ultra) | Text, or up to 8 PNG, JPEG, or WebP images with `estimate` fields only | `text`, `number`, `date`, `list` with `items: "text"`, and `estimate` over numbers on a linear scale; no `reference_date` | None |
-| [`perplexity/pplx-decider-v1.3`](https://openrouter.ai/perplexity/pplx-decider-v1.3), [`perplexity/pplx-decider-flash-v1.3`](https://openrouter.ai/perplexity/pplx-decider-flash-v1.3) | Text only | `text`, and `list` with `items: "text"` (no `null_threshold`); no `reference_date`; up to 128 fields | None |
-| [`scaledown/extract`](https://openrouter.ai/scaledown/extract) | Text, or one PDF or image | `text`, and `list` with `items: "text"` | `threshold`, `top_n` under `provider.options.scaledown` |
+| [`inception/mercury-decide`](https://openrouter.ai/inception/mercury-decide) | Text only | `text`, and `multi_extract_text` | `snap_to_words`, `threshold`, `group_fields` under `provider.options.inception` |
+| [`inference-net/schematron-v2-small`](https://openrouter.ai/inference-net/schematron-v2-small), [`inference-net/schematron-v2-turbo`](https://openrouter.ai/inference-net/schematron-v2-turbo) | Text only | `text`, `number` (as stated: no `unit`), `date`, `time`, `datetime`, `multi_extract_text`, `multi_extract_number` and `multi_extract_date`; no `null_threshold` or `reference_date` | None |
+| [`liquid/d1.2`](https://openrouter.ai/liquid/d1.2), [`liquid/d1.2-ultra`](https://openrouter.ai/liquid/d1.2-ultra) | Text, or up to 8 PNG, JPEG, or WebP images with `estimate` fields only | `text`, `number`, `date`, `multi_extract_text`, and `estimate` over numbers on a linear scale; no `reference_date` | None |
+| [`perplexity/pplx-decider-v1.3`](https://openrouter.ai/perplexity/pplx-decider-v1.3), [`perplexity/pplx-decider-flash-v1.3`](https://openrouter.ai/perplexity/pplx-decider-flash-v1.3) | Text only | `text`, and `multi_extract_text` (no `null_threshold`); no `reference_date`; up to 128 fields | None |
+| [`scaledown/extract`](https://openrouter.ai/scaledown/extract) | Text, or one PDF or image | `text`, and `multi_extract_text` | `threshold`, `top_n` under `provider.options.scaledown` |
 
-Perplexity Decider v1.3 and Flash v1.3 serve Perplexity's `locate` capability on this route: each `text` answer is a passage from `state` with its character `span`, and each `list` answer carries one `spans` entry per item. The same models answer Decisions questions on [`/api/alpha/decisions`](/guides/community/multimodal-decisions); the URL you call picks the capability.
+Perplexity Decider v1.3 and Flash v1.3 serve Perplexity's `locate` capability for value questions: each `extract_text` answer is a passage from `state` with its character `span`, and each `multi_extract_text` answer carries one `spans` entry per item. The same models answer judgment questions too (see [Multimodal Decisions](/guides/community/multimodal-decisions)); the question type picks the capability.
 
-Liquid d1.2 and d1.2-ultra work the same way: they answer Decisions questions on [`/api/alpha/decisions`](/guides/community/multimodal-decisions) and typed fields on this route. Each `text`, `number`, and `date` answer that has a value comes with its `span` in `state`, and each `list` answer carries one `spans` entry per item. An answer whose `value` is `null` has no `span`.
+Liquid d1.2 and d1.2-ultra work the same way: they answer judgment questions and value questions on the same route. Each `extract_text`, `extract_number`, and `extract_date` answer that has a value comes with its `span` in `state`, and each `multi_extract_text` answer carries one `spans` entry per item. An answer whose `value` is `null` has no `span`.
 
 A request a model cannot serve (a `date` field on Mercury Decide, an image on a text-only model, a fifth image on Clairic) fails with a `400` from OpenRouter before anything is sent to the provider. The response `provider` field names the provider that answered.
 
-To list these models programmatically, filter the Models API by the request path they serve; `output_modalities` cannot select them because Extractions is served by text and decisions models alike:
+To list these models programmatically, filter the Models API with `endpoints=/api/alpha/extractions`, the capability filter for value models; `output_modalities` cannot select them because value questions are served by text and decisions models alike:
 
 <CodeGroup>
 
@@ -100,25 +98,25 @@ fmt.Println(string(body))
 <CodeGroup>
 
 ```bash
-curl https://openrouter.ai/api/alpha/extractions \
+curl https://openrouter.ai/api/v1/decisions \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "cloudflare/clairic",
     "state": "Invoice INV-2291 issued 2026-09-02, net 30. Contacts: Dana Ruiz, Priya Shah. Total $1080.",
-    "fields": {
-      "invoice_number": { "type": "text" },
-      "due_date": { "type": "date", "instructions": "Issue date plus the net payment days" },
-      "total": { "type": "number", "decimals": 2, "unit": "USD" },
-      "contacts": { "type": "list", "items": "text" },
-      "days_to_pay": { "type": "estimate", "min": 0, "max": 120, "step": 1 }
+    "questions": {
+      "invoice_number": { "type": "extract_text" },
+      "due_date": { "type": "extract_date", "instructions": "Issue date plus the net payment days" },
+      "total": { "type": "extract_number", "criteria": { "decimals": 2, "unit": "USD" } },
+      "contacts": { "type": "multi_extract_text" },
+      "days_to_pay": { "type": "extract_estimate", "criteria": { "min": 0, "max": 120, "step": 1 } }
     },
     "reference_date": "2026-10-28"
   }'
 ```
 
 ```typescript title="TypeScript" lines
-const response = await fetch('https://openrouter.ai/api/alpha/extractions', {
+const response = await fetch('https://openrouter.ai/api/v1/decisions', {
   method: 'POST',
   headers: {
     Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -127,12 +125,12 @@ const response = await fetch('https://openrouter.ai/api/alpha/extractions', {
   body: JSON.stringify({
     model: 'cloudflare/clairic',
     state: 'Invoice INV-2291 issued 2026-09-02, net 30. Contacts: Dana Ruiz, Priya Shah. Total $1080.',
-    fields: {
-      invoice_number: { type: 'text' },
-      due_date: { type: 'date', instructions: 'Issue date plus the net payment days' },
-      total: { type: 'number', decimals: 2, unit: 'USD' },
-      contacts: { type: 'list', items: 'text' },
-      days_to_pay: { type: 'estimate', min: 0, max: 120, step: 1 },
+    questions: {
+      invoice_number: { type: 'extract_text' },
+      due_date: { type: 'extract_date', instructions: 'Issue date plus the net payment days' },
+      total: { type: 'extract_number', criteria: { decimals: 2, unit: 'USD' } },
+      contacts: { type: 'multi_extract_text' },
+      days_to_pay: { type: 'extract_estimate', criteria: { min: 0, max: 120, step: 1 } },
     },
     reference_date: '2026-10-28',
   }),
@@ -148,7 +146,7 @@ import os
 import requests
 
 response = requests.post(
-    "https://openrouter.ai/api/alpha/extractions",
+    "https://openrouter.ai/api/v1/decisions",
     headers={
         "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
         "Content-Type": "application/json",
@@ -156,12 +154,12 @@ response = requests.post(
     json={
         "model": "cloudflare/clairic",
         "state": "Invoice INV-2291 issued 2026-09-02, net 30. Contacts: Dana Ruiz, Priya Shah. Total $1080.",
-        "fields": {
-            "invoice_number": {"type": "text"},
-            "due_date": {"type": "date", "instructions": "Issue date plus the net payment days"},
-            "total": {"type": "number", "decimals": 2, "unit": "USD"},
-            "contacts": {"type": "list", "items": "text"},
-            "days_to_pay": {"type": "estimate", "min": 0, "max": 120, "step": 1},
+        "questions": {
+            "invoice_number": {"type": "extract_text"},
+            "due_date": {"type": "extract_date", "instructions": "Issue date plus the net payment days"},
+            "total": {"type": "extract_number", "criteria": {"decimals": 2, "unit": "USD"}},
+            "contacts": {"type": "multi_extract_text"},
+            "days_to_pay": {"type": "extract_estimate", "criteria": {"min": 0, "max": 120, "step": 1}},
         },
         "reference_date": "2026-10-28",
     },
@@ -186,17 +184,17 @@ func main() {
 	payload := `{
     "model": "cloudflare/clairic",
     "state": "Invoice INV-2291 issued 2026-09-02, net 30. Contacts: Dana Ruiz, Priya Shah. Total $1080.",
-    "fields": {
-      "invoice_number": { "type": "text" },
-      "due_date": { "type": "date", "instructions": "Issue date plus the net payment days" },
-      "total": { "type": "number", "decimals": 2, "unit": "USD" },
-      "contacts": { "type": "list", "items": "text" },
-      "days_to_pay": { "type": "estimate", "min": 0, "max": 120, "step": 1 }
+    "questions": {
+      "invoice_number": { "type": "extract_text" },
+      "due_date": { "type": "extract_date", "instructions": "Issue date plus the net payment days" },
+      "total": { "type": "extract_number", "criteria": { "decimals": 2, "unit": "USD" } },
+      "contacts": { "type": "multi_extract_text" },
+      "days_to_pay": { "type": "extract_estimate", "criteria": { "min": 0, "max": 120, "step": 1 } }
     },
     "reference_date": "2026-10-28"
   }`
 
-	req, err := http.NewRequest("POST", "https://openrouter.ai/api/alpha/extractions", strings.NewReader(payload))
+	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", strings.NewReader(payload))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -220,22 +218,22 @@ func main() {
 
 </CodeGroup>
 
-The response has one answer per field, keyed by the field name:
+The response has one answer per question, keyed by the question name. This response was captured from the live API; your probabilities will differ slightly:
 
 ```json
 {
-  "id": "gen-dec-1793251006-X5e5eKGQdvR9rblyX250",
-  "model": "cloudflare/clairic",
+  "id": "gen-dec-1797281871-WNm0FV0Sw6vkKR7WQ87A",
+  "model": "cloudflare/clairic-20261029",
   "provider": "Cloudflare",
   "answers": {
-    "invoice_number": { "type": "text", "value": "INV-2291", "span": [8, 16], "guess": "INV-2291", "p_null": 3.8e-10, "confidence": 1 },
-    "due_date": { "type": "date", "value": "2026-10-02", "guess": "2026-10-02", "p_null": 1.9e-8 },
-    "total": { "type": "number", "value": 1080, "guess": 1080, "p_null": 2.3e-8, "confidence": 0.9999 },
-    "contacts": { "type": "list", "value": ["Dana Ruiz", "Priya Shah"], "spans": [[53, 62], [64, 74]], "confidence": 0.9999 },
-    "days_to_pay": { "type": "estimate", "value": 30, "mean": 29.5, "median": 30, "p10": 21, "p90": 38 }
+    "invoice_number": { "type": "extract_text", "value": "INV-2291", "span": [8, 16], "p_null": 3.5e-7, "confidence": 0.99997 },
+    "due_date": { "type": "extract_date", "value": "2026-10-02", "guess": "2026-10-02", "p_null": 0.0036, "confidence": 0.208 },
+    "total": { "type": "extract_number", "value": 1080, "span": [83, 88], "p_null": 0.0000021, "confidence": 0.99992 },
+    "contacts": { "type": "multi_extract_text", "value": ["Dana Ruiz", "Priya Shah"], "spans": [[54, 63], [65, 75]], "confidences": [0.9996, 0.9665], "p_null": 0.000085, "confidence": 0.9661 },
+    "days_to_pay": { "type": "extract_estimate", "value": 54, "mean": 54.2, "median": 56, "p10": 51, "p90": 58, "p_below": 0.000042, "p_above": 0.00016 }
   },
   "truncated": false,
-  "usage": { "input_tokens": 655, "output_tokens": 0, "cost": 0.0000655, "state_tokens": 61, "image_tokens": 0, "schema_tokens": 472, "passes": 3 }
+  "usage": { "input_tokens": 1299, "output_tokens": 37, "state_tokens": 41, "image_tokens": 0, "schema_tokens": 848, "passes": 9, "cost": 0.0001299 }
 }
 ```
 
@@ -243,20 +241,22 @@ The response has one answer per field, keyed by the field name:
 
 - `model` is a model slug from the table above.
 - `state` is the text to read from. It may be empty or omitted only when the request carries assets, which are then read without being referenced.
-- `fields` maps each field name to a typed field spec. At least one field is required. Unknown keys at the top level or inside a field are rejected with a `400`, not ignored, so a provider option in the wrong place never silently does nothing.
-- `reference_date` (`YYYY-MM-DD`) anchors dates written without a year. Models without date fields reject it.
-- `assets`, `provider`, `user`, `session_id`, and `trace` work as on `/api/alpha/decisions`; see [Assets](#assets) and [Provider options](#provider-options).
+- `questions` maps each question name to a typed question. At least one question is required. Unknown keys inside a question or its `criteria` are rejected with a `400`. Unknown top-level keys are dropped, except provider preferences sent outside `provider`, which return `400`; a provider option such as Clairic's `return_state_text` only takes effect under `provider.options.cloudflare`.
+- `reference_date` (`YYYY-MM-DD`) anchors dates written without a year. Models without date questions reject it.
+- `assets`, `provider`, `user`, `session_id`, and `trace` work as for judgment questions; see [Assets](#assets) and [Provider options](#provider-options).
 
 ## Field types
 
-Every field takes `type`, an optional `instructions` string saying what the field should contain, and an optional `null_threshold`: the probability of null above which the answer's `value` is `null` (default `0.5`). Clairic takes no `null_threshold` on a `list`, an `estimate`, or a `forecast`, and requires it above `0` elsewhere. The other keys depend on the type. A key marked `?` is optional.
+Each field type below is a question type: `text` is `extract_text`, `number` is `extract_number`, and so on for `date`, `time`, `datetime`, `duration`, `estimate` and `forecast`. A `list` is `multi_extract_text`, `multi_extract_number` or `multi_extract_date`, chosen by its `items`, which is not sent. Every key other than `type` and `instructions` goes in the question's `criteria`.
+
+Every question takes `type`, an optional `instructions` string saying what the field should contain, and an optional `criteria.null_threshold`: the probability of null above which the answer's `value` is `null` (default `0.5`). Clairic takes no `null_threshold` on a `list`, an `estimate`, or a `forecast`, and requires it above `0` elsewhere. The other keys depend on the type. A key marked `?` is optional.
 
 <ExtractionsFieldTypes />
 
 - `number` and `duration` take `unit`, `integer`, and `decimals` (0 to 6 decimal places kept in `value`). A `duration` `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, or `years`. A provider that returns durations in ISO 8601 form (Sage) has them converted to the requested unit: clock units (`seconds` to `weeks`) convert exactly among themselves, as do `months` and `years` (twelve months to the year); across that divide a month is 30 days and a year 365, so `P1Y` in `days` is `365` and `P12M` is `360`. Ask for `months` or `years` when the document states a calendar span and a precise day count matters.
 - `text`, `date`, `time`, and `datetime` take an optional `unit` label, which Clairic reads and the other models reject.
-- Liquid d1.2 and d1.2-ultra require a `null_threshold` above `0` on `text`, `number`, and `date` fields, and take none on a `list` or an `estimate`. A `list` takes only `items: "text"`, with no `unit`, `integer`, or `decimals`. An `estimate` takes numeric `min` and `max`, an optional numeric `step`, and an optional `unit`, on a linear scale only.
-- `list` takes `items`: `text`, `number`, or `date`. A list of numbers also takes `integer` and `decimals`. A list also takes an optional `unit` label, which Clairic reads and the other models reject.
+- Liquid d1.2 and d1.2-ultra require a `null_threshold` above `0` on `text`, `number`, and `date` fields, and take none on a `list` or an `estimate`. Their only list type is `multi_extract_text`, with no `unit`, `integer`, or `decimals`. An `estimate` takes numeric `min` and `max`, an optional numeric `step`, and an optional `unit`, on a linear scale only.
+- `multi_extract_text`, `multi_extract_number` and `multi_extract_date` take no `items` in `criteria`: the question type sets the item type, and `items` returns `400`. Only `multi_extract_number` takes `integer` and `decimals`. Every list type takes an optional `unit` label, which Clairic reads and the other models reject.
 - `estimate` and `forecast` take `min` and `max` (numbers, or ISO dates for date-valued estimates), an optional `step` (a positive number, in days for date estimates, or `"month"` or `"year"`), and an optional `scale` of `linear` or `log`. A `forecast` also takes `horizon` (1 to 64 steps) and `interval` (`step`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`).
 
 ## Answers
@@ -280,8 +280,8 @@ Images and PDFs go in a top-level `assets` map, each sent once and referenced by
   "assets": {
     "invoice-photo": { "format": "jpg", "data_base64": "/9j/4AAQSkZJRg..." }
   },
-  "fields": {
-    "total": { "type": "number", "decimals": 2 }
+  "questions": {
+    "total": { "type": "extract_number", "criteria": { "decimals": 2 } }
   }
 }
 ```
@@ -298,9 +298,9 @@ Images and PDFs go in a top-level `assets` map, each sent once and referenced by
     "receipt-front": { "format": "jpg", "data_base64": "/9j/4AAQSkZJRg..." },
     "receipt-back": { "format": "jpg", "data_base64": "/9j/4AAQSkZJRg..." }
   },
-  "fields": {
-    "total": { "type": "number", "decimals": 2 },
-    "return_policy": { "type": "text", "instructions": "The return policy printed on receipt-back" }
+  "questions": {
+    "total": { "type": "extract_number", "criteria": { "decimals": 2 } },
+    "return_policy": { "type": "extract_text", "instructions": "The return policy printed on receipt-back" }
   }
 }
 ```
@@ -319,6 +319,6 @@ Provider-specific knobs go under `provider.options.<provider slug>`, and each mo
 
 ## Related
 
-- [Extractions API reference](/api/api-reference/alphaextractions/submit-an-extractions-request) has the full request and response schema.
+- [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request) has the full request and response schema.
 - [Extract invoice fields with ScaleDown Extract](/cookbook/evaluate-and-optimize/extract-invoice-fields-with-scaledown) walks through the same task on the Responses API.
-- [Multimodal Decisions](/guides/community/multimodal-decisions) covers the Decisions route this one shares its envelope with.
+- [Multimodal Decisions](/guides/community/multimodal-decisions) covers the judgment questions of the same route.

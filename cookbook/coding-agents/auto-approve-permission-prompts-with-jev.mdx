@@ -213,7 +213,7 @@ async function jevApproves(state: State): Promise<boolean | undefined> {
   const asked: ReadonlyArray<keyof typeof QUESTIONS> =
     state.task === undefined ? ["reversible"] : ["reversible", "serves_task"]
   const questions = Object.fromEntries(asked.map((key) => [key, QUESTIONS[key]]))
-  const res = await fetch("https://openrouter.ai/api/alpha/decisions", {
+  const res = await fetch("https://openrouter.ai/api/v1/decisions", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -266,7 +266,7 @@ def jev_approves(state: dict) -> bool | None:
     questions = {key: QUESTIONS[key] for key in asked}
     try:
         res = requests.post(
-            "https://openrouter.ai/api/alpha/decisions",
+            "https://openrouter.ai/api/v1/decisions",
             headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
             json={"model": JEV_MODEL, "state": state, "questions": questions},
             timeout=8,
@@ -346,7 +346,7 @@ func jevApproves(state State) *bool {
 	if err != nil {
 		return nil
 	}
-	req, err := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(payload))
+	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(payload))
 	if err != nil {
 		return nil
 	}
@@ -419,7 +419,7 @@ jev_approves() {
   request=$(jq -n --arg model "$JEV_MODEL" --argjson state "$state" \
     --argjson q "$QUESTIONS" --argjson asked "$asked" \
     '{model: $model, state: $state, questions: ($q | with_entries(select(.key as $k | $asked | index($k))))}')
-  body=$(curl -sf --max-time 8 https://openrouter.ai/api/alpha/decisions \
+  body=$(curl -sf --max-time 8 https://openrouter.ai/api/v1/decisions \
     -H "Authorization: Bearer $OPENROUTER_API_KEY" \
     -H "Content-Type: application/json" \
     -d "$request") || { echo unknown; return; }
@@ -437,7 +437,7 @@ jev_approves() {
 # Ask Jev two Noul questions; approve only if both scores clear the threshold.
 APPROVE_AT=0.9
 
-response=$(curl -sSf --max-time 8 https://openrouter.ai/api/alpha/decisions \
+response=$(curl -sSf --max-time 8 https://openrouter.ai/api/v1/decisions \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
