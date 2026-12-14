@@ -28,9 +28,9 @@ Jev is cheap enough you can run it on every comment: \$0.00057 for the captured 
 Prerequisites:
 
 - Your existing TypeScript app runs on Node.js or Bun as an ES module, so top-level `await` works.
-- You have `@openrouter/sdk` and `zod` installed, plus `@types/node` or `@types/bun` so `process.env` and `fetch` typecheck.
+- You have `@openrouter/sdk` 1.5.222 or later (the first release with `decisions.create`) and `zod` installed, plus `@types/node` or `@types/bun` so `process.env` and `fetch` typecheck.
 - You've configured `OPENROUTER_API_KEY` and `SCRAPECREATORS_API_KEY`. ScrapeCreators accounts start with 100 free credits, so you can sign up at [scrapecreators.com](https://scrapecreators.com).
-- Keep the [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request) and the [ScrapeCreators API docs](https://docs.scrapecreators.com) open. If this is your first Decisions request, the [Jev tutorial](/guides/community/jev-tutorial) walks through the request shape and how to read the probabilities.
+- Keep the [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request) and the [ScrapeCreators API docs](https://docs.scrapecreators.com) open. If this is your first Decisions request, the [Jev tutorial](/guides/community/jev-tutorial) walks through the request shape and how to read the probabilities.
 </Tip>
 
 **Goal:** Define an async `triage` function that takes comments from ScrapeCreators and returns one decision per comment with `action: 'record' | 'review' | 'ignore'`, the reason, and Jev's raw judgment.
@@ -135,14 +135,14 @@ Both responses are paginated. Reddit search returns an `after` cursor passed bac
 
 ## 2. Classify relevance and run sentiment analysis with Jev
 
-So to get topic relevance and sentiment for each comment, we send it to Jev with two questions: how relevant is the comment to your topic, and what's the author feeling. Jev returns a probability for the first, and `negative`, `neutral`, or `positive` for the second. Further, the sentiment response includes a confidence value, so the next step can decide by number instead of parsed text. The function also returns the request cost, and throws when any of the answer parts are missing. A bad judgment will fail loud and fast instead of being quietly recorded. To reach the right endpoint, the client sets `serverURL` to `https://openrouter.ai`, because the Decisions API lives under `/api/alpha`, a different path prefix than the SDK's default `/api/v1`.
+So to get topic relevance and sentiment for each comment, we send it to Jev with two questions: how relevant is the comment to your topic, and what's the author feeling. Jev returns a probability for the first, and `negative`, `neutral`, or `positive` for the second. Further, the sentiment response includes a confidence value, so the next step can decide by number instead of parsed text. The function also returns the request cost, and throws when any of the answer parts are missing. A bad judgment will fail loud and fast instead of being quietly recorded.
 
 <CodeGroup>
 
 ```typescript
 import { OpenRouter } from '@openrouter/sdk';
 
-const openrouter = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY, serverURL: 'https://openrouter.ai' });
+const openrouter = new OpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
 
 const TOPIC = 'OpenRouter, the API that routes requests to many LLM providers through one endpoint';
 
@@ -168,8 +168,8 @@ function isSentiment(choice: string): choice is Sentiment {
 }
 
 async function judgeComment(comment: Comment): Promise<Judgment> {
-  const response = await openrouter.alpha.decisions.create({
-    decisionsRequest: {
+  const response = await openrouter.decisions.create({
+    decisionsV1Request: {
       model: 'typesafe/jev-1.13',
       state: { topic: TOPIC, source: comment.source, comment: comment.text },
       questions: {
@@ -226,7 +226,7 @@ SENTIMENTS = ('negative', 'neutral', 'positive')
 
 def judge_comment(comment: dict) -> dict:
     response = requests.post(
-        'https://openrouter.ai/api/alpha/decisions',
+        'https://openrouter.ai/api/v1/decisions',
         headers={'Authorization': f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
         json={
             'model': 'typesafe/jev-1.13',
@@ -324,7 +324,7 @@ func judgeComment(c Comment) (Judgment, error) {
 			},
 		},
 	})
-	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
@@ -374,8 +374,7 @@ func main() {
 #!/bin/bash
 # Fail the script when curl fails, even though jq is the last command in the pipeline
 set -o pipefail
-# The Decisions API lives under /api/alpha, not /api/v1
-curl -sS --fail-with-body https://openrouter.ai/api/alpha/decisions \
+curl -sS --fail-with-body https://openrouter.ai/api/v1/decisions \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d @- <<'JSON' | jq 'if .answers.relevant.type != "noul" or .answers.sentiment.type != "choice" or (.answers.sentiment.choice | IN("negative", "neutral", "positive") | not) or .answers.sentiment.confidence == null or .usage.cost == null

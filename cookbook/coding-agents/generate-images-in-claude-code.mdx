@@ -168,6 +168,10 @@ To use a specific model, name its slug in your request, for example "generate it
 
 ## How the image reaches your project
 
+<Note>
+Claude Code negotiates the `2026-07-28` MCP Tasks extension automatically, so `generate-image` runs as an async task (returning a task handle and polling `tasks/get`) instead of holding an open HTTP call. In a task-augmented call, you can also ask Claude to generate up to 4 variations at once (`n` from `1` to `4`; each image is billed).
+</Note>
+
 The `generate-image` tool returns a link to the image when one can be issued. Otherwise it returns the image itself. The same model can return a link on one request and the image on another, so expect either.
 
 1. A link. The link opens without an API key until it expires. Claude Code downloads it into your project with `curl`.

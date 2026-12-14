@@ -91,7 +91,7 @@ async function askJev<K extends string>(
   state: unknown,
   questions: Record<K, NoulQuestion>,
 ): Promise<Record<K, number>> {
-  const res = await fetch('https://openrouter.ai/api/alpha/decisions', {
+  const res = await fetch('https://openrouter.ai/api/v1/decisions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -143,7 +143,7 @@ class JevResponse(BaseModel):
 
 def ask_jev(state, questions: dict[str, dict]) -> dict[str, float]:
     res = requests.post(
-        "https://openrouter.ai/api/alpha/decisions",
+        "https://openrouter.ai/api/v1/decisions",
         headers={
             "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}",
             "Content-Type": "application/json",
@@ -213,7 +213,7 @@ func askJev(state any, questions map[string]NoulQuestion) (map[string]float64, e
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(body))
+	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +276,7 @@ JEV_MODEL='typesafe/jev-1.13'
 #   {"key": {"type": "noul", "question": "...", "instructions": "..."}}
 ask_jev() {
   local state="$1" questions="$2" body status
-  body=$(curl -sS -w '\n%{http_code}' https://openrouter.ai/api/alpha/decisions \
+  body=$(curl -sS -w '\n%{http_code}' https://openrouter.ai/api/v1/decisions \
     -H "Authorization: Bearer $OPENROUTER_API_KEY" \
     -H "Content-Type: application/json" \
     -d "$(jq -n --arg model "$JEV_MODEL" --argjson state "$state" --argjson questions "$questions" \
@@ -318,7 +318,7 @@ parse_answers() {
 # ask_jev STATE_JSON QUESTIONS_JSON
 ask_jev() {
   local res code body
-  res=$(curl -sS -w '\n%{http_code}' https://openrouter.ai/api/alpha/decisions \
+  res=$(curl -sS -w '\n%{http_code}' https://openrouter.ai/api/v1/decisions \
     -H "Authorization: Bearer $OPENROUTER_API_KEY" \
     -H "Content-Type: application/json" \
     -d "$(jq -n --arg m "$JEV_MODEL" --argjson s "$1" --argjson q "$2" '{model: $m, state: $s, questions: $q}')")
