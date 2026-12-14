@@ -871,6 +871,105 @@ else:
 }
 ```
 
+### Async Speech Jobs
+
+For long-running synthesis where you do not want to hold an HTTP connection open, submit an asynchronous job to `POST /api/v1/audio/speech/jobs` with the same request body as `POST /api/v1/audio/speech`. The endpoint returns `202` with a `polling_url`; poll `GET /api/v1/audio/speech/jobs/{jobId}` until `status` is `completed` or `failed`.
+
+<CodeGroup>
+
+```typescript title="TypeScript (fetch)" lines
+const submit = await fetch('https://openrouter.ai/api/v1/audio/speech/jobs', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer <OPENROUTER_API_KEY>',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    model: 'mistralai/voxtral-mini-tts-2603',
+    input: 'Hello! This is an asynchronous text-to-speech job.',
+    voice: 'en_paul_neutral',
+    response_format: 'mp3',
+  }),
+});
+
+if (!submit.ok) {
+  throw new Error(`Submit failed ${submit.status}: ${await submit.text()}`);
+}
+
+const job = await submit.json();
+
+while (true) {
+  const poll = await fetch(job.polling_url, {
+    headers: { Authorization: 'Bearer <OPENROUTER_API_KEY>' },
+  });
+  const state = await poll.json();
+  if (state.status === 'completed') {
+    console.log('Audio URL:', state.url, 'expires at:', state.expires_at);
+    break;
+  }
+  if (state.status === 'failed') {
+    throw new Error(`Speech job failed: ${JSON.stringify(state)}`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+}
+```
+
+```python title="Python" lines
+import time
+import requests
+
+headers = {
+  "Authorization": "Bearer <OPENROUTER_API_KEY>",
+  "Content-Type": "application/json",
+}
+
+submit = requests.post(
+  "https://openrouter.ai/api/v1/audio/speech/jobs",
+  headers=headers,
+  json={
+    "model": "mistralai/voxtral-mini-tts-2603",
+    "input": "Hello! This is an asynchronous text-to-speech job.",
+    "voice": "en_paul_neutral",
+    "response_format": "mp3",
+  },
+)
+submit.raise_for_status()
+job = submit.json()
+
+while True:
+  poll = requests.get(job["polling_url"], headers=headers)
+  poll.raise_for_status()
+  state = poll.json()
+  if state["status"] == "completed":
+    print("Audio URL:", state["url"], "expires at:", state["expires_at"])
+    break
+  if state["status"] == "failed":
+    raise RuntimeError(f"Speech job failed: {state}")
+  time.sleep(2)
+```
+
+</CodeGroup>
+
+```json title="Completed Response" lines
+{
+  "id": "gen-tts-...",
+  "generation_id": "gen-tts-...",
+  "polling_url": "https://openrouter.ai/api/v1/audio/speech/jobs/gen-tts-...",
+  "status": "completed",
+  "url": "https://openrouter.ai/api/v1/audio/speech/media/...",
+  "expires_at": 1797329477,
+  "media_type": "audio/mpeg",
+  "usage": { "cost": 0.000048, "is_byok": false, "input_characters": 3 }
+}
+```
+
+Requirements and limits:
+
+- Async jobs always deliver audio as a signed download URL (`output_delivery` is treated as `url`). Requests that cannot issue a URL — zero-data-retention (`provider.zdr` or any ZDR setting on the account or its guardrails) or no workspace — are rejected with `400`.
+- `stream_format: "sse"`, `timestamp_granularities`, and `separate_tracks` are rejected with `400` because a job returns a single audio URL.
+- Jobs still running after 15 minutes are cancelled and marked `failed`. Completed results stay readable for 24 hours.
+- Management keys and workspace members without content access receive job status without `url` or `expires_at`; receiving the signed download URL from the polling endpoint requires an authorized inference key or session.
+
 ### Word and Character Timestamps
 
 Set `timestamp_granularities` to `["word"]`, `["character"]`, or both to get the time at which each word or character is spoken, for example to sync subtitles or highlight text during playback. Models that support it list `timestamp_granularities` (with the granularities they return) under `supported_parameters` in the [Speech Models API](#via-the-speech-models-api); requests only route to endpoints that return every requested granularity, and fail with a 404 if none do. ElevenLabs splits words on whitespace, so text without spaces (such as Japanese or Chinese) can come back as a single word span; request `character` timings for finer-grained highlighting.
