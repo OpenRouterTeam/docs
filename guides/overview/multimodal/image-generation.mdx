@@ -856,6 +856,31 @@ The `allowed_passthrough_parameters` field in each endpoint record lists which k
 curl -s "https://openrouter.ai/api/v1/images/models/black-forest-labs/flux.2-pro/endpoints" | jq '[.endpoints[] | {provider_slug, allowed_passthrough_parameters}]'
 ```
 
+OpenRouter forwards allowlisted keys to the upstream provider (validating or normalizing some adapter-handled keys, such as converting a FLUX 3 `mask` data URL to raw base64, while passing other values through for the provider to validate) and silently drops keys that are not in `allowed_passthrough_parameters`. Common passthrough options across Image API providers include:
+
+| Parameter | Provider slug(s) | Type & accepted values | Behavior |
+|---|---|---|---|
+| `moderation` | `openai` | `string` (`"auto"` or `"low"`) | Controls OpenAI's image content-moderation strictness (for example on `openai/gpt-image-2.6-sunburst`). `"low"` uses less restrictive filtering; `"none"` is not accepted. |
+| `safety_tolerance` | `black-forest-labs`, `black-forest-labs/us-3` | `integer` (`0`–`6`, model-dependent) | Controls Black Forest Labs' moderation threshold from `0` (strictest) to `6` (most permissive; some FLUX editing models cap lower). |
+| `web_grounding` | `azure` | `boolean` (`true` / `false`) | Enables web search grounding during generation on Azure MAI Image 2.6+ endpoints (for example `microsoft/mai-image-2.7` and `microsoft/mai-image-2.6`). |
+| `grounding` | `black-forest-labs` | Provider-defined | Forwarded to Black Forest Labs' FLUX 3 grounding parameter on supported endpoints (for example `black-forest-labs/flux-3-1-image` and `black-forest-labs/flux-3-image`); see Black Forest Labs' API docs for accepted values. |
+
+Example passing `moderation` to an OpenAI image model:
+
+```json lines
+{
+  "model": "openai/gpt-image-2.6-sunburst",
+  "prompt": "a dramatic movie poster",
+  "provider": {
+    "options": {
+      "openai": {
+        "moderation": "low"
+      }
+    }
+  }
+}
+```
+
 <Note>
 **No `watermark` provider option:** No Image API model currently exposes a `watermark` key in `allowed_passthrough_parameters` (for example, ByteDance Seedream endpoints default to `watermark: false` upstream without a request-side toggle). Check `allowed_passthrough_parameters` on the endpoints API for the current allowlist on any model.
 </Note>
