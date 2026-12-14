@@ -20,7 +20,7 @@ import {LlmsOnly} from "/snippets/LlmsOnly.jsx";
 
 ## Service Tiers
 
-Some providers sell the same model at more than one grade of capacity. Every request uses the standard tier unless you ask for another one; the exception is priority endpoints of open-weight models, which also compete for default traffic (see [Finding Tier Endpoints](#finding-tier-endpoints)):
+Some providers offer the same model at multiple service tiers. By default, requests use the standard tier. For open-weight model variants served by at least two providers, [default routing also includes priority endpoints](#how-routing-works).
 
 | Tier | Also called | Tradeoff |
 | --- | --- | --- |
@@ -444,7 +444,11 @@ Before trying each endpoint, OpenRouter checks that your balance covers the requ
 
 ### How Routing Works
 
-Non-default tier endpoints (`flex`, `priority`, `ultrafast`) are only considered when your request asks for them. There are three ways to do that.
+Flex and ultrafast endpoints always require opt-in. Priority endpoints (including Fast) also require opt-in unless at least two providers serve the same open-weight model variant. In that case, priority endpoints compete for default traffic alongside standard endpoints.
+
+OpenRouter counts each provider once across regions and tiers. Only providers with a routable endpoint available without your own API key count.
+
+You can opt in to a tier in three ways.
 
 #### 1. The `:nitro` and `:floor` model variants
 
@@ -467,8 +471,6 @@ Non-default tier endpoints (`flex`, `priority`, `ultrafast`) are only considered
 - Each tier has its own endpoint slug, formed by appending the tier to the slug of its standard sibling, after any variant or region segment, e.g. `openai/fast`, `openai/ultrafast`, `google-vertex/global/flex`, or `baseten/fp4/us/priority`. The tier is always the last segment; see [Targeting Specific Provider Endpoints](/guides/routing/provider-selection#targeting-specific-provider-endpoints) for the full slug shape.
 - `"provider": { "only": ["openai/fast"] }` restricts routing to OpenAI's Fast tier. See [Provider Selection](/guides/routing/provider-selection) for `provider.order` and `provider.only` in full.
 - The `fast` and `priority` slug suffixes are interchangeable, so `openai/priority` matches the same endpoint as `openai/fast`.
-
-Requests that don't use any of these never reach a flex, ultrafast, or closed-weight tier endpoint. Priority endpoints of open-weight models are the exception: they take part in default routing, as described below.
 
 ### Comparing Tier Selection Options
 
@@ -496,7 +498,7 @@ Every tier endpoint is marked the same way, whichever provider sells it:
 
 Providers implement a tier in one of two ways: some expose it as a parameter on the same upstream model, others serve it as a dedicated upstream model id. A tier endpoint behaves the same in routing, in the `service_tier` request parameter and tier slugs, in the response's `service_tier` field, and in billing, whichever way its provider built it.
 
-Listing doesn't change routing. Flex endpoints, ultrafast endpoints, and every tier endpoint of a closed-weight model are opt-in: they serve only when you request the tier or pin the provider, as described in [How Routing Works](#how-routing-works). Priority endpoints of open-weight models take part in default routing like any other endpoint, so you may be served by one without asking.
+On a model page, **Opt-in service tiers** lists the tier endpoints that require an explicit request for the selected routing mode. A Fast endpoint can appear under **Standard routing** when multiple providers serve the same open-weight model variant. See [How Routing Works](#how-routing-works).
 
 The response's `service_tier` field reports which tier was actually used. Possible values:
 
