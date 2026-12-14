@@ -31,6 +31,10 @@ retiredModels:
 
 import ExtractionsFieldTypes from '/snippets/exports/ExtractionsFieldTypes.mdx';
 
+<Note>
+  [`POST /api/v1/decisions`](/guides/features/decisions-v1) serves every field type on this page as a question type (`extract_text`, `multi_extract_text`, `extract_forecast`, and so on), alongside Decisions questions in the same request. See [Migrating from the alpha routes](/guides/features/decisions-v1#migrating-from-the-alpha-routes). This route keeps working.
+</Note>
+
 `POST /api/alpha/extractions` asks an extraction model for typed fields: the invoice number in a document, the total as a number, a due date, a list of names, or an estimate with its distribution. You describe each field once in a `fields` map and get one typed answer per field back, with the probability that the text contains nothing for it.
 
 The route is alpha and its shape can change. It takes the [Decisions](/api/api-reference/alphadecisions/submit-a-decisions-request) envelope (`model`, `state`, `assets`, `provider`, `user`, `session_id`, `trace`) with a `fields` map in place of `questions`. The envelope is shared, but the specs inside it are not: a field spec is one of the types in the table below, not a Decisions question (`noul`, `choice`, `score`, `box`), so moving a request between the routes means rewriting each question as a field as well as renaming the key. A top-level `questions` field on this route fails with a `400` that says so.
