@@ -748,16 +748,15 @@ Learn more in the [Google Cloud Vertex AI documentation](https://cloud.google.co
 
 ### Debugging BYOK Issues
 
-If your BYOK requests fail, you can debug the issue by viewing provider responses on the Activity page.
-
 #### Viewing Provider Responses
 
-1. Navigate to your [Activity page](https://openrouter.ai/activity) in the OpenRouter dashboard.
-2. Find the generation you want to debug and click on it to view the details.
-3. Click "View Raw Metadata" to display the raw metadata in JSON format.
-4. In the JSON, look for the `provider_responses` field, which shows the HTTP status code from each provider attempt.
+In [Logs](https://openrouter.ai/logs), open **Generations**, click the request's date, and expand **Generation Data**. In the raw JSON, find `provider_responses`. Each entry represents one attempt. Check `provider_name`, `status`, and `is_byok` together.
 
-The `provider_responses` field contains an array of responses from each provider attempted during routing. Each entry includes the provider name and HTTP status code, which can help you identify permission issues, rate limits, or other errors.
+For example, a `429` with `is_byok: true` can mean your key hit a rate limit or the provider ran out of capacity. A subsequent `200` with `is_byok: false` means the retry succeeded on shared capacity.
+
+If every provider attempt failed, the request might have no generation. In Logs, open **Upstream Requests** if available, select the request, and check **Routing Timeline** for each attempt's status and BYOK indicator. This tab only shows requests that reached a provider.
+
+If you set up a private endpoint, [compare endpoint IDs](/guides/routing/private-endpoints#verify-which-endpoint-served-a-request) to confirm which deployment served the request.
 
 #### Common BYOK Error Codes
 
