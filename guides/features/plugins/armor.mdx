@@ -67,6 +67,8 @@ Armor reads Claude Code's `safeguards` entry and answers in the format Claude Co
 
 No `plugins` entry is needed. Read [Ori guide](/guides/ori/harness) to learn more about launching Claude Code through Ori.
 
+Armor reads the `classifier_context` Claude Code sends as it is, without the length limits that apply to rules you write under `plugins`. A long `autoMode.environment` entry or rule in your Claude Code settings is kept. An entry Armor cannot read is skipped on its own, and the rest of the context still applies. When the context does not fit the decision model's prompt, Armor shortens the longest environment entries and a long git status listing first, then leaves out the oldest Claude Code allow rules. Deny rules are never left out: when your deny rules alone do not fit, Armor answers `unavailable` (`context_too_long`) and Claude Code runs its own check with all of them. Built-in rules and rules you set under `plugins` are never left out either.
+
 The rest of this page is for custom agents, where you can build your own 'auto' mode.
 
 ## Example
@@ -549,6 +551,8 @@ In `enforce` mode you rarely need to read it. If you want to know what was block
 A call is reported `unavailable` when the decision model times out, returns an error, or the request is too large for it. `on_error` decides what happens to that call. `block` (the default) blocks it and tells the model it could not be evaluated. `log` releases it. Under `claude_code_compatibility` an `unavailable` call is always released with its verdict visible.
 
 Armor evaluation is not yet supported for requests under HIPAA or a data-region restriction. A plugin-armed request in one of those contexts that enables Armor is rejected with a 403. A Claude Code request on the Messages API is not rejected: the call is released with an `unavailable` verdict and Claude Code falls back to its own local auto-mode evaluation, as it does when Anthropic's classifier is unavailable. Zero Data Retention is supported: the evaluator runs on a zero-retention tenancy, so a ZDR workspace or a request with `provider.zdr` is evaluated normally.
+
+On the Messages API, a request with a `safeguards` entry always gets `safeguard_results` back. If OpenRouter cannot load its Armor settings within one second, each call is released with an `unavailable` verdict whose reason is `live_config_unread`, and Claude Code falls back to its own local auto-mode evaluation for that request.
 
 A `safeguards` entry is Anthropic's field and is read only on the Messages API. On Chat Completions or Responses it does not arm Armor; a proxy that forwards a Claude Code request onto those APIs (LiteLLM does) gets no evaluation and no error. To use Armor there, send `plugins: [{ "id": "armor" }]`.
 
