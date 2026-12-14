@@ -65,6 +65,19 @@ Until it is activated, an endpoint is a draft: hidden from your workspaces and n
 
 Requests to a private endpoint are authenticated with your own provider key, so each workspace that calls it needs a BYOK key for that provider.
 
+## Verify which endpoint served a request
+
+A public endpoint can serve the same model with the same provider and BYOK key. To confirm that a request reached your private endpoint, compare the endpoint IDs.
+
+1. Find your active deployment in the [Private Endpoints API](/api/api-reference/private-endpoints/list-private-endpoints). If several deployments share a model and provider, compare `upstream_model_id` and `base_url` in the [endpoint details](/api/api-reference/private-endpoints/get-a-private-endpoint). Copy the OpenRouter `id` of the deployment you want to verify.
+2. Send a request from the workspace you want to check. Include the `X-OpenRouter-Cache: false` header to test current routing.
+3. In [Logs](https://openrouter.ai/logs), open **Generations**, click the request's date, and expand **Generation Data**. To [get the same metadata through the API](/api/api-reference/generations/get-request-&-usage-metadata-for-a-generation), pass the value of the `X-Generation-Id` response header as the `id` query parameter to `GET /api/v1/generation`.
+4. For a successful request, check the last entry in `provider_responses`. A `2xx` status and an `endpoint_id` matching your private endpoint confirm that it served the request. For example, if your endpoint returned `429` and another endpoint returned `200`, the second endpoint served the request.
+
+On a [cache hit](/guides/features/response-caching), `provider_responses` can be `null`. Look up the generation in `response_cache_source_id` to see which endpoint served the original request. If the final attempt or its endpoint ID is missing, the record can't confirm which endpoint served it.
+
+If you expected a different endpoint, check the workspace's BYOK key, privacy settings, and [provider filters](/guides/routing/provider-selection).
+
 ## Manage endpoints with the API or Terraform
 
 You can also manage private endpoints programmatically, which helps when you run many of them or keep configuration in code. The [Private Endpoints API](/api/api-reference/private-endpoints/list-private-endpoints) covers the same lifecycle as the wizard: create, validate, activate, update pricing, disable, enable, and delete.
