@@ -550,6 +550,15 @@ For non-PNG outputs (e.g., JPEG, WebP, or SVG from Recraft vector models), `medi
 }
 ```
 
+### Response Headers
+
+Successful responses to `POST /api/v1/images`, buffered or streamed, include these headers:
+
+| Header | Description |
+|---|---|
+| `X-Generation-Id` | The unique generation ID for the request, useful for tracking and debugging |
+| `X-Provider-Name` | The provider that served the request |
+
 ## Image Configuration Options
 
 ### Resolution and Aspect Ratio
@@ -1197,6 +1206,42 @@ func main() {
 Generated image (1908076 chars)
 Stream finished after 0 event(s)
 ```
+
+## Asynchronous Image Jobs
+
+Use `POST /api/v1/images/jobs` when a generation can take longer than you want to keep a connection open. The request body is the same as `POST /api/v1/images`. The endpoint returns `202 Accepted` with a job as soon as the request is accepted:
+
+```json lines
+{
+  "id": "gen-img-1789480874-Ab3dEf9hIjKlMnOpQrSt",
+  "generation_id": "gen-img-1789480874-Ab3dEf9hIjKlMnOpQrSt",
+  "polling_url": "https://openrouter.ai/api/v1/images/jobs/gen-img-1789480874-Ab3dEf9hIjKlMnOpQrSt",
+  "status": "pending"
+}
+```
+
+Poll `polling_url` (`GET /api/v1/images/jobs/{jobId}`) with your API key until `status` is `completed` or `failed`. `status` moves from `pending` to `in_progress`, then to `completed` or `failed`. A completed job returns `urls`, one signed download URL per output in output order, with `expires_at` and, when available, `usage`. `usage` can be absent on a completed job. A failed job returns `error`.
+
+```bash title="cURL" lines
+RESPONSE=$(curl -s -X POST "https://openrouter.ai/api/v1/images/jobs" \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "bytedance-seed/seedream-4.5",
+    "prompt": "a red panda astronaut floating in space, studio lighting"
+  }')
+echo "$RESPONSE"
+
+# jq -e fails when the response has no polling_url, such as an error response.
+POLLING_URL=$(jq -er '.polling_url' <<< "$RESPONSE") &&
+  curl "$POLLING_URL" -H "Authorization: Bearer $OPENROUTER_API_KEY"
+```
+
+- **Outputs are always signed URLs.** `response_format` is treated as `url`, so the request fails with `400 Bad Request` when OpenRouter can't issue URLs for you: `stream: true`, any zero-data-retention setting (`provider.zdr`, account settings, or guardrails), layer decomposition, or stored image URLs not being enabled for your account. Use `POST /api/v1/images` for those requests.
+- **Large inline inputs fail.** Async jobs accept smaller request bodies than `POST /api/v1/images`. An edit request with large inline input images, such as base64 data URLs, fails with `400 Bad Request`. Pass input images as hosted URLs, or use `POST /api/v1/images`.
+- **Treat URLs as secrets.** Anyone holding a URL can download that output until `expires_at`.
+- **Jobs have a 15-minute limit.** After 15 minutes OpenRouter starts cancelling the job. Keep polling until `status` is `completed` or `failed`, because a run that already delivered can still complete.
+- **Results expire.** Completed jobs stay readable until the earlier of 24 hours or `expires_at`. Failed jobs stay readable for 24 hours.
 
 ## Billing and Cancellation
 

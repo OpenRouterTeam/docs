@@ -474,7 +474,9 @@ The `free_model_daily_requests` field in the `GET /api/v1/key` response above re
 
    Each endpoint counts separately, except that `PATCH` and `DELETE` on `/api/v1/keys/{hash}` share a count. The limits for key writes are lower than the limits for the other endpoints. These responses don't include `X-RateLimit-*` headers, so wait a few seconds and retry with exponential backoff.
 
-4. **DDoS protection**: Cloudflare's DDoS protection will block requests that dramatically exceed reasonable usage.
+4. **New-account limits**: Accounts have a temporary per-model requests-per-minute limit on some paid models until a few days after they first add credits. The limit applies to accounts that haven't added credits yet and to older accounts that add credits for the first time, and it lifts automatically. Enterprise, Pro, and invoiced accounts don't have it. Requests over the limit fail with <code>429</code> and a message that starts with `Rate limit reached: new accounts are limited to`. Retry with exponential backoff.
+
+5. **DDoS protection**: Cloudflare's DDoS protection will block requests that dramatically exceed reasonable usage.
 
 ### Handling 429 errors
 
@@ -494,7 +496,7 @@ Requests rejected with <code>429</code> fail with a standard [error response](/a
 
 A <code>429</code> error can come from two places:
 
-1. **OpenRouter**, when you hit one of the platform limits above (free-model requests per minute or per day, key-management requests per day, per-IP burst limits, or DDoS protection).
+1. **OpenRouter**, when you hit one of the platform limits above (free-model requests per minute or per day, key-management requests per day, per-IP burst limits, new-account limits, or DDoS protection).
 2. **The upstream provider**, when the provider serving your request is rate limiting or at capacity. In this case `error.metadata.provider_code` carries the provider's original error code when available, and [fallback routing](/guides/routing/provider-selection) retries other providers for the same model automatically before the error reaches you. You can also specify [fallback models](/guides/routing/model-fallbacks) to try a different model when all providers for the first are exhausted.
 
 <Note>
