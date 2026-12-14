@@ -18,7 +18,7 @@ models:
   - scaledown/classify
 ---
 
-An agent that re-runs the same failing command forty times pays for every attempt, and nobody reads every transcript to catch it. This recipe adds a supervisor to your loop. Every few steps, it sends the transcript to [ScaleDown Classify](https://openrouter.ai/scaledown/classify-1) through the OpenRouter [Decisions API](/api/api-reference/alphadecisions/submit-a-decisions-request) and asks three questions. Is the run making progress, stuck, or looping? Is the agent repeating itself? How close is it to done? Fixed thresholds on the answers decide whether the loop continues, gets a nudge, or stops.
+An agent that re-runs the same failing command forty times pays for every attempt, and nobody reads every transcript to catch it. This recipe adds a supervisor to your loop. Every few steps, it sends the transcript to [ScaleDown Classify](https://openrouter.ai/scaledown/classify-1) through the OpenRouter [Decisions API](/api/api-reference/decisions/submit-a-decisions-request) and asks three questions. Is the run making progress, stuck, or looping? Is the agent repeating itself? How close is it to done? Fixed thresholds on the answers decide whether the loop continues, gets a nudge, or stops.
 
 Classify answers questions. It doesn't write text. For each question you get back a typed answer instead of prose: a `choice` picks one of your labels and gives a probability for each, a `noul` gives the probability that the answer is yes, and a `score` places the answer on a scale you define. The supervisor compares those numbers directly, with nothing to parse.
 
@@ -31,7 +31,7 @@ Prerequisites:
 
 - Your existing TypeScript agent loop runs on Node.js 20+ or Bun as an ES module, with `@types/node` or `@types/bun` installed, and can turn its message history into a string.
 - You've configured `OPENROUTER_API_KEY` and installed `zod` 4.
-- Keep the [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request) open for the request format.
+- Keep the [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request) open for the request format.
 </Tip>
 
 ## 1. Define the questions
@@ -94,7 +94,7 @@ const DecisionsResponseSchema = z.object({
 type Judgement = z.infer<typeof DecisionsResponseSchema>;
 
 export async function judgeRun(transcript: string): Promise<Judgement> {
-  const res = await fetch('https://openrouter.ai/api/alpha/decisions', {
+  const res = await fetch('https://openrouter.ai/api/v1/decisions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -196,7 +196,7 @@ func judgeRun(transcript string) (*Judgement, error) {
 		"state":     map[string]string{"text": transcript},
 		"questions": questions,
 	})
-	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
 	req.Header.Set("Content-Type", "application/json")
 
@@ -582,4 +582,4 @@ Change the questions and the same request classifies other text: the outcome of 
 - [Gate Agent Tool Calls with Jev](/cookbook/building-agents/gate-tool-calls-with-jev) for a Decisions check on single tool calls that blocks on error
 - [Build a Long-Horizon Agent](/cookbook/building-agents/long-horizon-agents) for the cost and step limits this supervisor sits beside
 - [Jev documentation hub](/guides/community/jev) for more on `choice`, `noul`, and `score`
-- [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request)
+- [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request)

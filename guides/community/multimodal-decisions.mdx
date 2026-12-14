@@ -160,7 +160,7 @@ Encode an image as base64 and put it in the `state` array as an `image_url` part
 ```bash
 IMAGE=$(base64 < listing.png | tr -d '\n')
 
-curl https://openrouter.ai/api/alpha/decisions \
+curl https://openrouter.ai/api/v1/decisions \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d @- <<EOF
@@ -187,7 +187,7 @@ import { readFileSync } from 'node:fs';
 
 const image = readFileSync('listing.png').toString('base64');
 
-const response = await fetch('https://openrouter.ai/api/alpha/decisions', {
+const response = await fetch('https://openrouter.ai/api/v1/decisions', {
   method: 'POST',
   headers: {
     Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
@@ -224,7 +224,7 @@ with open("listing.png", "rb") as f:
     image = base64.b64encode(f.read()).decode()
 
 response = requests.post(
-    "https://openrouter.ai/api/alpha/decisions",
+    "https://openrouter.ai/api/v1/decisions",
     headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
     json={
         "model": "cloudflare/clef-flash",
@@ -283,7 +283,7 @@ func main() {
 		},
 	})
 
-	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/alpha/decisions", bytes.NewReader(body))
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/decisions", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
 	req.Header.Set("Content-Type", "application/json")
 
@@ -460,6 +460,6 @@ By default the adapter an endpoint uses follows from its provider (a Decisions a
 ## Related
 
 - [Jev Documentation](/guides/community/jev) covers the Decisions primitives (Choice, Noul, Score) in depth.
-- [Decisions API reference](/api/api-reference/alphadecisions/submit-a-decisions-request) has the full request and response schema.
-- [Extractions API](/guides/community/extractions) takes the same envelope with a `fields` map in place of `questions` and returns typed fields (text, numbers, dates, lists, estimates, forecasts). Its `state` is text only; images and PDFs go in `assets`, so a multimodal Decisions request is not migrated by renaming `questions` alone. Perplexity Decider v1.3 and Flash v1.3 serve Perplexity's `locate` capability there.
+- [Decisions API reference](/api/api-reference/decisions/submit-a-decisions-request) has the full request and response schema.
+- [Extractions](/guides/community/extractions) covers value questions (`extract_*` and `multi_extract_*`), which go in the same `questions` map and return typed values (text, numbers, dates, lists, estimates, forecasts). Value questions read text from `state` and images and PDFs from `assets`, not from media parts in `state`. Perplexity Decider v1.3 and Flash v1.3 serve Perplexity's `locate` capability there.
 - [Decisions Lab](https://openrouter.ai/labs/decisions) runs Decisions models head to head in the browser, such as the [platform race](https://openrouter.ai/labs/decisions/race), where each model steers its own dog up a shared tower. The race sends text options only, not images.
