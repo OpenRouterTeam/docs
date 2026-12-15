@@ -338,6 +338,10 @@ Don't execute a `function_call` with `status: "incomplete"`. Its arguments may b
 
 If a connection drops, replay from your last complete response. Save tool results by `call_id` so you don't repeat an external action. OpenRouter doesn't support background polling or `previous_response_id` for recovery.
 
+### Codex
+
+Codex sends its Persistent mode as `reasoning.effort: "disabled"`. When the model resolves to GPT-6.3 Astra (`openai/gpt-6.3-astra`, its dated ID `openai/gpt-6.3-astra-20261211`, a `:variant` slug such as `openai/gpt-6.3-astra:nitro`, or a `~latest` alias whose current target is GPT-6.3 Astra), OpenRouter rewrites that request to `reasoning.experimental.persistent.deadline: "24h"` without `reasoning.effort`, keeps the other `reasoning` fields, and adds the hosted clock to `tools`. A `configuration_update` item with `reasoning.effort: "disabled"` becomes the renewal item above. The same applies to a `models` list when every entry resolves to GPT-6.3 Astra. Every other model, a `models` list with any other model, and a request that names a preset (such as `openai/gpt-6.3-astra@preset/<slug>` or a `preset` field) still reject `"disabled"` with HTTP 400, because presets are applied after the request is validated.
+
 ## Safety Policy Blocks
 
 OpenAI can decline a GPT-6 request on biological or cybersecurity risk grounds. Instead of model output, OpenAI returns an error with code `bio_policy` or `cyber_policy`, sometimes after the response has already started. This is different from a refusal the model writes itself, and OpenRouter surfaces the two differently.
