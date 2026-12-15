@@ -65,7 +65,7 @@ If you sell more than one grade of capacity for a model, OpenRouter lists each g
 
 ### Option 1: a dedicated model id (recommended)
 
-Publish the tier as a separate document whose `id` is the standard id plus a tier suffix: `-fast`, `-turbo`, or `-prime` for the priority tier, `-flex` for the flex tier. A tier word that is already part of the model's own name, such as `turbo` in `glm-5-turbo`, is not a tier suffix, and that endpoint is the standard tier. The suffix is your label for the endpoint: it becomes the endpoint's badge and slug (`your-provider/turbo`, `your-provider/prime`), while users select the tier with the standard `service_tier` values.
+Publish the tier as a separate document whose `id` is the standard id plus a tier suffix: `-fast`, `-turbo`, `-highspeed`, or `-prime` for priority, `-flex` for flex, or `-ultrafast` for ultrafast. A tier word that is already part of the model's own name, such as `turbo` in `glm-5-turbo`, is not a tier suffix, and that endpoint is the standard tier. The suffix is your label for the endpoint: it becomes the endpoint's badge and slug (`your-provider/turbo`, `your-provider/prime`), while users select the tier with the standard `service_tier` values.
 
 ```json lines
 [
@@ -90,7 +90,11 @@ Incorrect: the same suffixed `id` with `service_tier` added.
 { "id": "your-org/your-model-fast", "service_tier": "fast", "pricing": [/* priority prices */] }
 ```
 
-OpenRouter recognizes the suffix whenever the standard `id` is also published and lists the endpoint as that tier. Nothing changes in your API: OpenRouter sends requests to the suffixed model id. Each document declares its own context length, limits, and capabilities. The two endpoints are otherwise independent; hiding one has no effect on the other, and if you remove the standard `id` the suffixed endpoint keeps serving as a plain endpoint without the tier label.
+OpenRouter sends requests to the suffixed model id. Each document declares its own context length, limits, and capabilities.
+
+OpenRouter recognizes `-ultrafast` even when you offer only that tier. If you remove the standard endpoint, the ultrafast endpoint keeps its tier and still requires opt-in.
+
+The other suffixes require a public standard endpoint for the same model and variant. Hiding the standard endpoint preserves the tier. If you remove the last matching standard endpoint, the suffixed endpoint keeps serving as a standard endpoint.
 
 ### Option 2: the same id with `service_tier`
 
@@ -104,7 +108,7 @@ Use this when your API selects the tier with a `service_tier` request parameter 
 ]
 ```
 
-Accepted values are `flex`, `priority`, and the priority labels `fast`, `turbo`, `highspeed`, and `prime`. A label only changes the endpoint's badge and slug, so publish one per `id`, not several. An omitted field means the default tier. Any other value fails validation and the document is dropped.
+Accepted values are `flex`, `priority`, `fast`, and `ultrafast`. Since `fast` is an alias for `priority`, publish only one of the two for a given `id`. Omit `service_tier` for the default tier. OpenRouter drops documents with any other value.
 
 Behavior:
 

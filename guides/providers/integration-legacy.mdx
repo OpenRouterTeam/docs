@@ -64,7 +64,7 @@ You must implement an endpoint that returns all models that should be served by 
       "deprecation_date": "2025-06-01T15:00:00Z", // ISO 8601 date or UTC hour
       "is_ready": true, // false to keep the model staged-but-hidden on OpenRouter
       "is_free": false, // true to mark as a free endpoint
-      "service_tier": "priority", // "flex", "priority", or "fast"; omit for the default tier
+      "service_tier": "priority", // "flex", "priority", "fast", or "ultrafast". Omit for the default tier.
       "discount_to_user": 0, // fractional discount on user-facing pricing (0 = none)
       "capacity_tpm": 1000000, // input tokens per minute capacity for this model (optional)
       "openrouter": {
@@ -291,9 +291,10 @@ Behavior:
 - OpenRouter creates a separate endpoint for each tier entry, using that entry's own pricing, context length, limits, and capabilities.
 - A tier entry is staged only once OpenRouter serves the default tier of the same `id`. List the default entry first, or alongside the tier entries. Tier endpoints then go through the standard staging, baseline test, and unhide flow.
 - Tier endpoints appear to users as [service tier endpoints](/guides/features/service-tiers). They stay out of default routing, except priority endpoints of open-weight models, which compete for default traffic.
-- `service_tier` is OpenRouter's vocabulary, not your API's. If your API names a tier differently, still publish it as `flex` or `priority` here. The mapping to your wire format lives in OpenRouter's integration for your API.
+- `service_tier` is OpenRouter's vocabulary, not your API's. If your API names a tier differently, publish the corresponding OpenRouter tier (`flex`, `priority`, or `ultrafast`) here. The mapping to your wire format lives in OpenRouter's integration for your API.
 - An entry cannot combine `is_free: true` with `service_tier`.
-- If you publish a tier as its own model id with a tier suffix (`-fast`, `-turbo`, `-prime`, or `-flex`), omit `service_tier` from that entry. The suffix names the tier when you also publish the standard id as a public endpoint and the tier word isn't part of the model's own name; adding `service_tier` makes OpenRouter treat the entry as a different, hidden endpoint. See [Service tiers](/guides/providers/operational-fields#service-tiers) in the current format.
+- If you publish a tier as its own model id with a tier suffix (`-fast`, `-turbo`, `-highspeed`, `-prime`, `-flex`, or `-ultrafast`), omit `service_tier` from that entry. Adding it makes OpenRouter treat the entry as a different, hidden endpoint.
+- OpenRouter ignores tier words that are part of the model's own name. Otherwise, `-ultrafast` keeps the endpoint opt-in even if you remove the standard endpoint. The other suffixes require a public standard endpoint for the same model and variant. See [Service tiers](/guides/providers/operational-fields#service-tiers) in the current format.
 
 For OpenRouter to serve a tier entry that sets `service_tier`, your inference API must accept `service_tier` on the request and report the tier that served the request in the response, and OpenRouter's integration for your API must forward it. Tier endpoints stay hidden until that integration is in place, so coordinate with us before publishing tier entries.
 
