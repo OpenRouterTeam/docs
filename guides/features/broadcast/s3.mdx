@@ -76,7 +76,7 @@ Click the edit icon next to **S3 / S3-Compatible** and enter:
 - **Access Key Id**: Your access key ID
 - **Secret Access Key**: Your secret access key
 - **Session Token** (optional): For temporary credentials
-- **Path Template** (optional): Customize the object path. Default is `openrouter-traces/{date}`. Available variables: `{prefix}`, `{date}`, `{year}`, `{month}`, `{day}`, `{apiKeyName}`
+- **Path Template** (optional): Customize the object path. Default is `openrouter-traces/{date}`. Available variables: `{prefix}`, `{date}`, `{year}`, `{month}`, `{day}`, `{apiKeyName}`, `{generationId}`
 
 ### Step 4: Test and save
 
@@ -191,7 +191,7 @@ When AWS denies access on an IAM role destination, **Test Connection** shows onl
 
 1. **The trust policy is missing OpenRouter's principal.** `Principal.AWS` must be exactly `arn:aws:iam::536697249728:role/openrouter-broadcast-exporter`. Don't substitute the account root (`arn:aws:iam::536697249728:root`) or a `Principal.Service` entry: those trust a broader or different principal than the exporter role this guide sets up, and a typo matches nothing. Also check that the Role ARN on the destination names a role that exists.
 2. **The External ID is missing or doesn't match.** The trust policy needs `StringEquals` on `sts:ExternalId` with the destination's External ID, character for character. Each destination has its own ID: deleting and re-creating a destination issues a new one, and a trust policy copied from another destination won't work. If the trust policy had no External ID condition at all, Test Connection reports that the role accepts any external ID, and OpenRouter keeps rejecting the role for up to five minutes after you add the condition, so wait before testing again.
-3. **The permissions policy lacks `s3:PutObject`** on the bucket and prefix. The test writes under the same path as real traces, so a policy scoped to another bucket or prefix fails. One exception: the test and batch exports have no single API key, so `{apiKeyName}` becomes `unknown` in their paths. A policy scoped to `unknown/` passes the test but rejects traces exported one at a time from named keys, and a policy scoped to one key name rejects batch files, so scope the policy to the fixed prefix before the first variable, as the panel does. Also check that the bucket policy doesn't deny the role, for example by requiring a specific encryption header.
+3. **The permissions policy lacks `s3:PutObject`** on the bucket and prefix. The test writes under the same path as real traces, so a policy scoped to another bucket or prefix fails. Two exceptions: the test and batch exports have no single API key or generation, so `{apiKeyName}` and `{generationId}` become `unknown` in their paths. A policy scoped to `unknown/` passes the test but rejects traces exported one at a time, and a policy scoped to one key name rejects batch files, so scope the policy to the fixed prefix before the first variable, as the panel does. Also check that the bucket policy doesn't deny the role, for example by requiring a specific encryption header.
 4. **KMS permissions are missing.** For an SSE-KMS bucket, the role needs `kms:GenerateDataKey` and `kms:Encrypt` on the bucket's key, and the key policy must let the role use it.
 5. **The bucket region is wrong.** IAM role destinations don't auto-detect the region, so the **Region** field must be the bucket's region.
 
