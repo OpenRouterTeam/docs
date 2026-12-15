@@ -896,7 +896,7 @@ Example passing `moderation` to an OpenAI image model:
 
 ## Streaming Image Generation
 
-Models that support native SSE streaming (`supports_streaming: true` in the discovery API) can return partial images as they're generated:
+Models that support native SSE streaming (`supports_streaming: true` in the discovery API) return an SSE stream when you set `stream: true`:
 
 ```json lines
 {
@@ -906,9 +906,13 @@ Models that support native SSE streaming (`supports_streaming: true` in the disc
 }
 ```
 
+<Note>
+**`partial_images` and upstream partial-image delivery:** You do not pass `partial_images` to `POST /api/v1/images` (top-level or under `provider.options`); OpenRouter sends `partial_images: 2` automatically on OpenAI streaming requests. Whether intermediate `image_generation.partial_image` events arrive depends on the upstream model: OpenAI's current `gpt-image-2*` models (`gpt-image-2`, `gpt-image-2.5-*`, `gpt-image-2.6-*`) emit only the final `image_generation.completed` event with no intermediate partial images. While the image renders, OpenRouter sends empty SSE comment lines (`:`) as keepalives; skip lines that do not start with `data:`.
+</Note>
+
 The response is an SSE stream with three event types:
 
-**Partial image** &mdash; emitted as each partial render becomes available:
+**Partial image** &mdash; emitted as each partial render becomes available, when the upstream model produces partial images:
 ```
 data: {"type":"image_generation.partial_image","partial_image_index":0,"b64_json":"<base64>"}
 ```
@@ -947,7 +951,7 @@ headers = {
 }
 
 response = requests.post(url, headers=headers, json={
-    "model": "bytedance-seed/seedream-4.5",
+    "model": "openai/gpt-image-2.6-sunburst",
     "prompt": "a detailed landscape painting",
     "stream": True
 }, stream=True)
@@ -1002,7 +1006,7 @@ const response = await fetch('https://openrouter.ai/api/v1/images', {
     'Content-Type': 'application/json',
   },
   body: JSON.stringify({
-    model: 'bytedance-seed/seedream-4.5',
+    model: 'openai/gpt-image-2.6-sunburst',
     prompt: 'a detailed landscape painting',
     stream: true,
   }),
@@ -1079,7 +1083,7 @@ curl -sS -N -X POST "https://openrouter.ai/api/v1/images" \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "bytedance-seed/seedream-4.5",
+    "model": "openai/gpt-image-2.6-sunburst",
     "prompt": "a detailed landscape painting",
     "stream": true
   }' | while IFS= read -r line || [ -n "$line" ]; do
@@ -1119,7 +1123,7 @@ import (
 
 func main() {
 	payload, _ := json.Marshal(map[string]any{
-		"model":  "bytedance-seed/seedream-4.5",
+		"model":  "openai/gpt-image-2.6-sunburst",
 		"prompt": "a detailed landscape painting",
 		"stream": true,
 	})
@@ -1203,8 +1207,8 @@ func main() {
 </CodeGroup>
 
 ```text title="Output"
-Generated image (1908076 chars)
-Stream finished after 0 event(s)
+Event: image_generation.completed (1747380 chars)
+Stream finished after 1 event(s)
 ```
 
 ## Asynchronous Image Jobs
