@@ -27,16 +27,15 @@ Some providers offer the same model at multiple service tiers. By default, reque
 | `default` | `standard` | The provider's regular capacity and pricing. |
 | `flex` | | Lower price; lower processing priority. |
 | `priority` | `fast` | Priority processing; higher price. |
+| [`ultrafast`](#ultrafast) | | Higher speed than priority at a higher price, where available. |
 
 `priority` and `fast` are two spellings of the same tier; a request can use either. Providers label their priority endpoints differently (`fast`, `turbo`, `highspeed`, `prime`), and an endpoint's badge and slug use the provider's label (for example `deepinfra/turbo` or `alibaba/prime`), while `service_tier: "priority"` or `"fast"` requests all of them. See [Fast mode](#fast-mode).
 
 OpenRouter lists each tier as its own endpoint of the model. You can let tier endpoints compete with standard endpoints for your traffic, or request a tier explicitly. Either way, the response reports the tier that actually served the request, and you're billed at that endpoint's price.
 
-A few OpenAI models also offer an [`ultrafast`](#ultrafast) tier above priority.
-
 ### The `:nitro` and `:floor` Variants
 
-The simplest way to use service tiers is to append a variant to the model ID. `:nitro` sorts every endpoint for the model by throughput and admits priority tier endpoints into that sort. `:floor` sorts by price and admits flex endpoints.
+The simplest way to use service tiers is to append a variant to the model ID. `:nitro` sorts every endpoint for the model by throughput and admits priority tier endpoints into that sort. `:floor` sorts by price and admits flex endpoints. Neither variant opts you into [`ultrafast`](#ultrafast).
 
 ```json lines
 {
@@ -59,9 +58,9 @@ To pin a tier explicitly, pass `service_tier` as a top-level parameter in your r
 - `default`: the standard tier. Pinning it also keeps priority endpoints of open-weight models out of the pool, so a `provider.sort: "throughput"` or `provider.only` request is served at the standard rate.
 - `flex`: lower price, lower processing priority.
 - `priority` or `fast`: priority processing, higher price.
-- `ultrafast`: see [Ultrafast](#ultrafast).
+- [`ultrafast`](#ultrafast): try ultrafast endpoints first, then priority, then standard.
 
-These values work the same for every provider that sells more than one tier; the examples on this page use OpenAI models, but nothing about the parameter is OpenAI-specific.
+These values work the same across providers. Check the model page to see which tiers each provider offers.
 
 The example below requests the `flex` tier from OpenAI's `gpt-5`; the flex endpoint's pricing is listed on the [model page](https://openrouter.ai/openai/gpt-5).
 
@@ -423,9 +422,9 @@ Anthropic itself has deprecated its priority tier. Per [Anthropic's service tier
 
 ### Ultrafast
 
-`ultrafast` is OpenAI's [Ultrafast mode](https://developers.openai.com/api/docs/guides/ultrafast-mode), a tier above priority. It is available on select OpenAI models; on models that offer it, the model page lists an `openai/ultrafast` endpoint with its pricing.
+Some providers offer `ultrafast` on select models as a tier above priority. The model page lists each endpoint and its price. Examples include `fireworks/ultrafast` and `openai/ultrafast` (OpenAI's [Ultrafast mode](https://developers.openai.com/api/docs/guides/ultrafast-mode)).
 
-Ultrafast is a separate tier, not another spelling of priority, and it is opt-in only. OpenRouter never routes to it unless you name it:
+To opt in, set `service_tier` to `"ultrafast"` in your request.
 
 ```json lines
 {
@@ -434,7 +433,7 @@ Ultrafast is a separate tier, not another spelling of priority, and it is opt-in
 }
 ```
 
-You can also name the `openai/ultrafast` endpoint slug in `provider.order` or `provider.only` (see [How Routing Works](#how-routing-works)). Nothing else selects it: not `:nitro`, not `service_tier: "priority"` or `"fast"`, and not `provider.sort`.
+You can also specify an ultrafast endpoint slug in `provider.order` or `provider.only` (see [How Routing Works](#how-routing-works)). `:nitro`, `provider.sort`, and requests for `priority` or `fast` alone leave ultrafast endpoints out of the routing pool.
 
 An `ultrafast` request tries ultrafast endpoints first, then priority endpoints, then standard endpoints. You're billed at the rate of the tier that served the request, and the response's `service_tier` field reports that tier. If the model has no ultrafast endpoint, the request behaves like `service_tier: "priority"`.
 
@@ -452,7 +451,7 @@ You can opt in to a tier in three ways.
 
 #### 1. The `:nitro` and `:floor` model variants
 
-- [`:nitro`](/guides/routing/model-variants/nitro) makes priority endpoints eligible. [`:floor`](/guides/routing/model-variants/floor) makes flex endpoints eligible.
+- [`:nitro`](/guides/routing/model-variants/nitro) makes priority endpoints eligible. [`:floor`](/guides/routing/model-variants/floor) makes flex endpoints eligible. Neither variant makes ultrafast endpoints eligible.
 - Unlike the `service_tier` parameter, tier endpoints get no special treatment. The whole pool is sorted by the variant's metric (throughput for `:nitro`, price for `:floor`), so a tier endpoint is used only when it wins that sort.
 - Setting `provider.order` replaces sorting with your explicit ordering, which disables the variant's tier admission. Name a tier endpoint slug in the order list to include it.
 - An explicit `service_tier: "default"` also disables the variant's tier admission, so you can use `:nitro`/`:floor` purely for their sorting while pinning the standard tier.
@@ -493,7 +492,7 @@ The variants are the recommended default, since a tier endpoint serves only when
 
 Every tier endpoint is marked the same way, whichever provider sells it:
 
-- On a model page, a tier endpoint shows a tier badge (`Fast`, `Turbo`, `Flex`, ...) next to the provider's name. The badge uses the provider's label; `Fast`, `Turbo`, `Highspeed`, and `Prime` are all the `priority` tier.
+- On a model page, a tier endpoint shows a tier badge (for example, `Fast`, `Turbo`, `Flex`, or `Ultrafast`) next to the provider's name. The badge uses the provider's label; `Fast`, `Turbo`, `Highspeed`, and `Prime` are all the `priority` tier.
 - In the [model endpoints API](/api/api-reference/endpoints/list-all-endpoints-for-a-model), a tier endpoint carries `service_tier` (`priority`, `flex`, or `ultrafast`; `null` for a standard endpoint) and a tier-suffixed `tag` (for example `openai/fast` or `deepinfra/turbo`). Its `pricing` is what requests it serves are billed at.
 
 Providers implement a tier in one of two ways: some expose it as a parameter on the same upstream model, others serve it as a dedicated upstream model id. A tier endpoint behaves the same in routing, in the `service_tier` request parameter and tier slugs, in the response's `service_tier` field, and in billing, whichever way its provider built it.
