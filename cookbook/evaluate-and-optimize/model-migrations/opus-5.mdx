@@ -26,7 +26,7 @@ Three changes matter for migration:
 
 1. **Reasoning is on by default** — a first for Opus-family models, following the default Sonnet 5 introduced
 2. **Disabling reasoning is restricted by effort level** — allowed at `high` or lower; `xhigh` and `max` require reasoning to stay on
-3. **Mid-conversation tool changes (beta)** — add and remove tools between turns without invalidating the prompt cache, via OpenRouter's [Messages API](/api/api-reference/anthropic-messages/create-a-message) only
+3. **Mid-conversation tool changes (beta)** — add tools between turns on the Messages and Responses APIs. Messages also supports removing tools.
 
 ## Reasoning On by Default
 
@@ -85,15 +85,16 @@ To migrate: keep reasoning enabled at `xhigh`/`max`, or lower effort to `high` o
 
 ## Mid-Conversation Tool Changes (Beta)
 
-Opus 5 supports [changing the available tool set between turns](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages#mid-conversation-tool-changes) without invalidating the prompt cache, using system-role content blocks:
+Keep the initial `tools` list stable and [append tool changes between turns](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages#mid-conversation-tool-changes). Replay each change in the same position on later requests so Claude can reuse the earlier prompt. If you start without an active tool, adding the first one can still cause a full cache miss.
 
-- `tool_addition` — surface a tool declared in `tools[]` with `defer_loading: true`
-- `tool_removal` — remove a tool by name (the block must sit at the end of `messages` or immediately before an assistant message)
+On the [Messages API](/api/api-reference/anthropic-messages/create-a-message), place a system message after a user message or tool results, before the next assistant turn. OpenRouter adds the required beta headers.
 
-Blocks reference a tool by name from the request's `tools[]` — individual MCP tools and whole MCP toolsets can also be referenced — so the `tools[]` array itself never changes and the cached prefix stays intact.
+- Use `tool_addition` with a `tool_reference` to activate a tool declared with `defer_loading: true`.
+- Use `tool_addition` with a `tool_definition` to supply a new schema inline. A new definition under the same name updates that tool from this point forward.
+- Use `tool_removal` to remove a tool by name.
 
 <Note>
-Model support: [Claude Opus 5](https://openrouter.ai/anthropic/claude-opus-5), [Claude Opus 4.8](https://openrouter.ai/anthropic/claude-opus-4.8) (including their fast variants), and [Claude Fable 5](https://openrouter.ai/anthropic/claude-fable-5). **Not** supported on Claude Sonnet 5 or models older than Claude Opus 4.8 — note this differs from [mid-conversation system messages](https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages), which Sonnet 5 does support. As of launch, Amazon Bedrock supports tool changes on Claude Opus 5 only.
+Tool changes are supported on Claude Opus 4.8, Claude Opus 5, Claude Fable 5, and Claude 5.5, subject to provider support. Claude Sonnet 5 supports mid-conversation system text only.
 </Note>
 
 ```json lines
@@ -126,11 +127,7 @@ Model support: [Claude Opus 5](https://openrouter.ai/anthropic/claude-opus-5), [
 }
 ```
 
-To change a tool's definition, remove the old tool with `tool_removal`, then send the updated definition in `tools[]` on the next request.
-
-<Note>
-This feature is only supported on OpenRouter's [Messages API](/api/api-reference/anthropic-messages/create-a-message) (`/api/v1/messages`) — the Chat Completions API has no representation for these blocks. You do **not** need to send the `anthropic-beta: mid-conversation-tool-changes-2026-07-01` header: OpenRouter detects requests that use tool changes and attaches the beta for you, and routes those requests only to providers that support it.
-</Note>
+On the [Responses API](/api/api-reference/responses/create-a-response), append an `additional_tools` item to `input` with `role: "developer"` and a `tools` array of function definitions. On supported Claude routes, OpenRouter translates these functions into inline `tool_addition` blocks. New functions returned by a client-side `tool_search_output` appear after that tool result. If the route or position does not support an inline change, OpenRouter includes the functions in the initial tool list, which can invalidate the cached prefix.
 
 ## Fast Mode
 
@@ -142,7 +139,7 @@ The dedicated [`anthropic/claude-opus-5-fast`](https://openrouter.ai/anthropic/c
 
 1. Swap the slug to `anthropic/claude-opus-5`. Requests that don't configure reasoning now run with reasoning on — verify your response handling and latency/cost assumptions, or disable reasoning explicitly.
 2. If you disable reasoning with `xhigh`/`max` effort, either re-enable reasoning or lower effort to `high` or below.
-3. If you manage large tool sets on the Messages API, adopt `defer_loading` + `tool_addition`/`tool_removal` to keep the prompt cache warm across tool-set changes.
+3. When tools change between turns, append the changes to preserve the cached prefix.
 
 ## Breaking Changes
 

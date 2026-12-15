@@ -240,7 +240,7 @@ Preserved thinking ties each thinking block to the conversation that produced it
 Whether it is enforced through OpenRouter depends on the provider that serves the request. Some providers already return this 400 for requests through OpenRouter, and the rest can start enforcing it, so do not rely on history edits succeeding. OpenRouter passes the upstream error through and does not drop thinking blocks for you; set `drop_block` yourself if you want that. A stable prefix also keeps the prompt cache valid. If your harness replays history exactly as received and only appends, nothing changes for you. Three kinds of edit break the prefix, and each has an append-only alternative:
 
 - **Per-turn reminders or mid-session system prompt changes**: append a mid-conversation system message instead of editing the system prompt, and mark a one-turn reminder with `clear_at: "next_user_message"` (see [Mid-Conversation Controls](#mid-conversation-controls)).
-- **Adding or removing tools**: declare the full set at session start and send a [mid-conversation tool-change block](/cookbook/evaluate-and-optimize/model-migrations/opus-5#mid-conversation-tool-changes-beta) instead of changing `tools`.
+- **Adding or removing tools** — keep `tools` stable and [append a tool change](/cookbook/evaluate-and-optimize/model-migrations/opus-5#mid-conversation-tool-changes-beta). You can supply a new schema when you discover it.
 - **Compaction that summarizes older turns while replaying newer ones with their thinking blocks**: replace the whole history with one summary message and replay no earlier thinking blocks, or set `drop_block` below so mismatched blocks are dropped instead of erroring.
 
 ```json lines
