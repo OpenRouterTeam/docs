@@ -590,6 +590,12 @@ To enable Privacy Mode, toggle the **Privacy Mode** checkbox in the **Privacy** 
 Privacy Mode is configured per destination. You can send full traces to one destination for debugging while sending privacy-redacted traces to another for cost monitoring.
 </Tip>
 
+## Member email
+
+Turn on **Add the member's email to each trace** (`include_user_email`) in a destination's **Privacy** section to send the email of the member behind the request as `user.email` (`openrouter.user_email` and `<prefix>_user_email` in OpenRouter metadata; `trace.userEmail`, or `traces[i].userEmail` in a batch, in S3 and Hugging Face exports). It is the same member as `creator_user_id`: the API key's creator, the member a key with no creator acts for, or the signed-in user in the web app. A key an admin created, reassigned or shared shows its creator, not the sender. It is off by default, only destinations that turn it on receive it, and Privacy Mode keeps it. In an organization, only an organization admin can turn it on, and only for the receiver they reviewed; anyone who can edit the destination can turn it off. Changing a destination's type or connection settings (endpoint, headers, credentials) always turns the email off, whoever makes the change and including through the management API, until an organization admin, or the owner of a personal account, turns it on again for the new receiver. Braintrust, Langfuse, Metronome, Opik, PostHog, Raindrop and Weave destinations never carry it. In Langfuse, `public: true` metadata makes the whole trace public, and requests that share a `trace_id` add spans to one trace, so a later public request would expose the email on earlier spans. A delivery that carries it doesn't follow redirects: the destination's redirect fails that delivery.
+
+It is available for Arize AX, ClickHouse, Datadog, Elastic, Google BigQuery, Grafana Cloud, Hugging Face, LangSmith, New Relic, OpenTelemetry Collector, Ramp, S3, Sentry, Snowflake, Vantage and Webhook destinations; the setting is hidden for Braintrust, Comet Opik, Metronome, PostHog, Raindrop and W&B Weave, which do not receive it.
+
 ## Security
 
 Your destination credentials are encrypted before being stored and are only decrypted when sending traces. Traces are sent asynchronously after requests complete, so enabling broadcast does not add latency to your API responses.
