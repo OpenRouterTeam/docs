@@ -1,12 +1,12 @@
 ---
 publish: true
 title: Latest Model Resolution
-description: Always target the newest version of a model family with a single slug
-seoTitle: 'Latest Model Resolution | Stay on the Freshest Version Automatically'
+description: Track new model releases and check which version served each request
+seoTitle: 'Latest Model Resolution | How OpenRouter selects a model version'
 og:site_name: OpenRouter Documentation
-og:title: 'Latest Model Resolution - Always Target the Newest Version'
-og:description: "Use ~author/family-latest slugs to automatically route to the newest model in a family on OpenRouter."
-og:image: https://openrouter.ai/dynamic-og?title=Latest%20Model%20Resolution&description=Always%20target%20the%20newest%20version
+og:title: 'Latest Model Resolution'
+og:description: "Use a latest alias to track a model family and see how provider restrictions affect the version you get."
+og:image: https://openrouter.ai/dynamic-og?title=Latest%20Model%20Resolution&description=Track%20new%20model%20releases
 og:image:width: 1200
 og:image:height: 630
 twitter:card: summary_large_image
@@ -14,17 +14,11 @@ twitter:site: '@OpenRouter'
 icon: clock-rotate-left
 ---
 
-`~author/family-latest` slugs always resolve to the newest concrete model in a given family, so you can ship code against a stable alias and pick up new releases without redeploying.
+Use a `~author/family-latest` alias to pick up new releases without changing your code. OpenRouter considers newer versions first. Your provider and data policy settings can cause an older version to serve the request.
 
 ## Overview
 
-When a model author ships a new version (for example Anthropic releasing `claude-opus-4.8`), OpenRouter automatically starts routing `~anthropic/claude-opus-latest` to it. Older code calling the alias keeps working. It just runs on the newest version.
-
-This is ideal for:
-
-- **Product teams** who want to always use the best-in-class model from a specific author without monitoring release notes.
-- **Internal tools and prototypes** where you care about "latest Claude Opus" more than a specific version pinned for reproducibility.
-- **Rolling migrations** where you want to defer version pinning until after a release has stabilised.
+For example, `~anthropic/claude-opus-latest` tracks the Claude Opus family. Check the response's `model` field to see which version answered. If your application requires a particular version, [pin its model ID](#pinning-to-a-specific-version).
 
 ## Usage
 
@@ -42,7 +36,7 @@ const openRouter = new OpenRouter({
 const response = await openRouter.responses.send({
   responsesRequest: {
     model: '~anthropic/claude-opus-latest',
-    input: 'Summarize this in one sentence: ...',
+    input: 'Summarize this in one sentence: OpenRouter provides a single API that routes requests to hundreds of AI models across many providers, handling fallbacks, pricing, and model selection for you.',
   },
 });
 
@@ -65,7 +59,7 @@ const response = await fetch('https://openrouter.ai/api/v1/responses', {
   },
   body: JSON.stringify({
     model: '~anthropic/claude-opus-latest',
-    input: 'Summarize this in one sentence: ...',
+    input: 'Summarize this in one sentence: OpenRouter provides a single API that routes requests to hundreds of AI models across many providers, handling fallbacks, pricing, and model selection for you.',
   }),
 });
 
@@ -133,7 +127,7 @@ import (
 func main() {
 	body, _ := json.Marshal(map[string]any{
 		"model": "~anthropic/claude-opus-latest",
-		"input": "Summarize this in one sentence: ...",
+		"input": "Summarize this in one sentence: OpenRouter provides a single API that routes requests to hundreds of AI models across many providers, handling fallbacks, pricing, and model selection for you.",
 	})
 	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
@@ -181,67 +175,36 @@ func main() {
 
 </CodeGroup>
 
-```text title="Output"
-It looks like the text didn't come through; your message only shows "...". Please paste the content you'd like summarized, and I'll condense it into one sentence.
-Resolved to: anthropic/claude-opus-5.5
-```
-
 ## Response
 
-The response's `model` field reflects the concrete model that actually served the request, not the alias you sent. This makes it trivial to log or alert on version rollovers:
+Log the requested alias alongside the response's `model` field to detect version changes. For example, this excerpt shows a response to `~anthropic/claude-opus-latest`:
 
 ```json lines
 {
-  "id": "gen-...",
-  "object": "response",
-  "model": "anthropic/claude-opus-4.8",
-  "status": "completed",
-  "output": [
-    {
-      "type": "message",
-      "role": "assistant",
-      "content": [
-        {
-          "type": "output_text",
-          "text": "..."
-        }
-      ]
-    }
-  ],
-  "usage": {
-    "input_tokens": 12,
-    "output_tokens": 85,
-    "total_tokens": 97
-  }
+  "model": "anthropic/claude-opus-5.5",
+  "status": "completed"
 }
 ```
 
 ## How it works
 
-Each `~author/family-latest` slug is mapped to a model family on OpenRouter. When a request comes in:
+1. OpenRouter looks up the model family and considers up to five public versions with endpoints for the requested variant, newest first.
+2. OpenRouter applies your routing restrictions, including [`provider.only`](/guides/routing/provider-selection#allowing-only-specific-providers) and [data policies](/guides/routing/provider-selection#requiring-providers-to-comply-with-data-policies), to those endpoints.
+3. If no endpoint qualifies, the request fails unless another model in your request can serve as a fallback.
 
-1. **Slug recognition**: OpenRouter sees the `~` prefix and identifies which family the alias points to (for example `~anthropic/claude-opus-latest` → the Claude Opus family).
-2. **Target selection**: The newest visible model in that family is selected. When a new version ships, it takes over automatically, with no client changes required.
-3. **Request forwarding**: Your request is forwarded to the resolved model and routed across providers exactly as if you'd called that concrete slug directly.
-4. **Transparent reporting**: The response's `model` field reports the concrete model that served the request (for example `anthropic/claude-opus-4.8`), so you can always tell which version answered any given call.
+For example, suppose OpenAI offers the newest GPT Astra version and Azure offers only the previous version. A request for `~openai/gpt-astra-latest` with `"provider": { "only": ["azure"] }` can run on the previous version. A request for the newest version's exact ID with the same restriction fails.
 
-If a family has no eligible model available, the request returns an error rather than falling back to something unrelated.
+Once OpenRouter sends the request to a provider, retries through the alias stay on that version. To allow a retry on an older version after a provider error, list its exact model ID and variant as a [fallback model](/guides/routing/model-fallbacks).
+
+Your request options can also limit fallback. For example, if the alias has no endpoints for the requested variant and you set `"service_tier": "auto"`, OpenRouter returns `404` even if you list a fallback model.
 
 ## Pricing and capabilities
 
-`~author/family-latest` rows on the [models page](https://openrouter.ai/models) and in `/api/v1/models` responses report the pricing, context length, modalities, and supported parameters of the target they currently resolve to, not a frozen snapshot. This way:
-
-- Clients that list models for their users see accurate per-token prices.
-- Capability-gated flows (for example "only offer this model for vision requests") see up-to-date modalities.
-- Cost dashboards reflect the real rate charged, because requests are billed at the concrete model's price.
-
-When a new model is promoted to "latest", these fields update automatically.
+In [`GET /api/v1/models`](/api/api-reference/models/list-all-models-and-their-properties), check `alias_target.slug` for the version the catalog lists for an alias. The listed pricing and capabilities describe that target. If another version serves your request, its capabilities and pricing apply. Check `usage.cost` in the response for the actual charge.
 
 ## Compatibility contract
 
-`~latest` slugs trade exactness for continuity. Your existing request shape keeps working when the alias retargets, even if the new model doesn't support every parameter you send. Instead of rejecting the request, OpenRouter remaps unsupported reasoning parameters to the nearest supported value.
-
-Concretely, if the alias starts pointing at a model that requires reasoning:
+When a new version requires reasoning, OpenRouter adapts requests that disable reasoning through a `~latest` alias.
 
 - `reasoning: { effort: "none" }` is upgraded to the lowest effort the model supports (for example `minimal` or `low`).
 - `reasoning: { enabled: false }` is flipped to enabled, again at the lowest supported effort.
@@ -253,27 +216,24 @@ Separately from the `~latest` contract, unsupported non-`none` efforts are mappe
 
 ## Use cases
 
-- **Always-on assistants**: Point user-facing agents at `~anthropic/claude-sonnet-latest` and get new releases for free.
-- **Evaluation harnesses**: Benchmark "the latest" model per author without editing configs.
-- **Enterprise pilots**: Share a slug with a partner and upgrade them in place when a newer model ships.
+- Let an assistant pick up new Claude Sonnet releases with `~anthropic/claude-sonnet-latest`.
+- Record the response's `model` field in an evaluation, then use that ID to rerun the evaluation on the same version.
 
 ## Limitations
 
-- **Versions can change at any time**: When a newer model is rolled in as the latest target, subsequent requests resolve to it. If your application requires a fixed version for reproducibility (for example in regression tests), use the concrete model slug instead.
-- **Only `latest`**: The router always resolves to the newest eligible model. There's no built-in way to pin to "second newest" or to roll back through the alias. To downgrade, switch to a concrete slug.
-- **Aliases and hidden models are excluded**: The router never resolves to another alias slug or to models that have been hidden.
+The same alias can return different versions across providers or over time. An alias can't select a specific earlier release by position.
 
 ## Pinning to a specific version
 
-When you need reproducibility, bypass latest resolution by calling the concrete model slug directly:
+Copy the `model` value from the response into your next request.
 
 ```json lines
 {
-  "model": "anthropic/claude-opus-4.8"
+  "model": "anthropic/claude-opus-5.5"
 }
 ```
 
-You can see the exact slug your last request resolved to in the response's `model` field (see above) or in the activity log for the request.
+If you also specify a provider, check that it offers the pinned version. If the model requires reasoning, remove settings that disable it, such as `"reasoning": { "effort": "none" }`, or choose a supported effort. The [alias compatibility rules](#compatibility-contract) no longer apply when you pin a version.
 
 ## Related
 
