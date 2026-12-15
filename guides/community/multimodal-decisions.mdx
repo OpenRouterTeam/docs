@@ -15,32 +15,7 @@ twitter:site: '@OpenRouter'
 noindex: false
 nofollow: false
 icon: image
-models:
-  - perplexity/pplx-decider-v1.3
-  - perplexity/pplx-decider-flash-v1.3
-  - perplexity/pplx-decider-v1.2
-  - perplexity/pplx-decider-flash-v1.2
-  - cloudflare/clef
-  - cloudflare/clef-flash
-  - cloudflare/clef-omni
-  - openai/gpt-6-luna-decisions
-  - google/gemini-decision-1
-  - heygen/heygen-decision-1
-  - heygen/heygen-decision-1-turbo
-  - inception/mercury-decide
-  - typesafe/jev-1.14
-  - typesafe/jev-1.13
-  - typesafe/jev-latest
-  - liquid/d1.3-ultra
-  - liquid/d1.2
-  - liquid/d1.2-ultra
-  - liquid/d1
-  - liquid/d1-ultra
-  - respan/span-02
-  - baseten/elephant-1
-  - baseten/mammoth-1
-  - baseten/joey-1
-  - microsoft/microsoft-decision-1.1
+models: []
 ---
 
 import DecisionsAdapterCapabilities from '/snippets/exports/DecisionsAdapterCapabilities.mdx';
@@ -328,8 +303,8 @@ An image is an item of the `state` array with this shape, the same image part Ch
 { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,/9j/4AAQ..." } }
 ```
 
-- `url` must be a base64 data URL with the type `image/png`, `image/jpeg`, or `image/webp`. Jev and Microsoft-Decision-1.1 accept only `image/png` and `image/jpeg`. ScaleDown also accepts `image/tiff` and reads the image as its one document (see [Document parts](#document-parts)). Gemini Decision 1 accepts any `image/*` data URL and also a public `https://` URL, which Google fetches. HeyGen Decision and HeyGen Decision Turbo also accept any `image/*` data URL or a public `https://` URL, which HeyGen fetches. Other models do not fetch remote `http(s)` URLs.
-- `detail` (`auto`, `low`, or `high`) is accepted, but Clef, Clef Flash, Clef Omni, Mercury Decide, Microsoft-Decision-1.1, the HeyGen Decision models, and the Baseten decision models (Elephant 1, Mammoth 1, Joey 1) ignore it. Gemini Decision 1 forwards `low` and `high` as Google's image resolution and drops `auto`.
+- `url` must be a base64 data URL with the type `image/png`, `image/jpeg`, or `image/webp`. Jev and Microsoft-Decision-1.1 accept only `image/png` and `image/jpeg`. ScaleDown also accepts `image/tiff` and reads the image as its one document (see [Document parts](#document-parts)). The Gemini Decision models accept any `image/*` data URL and also a public `https://` URL, which Google fetches. HeyGen Decision and HeyGen Decision Turbo also accept any `image/*` data URL or a public `https://` URL, which HeyGen fetches. Other models do not fetch remote `http(s)` URLs.
+- `detail` (`auto`, `low`, or `high`) is accepted, but Clef, Clef Flash, Clef Omni, Mercury Decide, Microsoft-Decision-1.1, the HeyGen Decision models, and the Baseten decision models (Elephant 1, Mammoth 1, Joey 1) ignore it. The Gemini Decision models forward `low` and `high` as Google's image resolution and drop `auto`.
 - Put image parts directly in the top-level `state` array. Only Jev and Microsoft-Decision-1.1 read image parts in other places (see [Image positions on Jev](#image-positions-on-jev)); on every other Decisions model, an image part nested inside a `state` object or placed in a question's `instructions` or `criteria` fails with a `400` rather than being sent to the model as text. The same rule applies to audio, video, and `file` parts on every model, Jev included.
 - Send at most 4 images per request to Clef, Clef Flash, and Clef Omni, at most 100 to the HeyGen Decision models, at most 16 to Mercury Decide and the Baseten decision models, and at most 128 to GPT-6 Luna Decisions. Microsoft-Decision-1.1 reads at most 8 images per question (see [Limits](#limits)).
 - Text items in the array are plain strings, not `{ "type": "text" }` parts.
@@ -399,7 +374,7 @@ TypeSafe marks image input as an early feature whose request format, answers, an
 
 ## Audio and video parts
 
-[`cloudflare/clef-omni`](https://openrouter.ai/cloudflare/clef-omni), [`google/gemini-decision-1`](https://openrouter.ai/google/gemini-decision-1), [`heygen/heygen-decision-1`](https://openrouter.ai/heygen/heygen-decision-1) and [`heygen/heygen-decision-1-turbo`](https://openrouter.ai/heygen/heygen-decision-1-turbo) also take audio and video items in the top-level `state` array. All four use the same part shapes Chat Completions uses in message content:
+Models whose adapter lists `input_audio` and `video_url` in the [capability table](#what-each-endpoint-accepts) (such as Google AI Studio, Cloudflare, and HeyGen) also take audio and video items in the top-level `state` array. They use the same part shapes Chat Completions uses in message content:
 
 ```json
 { "type": "input_audio", "input_audio": { "data": "UklGRiQAAABXQVZF...", "format": "wav" } }
@@ -410,11 +385,11 @@ TypeSafe marks image input as an early feature whose request format, answers, an
 ```
 
 - `input_audio.data` is raw base64 (no `data:` prefix). On HeyGen Decision and HeyGen Decision Turbo it can also be an HTTPS URL, which HeyGen downloads (up to 32 MiB). `format` must be one of `wav`, `mp3`, `mpeg`, `m4a`, `mp4`, `aac`, `aiff`, `aif`, `flac`, `ogg`, `opus`, or `webm`.
-- `video_url.url` must be a base64 `data:video/...` URL. On Gemini Decision 1 and the HeyGen Decision models it can also be a public `https://` URL, which the provider fetches; Clef Omni does not fetch remote URLs. `processing` is accepted but ignored. Clef Omni samples every video at 2 frames per second regardless.
+- `video_url.url` must be a base64 `data:video/...` URL. On the Gemini Decision models and the HeyGen Decision models it can also be a public `https://` URL, which the provider fetches; Clef Omni does not fetch remote URLs. `processing` is accepted but ignored. Clef Omni samples every video at 2 frames per second regardless.
 - On Clef Omni, send at most 4 audio clips and 2 videos per request. Each audio clip can be up to 8 MiB or 300 seconds, each video up to 16 MiB or 60 seconds, and all audio and video together up to 16 MiB decoded.
-- On Clef Omni, audio costs about 780 input tokens per minute; audio, video, and image tokens all count toward the 65,536-token context window. Gemini Decision 1 sets no shared count or size limit in OpenRouter; Google applies its own.
+- On Clef Omni, audio costs about 780 input tokens per minute; audio, video, and image tokens all count toward the 65,536-token context window. The Gemini Decision models set no shared count or size limit in OpenRouter; Google applies its own.
 - On HeyGen Decision and HeyGen Decision Turbo, send at most 10 videos per request, each at most 60 seconds long (HeyGen's documented limit), and at most 10 audio clips, each at most 30 minutes long (HeyGen's documented limit); they can go in the same request as images. Audio `format` must be `wav`, `mp3`, `mpeg`, `m4a`, `mp4`, `aac`, `flac`, `ogg`, or `webm`. An eleventh video or audio clip, or another audio format, fails with a `400` from OpenRouter before anything is sent to HeyGen.
-- Only Clef Omni, Gemini Decision 1, and the HeyGen Decision models read audio and video. Every other model in the [capability table](#what-each-endpoint-accepts) rejects a request that contains them with a `400` capability mismatch, so routing can try another endpoint.
+- Only models whose adapter lists `input_audio` and `video_url` in the [capability table](#what-each-endpoint-accepts) read audio and video. Every other model rejects a request that contains them with a `400` capability mismatch, so routing can try another endpoint.
 
 ## Document parts
 
@@ -425,7 +400,7 @@ A PDF or office document goes in the top-level `state` array as a `file` part (o
 ```
 
 - `file_data` is a base64 data URL or a public `https://` URL. `filename` is optional and ignored by the provider. Which of the two forms a model reads is listed with its capability row.
-- Gemini Decision 1 accepts `application/pdf`, `text/csv`, Microsoft Office, and OpenDocument types, as a base64 data URL or as a public `https://` URL whose file extension names one of those types. A remote URL without such an extension fails with a `400` capability mismatch; send a data URL instead.
+- The Gemini Decision models accept `application/pdf`, `text/csv`, Microsoft Office, and OpenDocument types, as a base64 data URL or as a public `https://` URL whose file extension names one of those types. A remote URL without such an extension fails with a `400` capability mismatch; send a data URL instead.
 - ScaleDown accepts one document per request, as a base64 data URL only, of type `application/pdf`, `image/jpeg`, `image/png`, or `image/tiff`. An `image_url` part counts as that one document. Remote URLs, Office files, and a second document or image fail with a `400` capability mismatch.
 - Only the models whose row in the [capability table](#what-each-endpoint-accepts) lists `file` read document parts. Every other model rejects the request with a `400` capability mismatch so routing can try another endpoint.
 
