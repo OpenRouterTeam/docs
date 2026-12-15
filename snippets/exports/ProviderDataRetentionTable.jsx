@@ -1,23 +1,18 @@
 export const ProviderDataRetentionTable = () => {
   // invariant: Mintlify evaluates exported snippets separately, so component bodies cannot use module-level helpers.
   const formatRetention = (policy) => {
-    if (!policy || (policy.retentionDays === undefined && policy.retainsPrompts === undefined)) {
-      return "Unknown retention policy";
+    if (typeof policy?.retainsPrompts !== "boolean") {
+      return "Unknown";
     }
-    if (policy.retainsPrompts) {
-      if (policy.retentionDays === undefined) {
-        return "Prompts are retained for unknown period";
-      }
-      return `Retained for ${policy.retentionDays} days`;
+    if (!policy.retainsPrompts || policy.retentionDays === 0) {
+      return policy.safetyRetention ? "Safety Retention" : "Zero retention";
     }
-    if (policy.safetyRetention) {
-      return "Safety Retention";
-    }
-    return "Zero retention";
+    return policy.retentionDays == null ? "Retained for an unknown period" : `Retained for ${policy.retentionDays} days`;
   };
 
-  const renderTrainingStatus = (isTraining) =>
-    isTraining ? (
+  const renderTrainingStatus = (isTraining) => {
+    if (typeof isTraining !== "boolean") return "Unknown";
+    return isTraining ? (
       <>
         <span className="text-red-500">✕</span> May train
       </>
@@ -26,6 +21,7 @@ export const ProviderDataRetentionTable = () => {
         <span className="text-green-500">✓</span> Does not train
       </>
     );
+  };
 
   const [providers, setProviders] = useState(null);
   const [didError, setDidError] = useState(false);
@@ -61,13 +57,16 @@ export const ProviderDataRetentionTable = () => {
         </tr>
       </thead>
       <tbody>
-        {rows.map((provider) => (
-          <tr key={provider.name}>
-            <td>{provider.displayName}</td>
-            <td>{formatRetention(provider.dataPolicy)}</td>
-            <td>{renderTrainingStatus(Boolean(provider.dataPolicy?.training))}</td>
-          </tr>
-        ))}
+        {rows.map((provider) => {
+          const policy = provider.isProvisional ? undefined : provider.dataPolicy;
+          return (
+            <tr key={provider.name}>
+              <td style={{ minWidth: 0, overflowWrap: "anywhere" }}>{provider.displayName}{provider.isProvisional && " (provisional)"}</td>
+              <td style={{ minWidth: 0 }}>{formatRetention(policy)}</td>
+              <td style={{ minWidth: 0 }}>{renderTrainingStatus(policy?.training)}</td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
