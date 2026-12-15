@@ -1,0 +1,143 @@
+---
+publish: true
+title: Provider API
+description: Manage provider endpoint limits, visibility, capabilities, page links, abuse reports, and team members through the Provider API
+---
+
+Provider dashboard settings are moving to an API under `https://openrouter.ai/api/v1/providers/{provider_slug}`. Authenticate with an OpenRouter API key from an account that owns the provider or has been added as a member, sent as `Authorization: Bearer <key>`. The routes available today, with request and response schemas, are listed in an OpenAPI 3.1 document at `GET /api/v1/providers/{provider_slug}/openapi`. For the model document itself, see [provider integration](/guides/providers/integration).
+
+## Endpoint rate limits
+
+`PATCH /api/v1/providers/{provider_slug}/endpoints/{endpoint_id}/limits` sets the requests-per-minute and requests-per-day caps OpenRouter enforces before routing to one of your endpoints. Omitted fields stay unchanged, and `null` removes a cap. `disable_free_endpoint_limits` is accepted only on free-variant endpoints.
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/providers/my-provider/endpoints/$ENDPOINT_ID/limits \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "limit_rpm": 600, "limit_rpd": null }'
+```
+
+## Endpoint visibility
+
+`PATCH /api/v1/providers/{provider_slug}/endpoints/{endpoint_id}/visibility` with `{ "hidden": true }` hides an endpoint: it stops receiving traffic and disappears from OpenRouter listings on the next catalog refresh, usually within a minute. Unhiding re-runs the baseline tests, so it is only available from the provider dashboard. The response echoes `hidden`, which is always `true` for this route; read the endpoint-health route to see the current state after a dashboard unhide.
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/providers/my-provider/endpoints/$ENDPOINT_ID/visibility \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "hidden": true }'
+```
+
+## Endpoint capabilities
+
+`POST /api/v1/providers/{provider_slug}/endpoints/{endpoint_id}/capabilities/disable` removes capabilities from an endpoint (the accepted names are the `capabilities` enum in the provider's OpenAPI document) and excludes them so automated capability tests do not re-enable them. Disabling a capability also disables the capabilities that depend on it; the response lists everything that was removed. Enabling a capability runs the capability tests first, so it is only available from the provider dashboard.
+
+```bash
+curl -X POST https://openrouter.ai/api/v1/providers/my-provider/endpoints/$ENDPOINT_ID/capabilities/disable \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "capabilities": ["tools"] }'
+```
+
+## Video input
+
+`PATCH /api/v1/providers/{provider_slug}/endpoints/{endpoint_id}/video-input` turns video URLs (`supports_video_urls`), base64 video (`supports_base64_video_input`), or both off for a chat endpoint whose model accepts video but whose deployment does not. Video-generation endpoints are not eligible. OpenRouter routes requests using a disabled source to other providers and skips that source's baseline tests. Image and audio input stay required. Omitted fields stay unchanged, and only `false` is accepted. To turn a source back on, use the endpoint page of the provider dashboard: it runs that source's video test against the endpoint first and turns the source on only if the test passes, so a live endpoint never advertises video input that failed its test. The same off switches are on that page.
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/providers/my-provider/endpoints/$ENDPOINT_ID/video-input \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "supports_video_urls": false }'
+```
+
+## Provider page links
+
+`PATCH /api/v1/providers/{provider_slug}` updates the links shown on your public provider page: `terms_of_service_url`, `privacy_policy_url`, and `status_page_url`. Omitted fields stay unchanged, and `null` or an empty string clears a link. Only `http(s)` URLs are accepted.
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/providers/my-provider \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "status_page_url": "https://status.my-provider.com" }'
+```
+
+## Abuse reports
+
+`POST /api/v1/providers/{provider_slug}/abuse-reports` reports accounts whose traffic to your endpoints breaks OpenRouter's acceptable use policy, including abusive traffic patterns such as automated probing or flooding (`abuse_type: "misuse_of_access/abusive_traffic"`). One report describes one account, and each report must identify the OpenRouter account in one of two ways:
+
+- `requests`: the `x-request-id` (or `request-id`) values your endpoint returned to OpenRouter for the abusive calls. Include each request's `timestamp` if you have it; it narrows the lookup. This works for every provider.
+- `user_id`: the hashed user id OpenRouter sent on the request. Only providers whose data policy requires user ids receive this, so most providers should use `requests`.
+
+OpenRouter resolves the request ids to the account on its side; you don't need to know who the user is. Add any context in `notes`. Reports are reviewed by OpenRouter's trust & safety team and flag the resolved account for review; they do not trigger automatic enforcement, and they do not change how OpenRouter routes traffic to you. The flag counts one per provider per UTC day, so repeated reports about the same account on the same day are linked to it but do not raise it further. `report_ref` is optional (e.g. your internal case id). If you send a report with the same `report_ref` again, OpenRouter returns the original receipt instead of filing a duplicate. The response contains one receipt `id` per report, in submission order.
+
+```bash
+curl -X POST https://openrouter.ai/api/v1/providers/my-provider/abuse-reports \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "reports": [{
+      "abuse_type": "misuse_of_access/abusive_traffic",
+      "requests": [
+        { "request_id": "req_8f3a1c", "timestamp": "2026-10-22T14:05:11Z" },
+        { "request_id": "req_8f3a1d", "timestamp": "2026-10-22T14:05:12Z" }
+      ],
+      "notes": "~50 rps of single-token prompts from one caller",
+      "report_ref": "case-1042"
+    }]
+  }'
+```
+
+The response returns one receipt per report, in submission order. Resending a report with the same `report_ref` returns the same `id`:
+
+```json
+{
+  "results": [{ "id": "0198c3f1-7b9a-7c31-a2d4-5e6f7a8b9c0d", "status": "received" }]
+}
+```
+
+To check a report before filing it, send the same body to `POST /api/v1/providers/{provider_slug}/abuse-reports/validate`. Nothing is stored; the response says, per report, whether the ids identify exactly one account (`resolvable`), belong to more than one (`multiple_accounts`, so file one report per account), or matched nothing (`not_found`), and lists the request ids that did not match. When a report carries a `user_id` that matches, that account is the answer and the request ids are only counted, which is also how filing resolves it. Requests from the last few minutes can show as unmatched until they are ingested. `user_id` must be the hashed id OpenRouter sent you; a bare OpenRouter account id is rejected with a 400 on both routes. Validation checks the evidence only and ignores `report_ref`: a body whose `report_ref` you already filed validates normally, but submitting it returns the original receipt without re-reading the new evidence.
+
+`GET /api/v1/providers/{provider_slug}/abuse-reports` lists the reports you filed, newest first, with a `status`: `received` (OpenRouter is still linking it to an account), `under_review` (linked and with the trust & safety team), `not_identified` (the ids did not identify exactly one account; check them and file again), or `reviewed` (trust & safety closed it; the outcome is not shared). The list never names the account.
+
+## Team members
+
+Owners can share dashboard and API access with teammates. Each person has one of two roles:
+
+| Role | Access |
+| --- | --- |
+| `owner` | Full access, including adding and removing members. Owners are managed by OpenRouter. |
+| `member` | Full dashboard and API access, except managing members. |
+
+Only owners (and OpenRouter staff) can add or remove members and revoke invites. Members can list members and pending invites.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| `GET` | `/api/v1/providers/{provider_slug}/members` | Lists everyone with access and their role. |
+| `POST` | `/api/v1/providers/{provider_slug}/members` | Adds a member by email. Send `{ "email": "..." }`. |
+| `DELETE` | `/api/v1/providers/{provider_slug}/members/{member_id}` | Removes a member, using the `id` from the list. |
+| `GET` | `/api/v1/providers/{provider_slug}/invites` | Lists pending invites, oldest first. |
+| `DELETE` | `/api/v1/providers/{provider_slug}/invites/{invite_id}` | Revokes a pending invite, using the `id` from the invites list. |
+
+Adding a member returns one of:
+
+| Status | When |
+| --- | --- |
+| `201` | The email belongs to an OpenRouter account, and it now has member access (`is_new: true`). |
+| `200` | The account already had member access (`is_new: false`). |
+| `202` | No OpenRouter account has that email. A sign-up invite is emailed (`outcome: "invited"`), and the person gets member access once they sign up with that email. Sending again replaces the pending invite. |
+
+Each invite carries an `id`, the invited `email`, `invited_at`, and `expires_at`. Signing up after `expires_at` doesn't grant access; send the invite again. Revoking an invite means signing up with that email no longer grants access.
+
+```bash
+curl -X POST https://openrouter.ai/api/v1/providers/my-provider/members \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "teammate@my-provider.com" }'
+```
+
+Each entry in the list carries:
+
+- `is_current_user`: `true` for the caller, so a client can show the caller their own role.
+- `organization`: set when an owner is an organization. The organization's active members are listed as owners, each with the organization's name here.
+
+A row with the organization's name and no `email` stands for the organization itself. It appears when the organization has no active members, or when the request comes from an organization API key whose creator is no longer a member.

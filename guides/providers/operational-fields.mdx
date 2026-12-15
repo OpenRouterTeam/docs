@@ -1,0 +1,260 @@
+---
+publish: true
+title: Provider operational fields
+description: Deprecation, launch control, free variants, service tiers, batch endpoints, discounts, and automatic hiding for provider endpoints
+sidebarTitle: Operational fields
+---
+
+These fields control the availability and routing of each model you list. They are part of the [provider integration](/guides/providers/integration) model document; the [operational fields table](/guides/providers/integration#7-operational-fields) summarizes them.
+
+## Deprecation date
+
+If a model is scheduled for deprecation, include the `deprecation_date` field in ISO 8601 format. OpenRouter accepts either a date-only value or a specific UTC hour:
+
+```json lines
+{
+  "id": "anthropic/claude-2.1",
+  "deprecation_date": "2025-06-01"
+}
+```
+
+- Use `YYYY-MM-DD` for date-only deprecations. Date-only values default to 13:00 UTC on that date.
+- Use `YYYY-MM-DDTHH:00:00Z` to request a specific UTC hour, for example `2025-06-01T15:00:00Z`.
+
+When OpenRouter's provider monitor detects a deprecation date or time, it will automatically update the endpoint to display deprecation warnings to users. Models past their deprecation time may be automatically hidden from the marketplace.
+
+## Controlling launch with `is_ready`
+
+By default, when OpenRouter's provider monitor sees a new model in your `/v1/models` response, it auto-stages the endpoint, runs baseline tests, and unhides it (makes it live) once the tests pass and pricing is configured. If you need to upload a model ahead of an announcement, or temporarily take a model offline, set the optional boolean `is_ready` field:
+
+```json lines
+{
+  "id": "your-org/upcoming-model",
+  "is_ready": false
+}
+```
+
+Behavior:
+
+- `is_ready: false` skips baseline tests for newly-staged endpoints, keeping them hidden, and auto-hides any matching endpoint that is currently live. Use this to upload a model in advance of launch, or to take a live model offline coordinated with us.
+- `is_ready: true` and an omitted/absent field both preserve the default auto-stage and auto-unhide behavior.
+
+## Free model variants with `is_free`
+
+If you want to offer a free version of a model, set `is_free: true`:
+
+```json lines
+{
+  "id": "your-org/your-model",
+  "is_free": true
+}
+```
+
+Behavior:
+
+- `is_free: true` marks the endpoint as a free endpoint (`:free` suffix).
+- Any pricing sent alongside `is_free: true` is ignored. Free endpoints always have zero cost.
+- An omitted field preserves the default behavior (standard paid variant).
+- `is_free: false` explicitly marks the entry as paid. If OpenRouter currently serves that model id only as a free endpoint (because you previously sent `is_free: true`), the free endpoint is hidden and a new standard (paid) endpoint is staged in its place. Use this to convert a free model to paid.
+
+You can list both a free and a paid version of the same model. Just always set `is_free: true` on the free one.
+
+## Service tiers
+
+If you sell more than one grade of capacity for a model, OpenRouter lists each grade as its own [service tier endpoint](/guides/features/service-tiers). Users reach it through the `service_tier` request parameter, the `:nitro` and `:floor` variants, and tier-suffixed provider slugs; on open-weight models, priority tier endpoints also compete for default traffic. It carries a tier badge and a `service_tier` value in the endpoints API. Service tier endpoints are not benchmarked separately. Results for your standard endpoint of this model cover its tiers. There are two ways to publish one; pick the first unless your API already has a tier parameter.
+
+### Option 1: a dedicated model id (recommended)
+
+Publish the tier as a separate document whose `id` is the standard id plus a tier suffix: `-fast`, `-turbo`, or `-prime` for the priority tier, `-flex` for the flex tier. A tier word that is already part of the model's own name, such as `turbo` in `glm-5-turbo`, is not a tier suffix, and that endpoint is the standard tier. The suffix is your label for the endpoint: it becomes the endpoint's badge and slug (`your-provider/turbo`, `your-provider/prime`), while users select the tier with the standard `service_tier` values.
+
+```json lines
+[
+  { "id": "your-org/your-model", "pricing": [/* standard prices */] },
+  { "id": "your-org/your-model-fast", "pricing": [/* priority prices */] }
+]
+```
+
+<Warning>
+Omit `service_tier` from a document whose `id` carries a tier suffix. The suffix already names the tier, and adding `service_tier` (even a matching value such as `"fast"` on a `-fast` id) makes OpenRouter treat the document as a different endpoint: it stages a new hidden duplicate instead of updating the existing one, and the suffix is no longer read as the tier.
+</Warning>
+
+Correct: the suffix alone names the tier.
+
+```json lines
+{ "id": "your-org/your-model-fast", "pricing": [/* priority prices */] }
+```
+
+Incorrect: the same suffixed `id` with `service_tier` added.
+
+```json lines
+{ "id": "your-org/your-model-fast", "service_tier": "fast", "pricing": [/* priority prices */] }
+```
+
+OpenRouter recognizes the suffix whenever the standard `id` is also published and lists the endpoint as that tier. Nothing changes in your API: OpenRouter sends requests to the suffixed model id. Each document declares its own context length, limits, and capabilities. The two endpoints are otherwise independent; hiding one has no effect on the other, and if you remove the standard `id` the suffixed endpoint keeps serving as a plain endpoint without the tier label.
+
+### Option 2: the same id with `service_tier`
+
+Use this when your API selects the tier with a `service_tier` request parameter and echoes the tier that actually served the request as a top-level `service_tier` field in the response. Both halves are required: OpenRouter bills the served tier, so a request your API silently downgraded must come back saying so. Publish one document per tier under the same `id`, without adding a tier suffix, and mark each non-default document with `service_tier`:
+
+```json lines
+[
+  { "id": "your-org/your-model", "pricing": [/* default tier prices */] },
+  { "id": "your-org/your-model", "service_tier": "flex", "pricing": [/* flex prices */] },
+  { "id": "your-org/your-model", "service_tier": "priority", "pricing": [/* priority prices */] }
+]
+```
+
+Accepted values are `flex`, `priority`, and the priority labels `fast`, `turbo`, `highspeed`, and `prime`. A label only changes the endpoint's badge and slug, so publish one per `id`, not several. An omitted field means the default tier. Any other value fails validation and the document is dropped.
+
+Behavior:
+
+- OpenRouter creates a separate endpoint for each tier document, using that document's own pricing, context length, limits, and capabilities. A priority tier with a shorter context window, or a flex tier with fewer supported parameters, declares those differences in its own document.
+- OpenRouter sends the endpoint's tier as `service_tier` on every request and reads the served tier back from the response's `service_tier`. A tier endpoint is unhidden automatically only once a baseline request for its tier comes back echoing that same tier; a missing, `null`, or different echo keeps it hidden, with the reason shown in your provider dashboard. There is no allowlist for providers that honor the tier without echoing it, because without the echo OpenRouter cannot tell a served request from a downgraded one. `service_tier` is OpenRouter's vocabulary, not your API's: if your API names a tier differently, for example `standby` for a discounted tier, still publish it as `flex` here and echo `flex`.
+- Keep the standard endpoint for the same `id` published and live. When your API serves a lower tier than the one requested, OpenRouter bills the request at your standard endpoint's price for that model, and it needs that endpoint to be live to do so. A tier endpoint is only shown while its standard endpoint is; if the standard endpoint is hidden or removed, OpenRouter hides its tier endpoints as well, and they stay hidden until you re-enable them (from your provider dashboard, or by asking us) once the standard endpoint is back.
+- A tier document is staged only once OpenRouter serves the default tier of the same `id`. Publish the default document first, or alongside the tier documents.
+- A document cannot combine `is_free: true` with `service_tier`. Free endpoints are a separate variant of the default tier.
+
+Do not combine the two options for one tier. OpenRouter reads `service_tier` first: a document with a tier-suffixed `id` that also carries `service_tier` is treated as a wire-selected tier of that suffixed `id`, so it needs a default-tier document for the suffixed `id` and the suffix is not recognized as the tier.
+
+The `service_tier` field in your feed is separate from the `service_tier` request parameter. The feed field declares which tier a document publishes, and only Option 2 uses it. The request parameter is what users send to OpenRouter to pick a tier, and what OpenRouter sends to your API under Option 2. Users reach an Option 1 endpoint with the same request parameter, and OpenRouter routes the request to your suffixed model id. The `passthrough_parameters` example in [Passthrough parameters](/guides/providers/integration#5-passthrough-parameters) describes a request parameter you accept, which is unrelated to the feed field.
+
+## Batch endpoints
+
+If you serve a model through a batch API, declare its batch endpoint with a second document that repeats the standard document's `id` and sets `"variant": "batch"`. The batch document is a full, independent endpoint declaration: its own pricing, input and output modalities, supported input sources (for example whether image URLs are accepted), context and output limits, streaming, supported parameters, capacity, and the other fields on this page. Nothing is inherited from the standard document, so declare only what your batch API supports.
+
+Once OpenRouter has enabled batch integration for your provider, publishing a batch document alongside the model's standard document automatically stages a hidden batch endpoint and runs automated baseline tests as a batch job (up to 6 hours per attempt, max 3 attempts). The batch endpoint unhides automatically once baseline tests pass and the model's standard endpoint is public and visible. Note that publishing a new batch document with `is_ready: false` still submits the initial baseline batch job and only prevents automatic unhide. If batch integration is not yet enabled for your provider, contact us to enable it first.
+
+The example below publishes a standard and a batch document for Kimi K3. The batch numbers are illustrative.
+
+```json lines
+{
+  "data": [
+    {
+      "schema_version": "2.4",
+      "id": "moonshotai/Kimi-K3",
+      "name": "Kimi K3",
+      "input_modalities": [
+        {
+          "type": "text",
+          "supported_inputs": { "max_context_length": { "value": 1048576, "unit": "token" } },
+          "pricing": [{ "type": "prompt", "unit": "token", "cost_usd": "0.0000012" }]
+        },
+        {
+          "type": "image",
+          "supported_inputs": { "sources": { "type": "enum", "values": ["url"] } }
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "text",
+          "max_length": { "value": 1048576, "unit": "token" },
+          "streaming": true,
+          "supported_parameters": {},
+          "pricing": [{ "type": "completion", "unit": "token", "cost_usd": "0.0000055" }]
+        }
+      ]
+    },
+    {
+      "schema_version": "2.4",
+      "id": "moonshotai/Kimi-K3",
+      "variant": "batch",
+      "name": "Kimi K3 Batch",
+      "input_modalities": [
+        {
+          "type": "text",
+          "supported_inputs": { "max_context_length": { "value": 262144, "unit": "token" } },
+          "pricing": [{ "type": "prompt", "unit": "token", "cost_usd": "0.0000006" }]
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "text",
+          "max_length": { "value": 65536, "unit": "token" },
+          "streaming": false,
+          "supported_parameters": {
+            "max_tokens": { "type": "integer", "min": 1, "max": 65536, "unit": "token" },
+            "tools": { "type": "boolean" }
+          },
+          "pricing": [{ "type": "completion", "unit": "token", "cost_usd": "0.00000275" }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+What the batch document declares differently:
+
+- Text-only input: it declares no image modality, so OpenRouter turns off image input on the batch endpoint while the standard endpoint keeps accepting image URLs. Like any input-source change on an existing endpoint, this waits for review.
+- A 262,144-token context, a 65,536-token output limit, and `streaming: false`. OpenRouter does not apply `streaming` from your feed yet, and batch results are never streamed.
+- Its own supported parameters (`max_tokens` up to 65,536, and `tools`) and its own prompt and completion prices. Only plain sampling parameters apply from your feed: `tools` and the other capability-tested parameters stay off until OpenRouter's tests pass on the batch endpoint. You can start those tests yourself from the endpoint's capabilities in the provider dashboard. They run as one batch job sent to your batch API, so the result can take up to 6 hours, and they are limited to one run at a time per endpoint, 3 runs per endpoint and 20 per provider in any 24 hours.
+
+Rules:
+
+- A batch document needs a standard document for the same `id`: the default-tier, paid one. A batch document beside only a free or tiered document is dropped.
+- A document cannot combine `"variant": "batch"` with `is_free: true` or with `service_tier`. Batch is its own variant, not a service tier.
+- Publish one batch document per `id`. An omitted `variant` means the standard endpoint.
+- A document that breaks these rules is invalid and dropped. The **Schema validator** tab of your provider dashboard reports it.
+
+Behavior:
+
+- If batch integration is enabled for your provider, publishing a batch document alongside a standard document for the same model `id`, tier, and data region stages a hidden batch endpoint and runs automated baseline tests (up to 6 hours per attempt, max 3 attempts). It unhides automatically once baseline tests pass and the standard endpoint is public and visible. If batch integration is not enabled for your provider, a batch document changes nothing until OpenRouter enables it.
+- Prices and metadata from the batch document refresh with the regular feed sync, under the same review rules as the standard endpoint (see [Field reference and compatibility](/guides/providers/schema-reference#field-reference-and-compatibility)). The standard document never changes the batch endpoint, and the batch document never changes the standard endpoint.
+- If your feed has never published a batch document for an `id`, OpenRouter does not change that model's batch endpoint.
+- `is_ready: false` on the batch document hides only the batch endpoint (for a newly staged batch endpoint, it prevents automatic unhide but still submits the initial baseline batch job).
+- Once your feed has updated a batch endpoint, removing its batch document from an otherwise valid feed hides that batch endpoint. A feed that fails to load never hides anything.
+
+If you serve the [legacy OpenAI-compatible format](/guides/providers/integration-legacy), you can add an optional `batch` object inside `pricing` with `prompt`, `completion`, and `input_cache_read`. It prices the batch endpoint only: it never changes the batch endpoint's other fields, and `is_ready` never hides it. Once your feed has priced a batch endpoint, removing `pricing.batch` from an otherwise valid feed hides that endpoint, as removing a batch document does. If no model in your feed carries `pricing.batch` anymore, OpenRouter no longer hides batch endpoints that only your batch pricing ever updated, though one that a batch document updated before still follows the removal rule above; set `is_ready: false` on a current-format batch document to hide one on purpose. To declare different capabilities for the batch endpoint, publish current-format documents instead.
+
+```json lines
+{
+  "id": "your-org/your-model",
+  "pricing": {
+    "prompt": "0.0000012",
+    "completion": "0.0000055",
+    "input_cache_read": "0.0000003",
+    "batch": { "prompt": "0.0000006", "completion": "0.00000275", "input_cache_read": "0.00000015" }
+  }
+}
+```
+
+## Discounts with `discount_to_user`
+
+To offer a discount on the prices users see and pay, include the optional `discount_to_user` field. It's a decimal fraction that OpenRouter applies to your displayed pricing:
+
+```text lines
+user price = base price × (1 - discount_to_user)
+```
+
+```json lines
+{
+  "id": "your-org/your-model",
+  "discount_to_user": 0.2
+}
+```
+
+Behavior:
+
+- `0.2` means users see and pay 20% less than your listed pricing. A `cost_usd` of `"0.000024"` displays as `0.0000192`.
+- The discount applies to every priced SKU (prompt, completion, image, cache reads, and so on), including conditional overrides and time windows.
+- `0`, an omitted field, or an absent field all mean no discount.
+- A negative value applies a markup instead of a discount, so `-0.1` shows prices 10% higher.
+- A value of `1` or higher would make the model free (or negative-priced), which isn't a valid discount. The schema rejects it as a validation error, so use a value below `1`.
+
+Send `discount_to_user` as a number, not a string. Unlike the `cost_usd` fields, it isn't quoted.
+
+## Automatic hiding of endpoints
+
+The following conditions may trigger automatic hiding of endpoints:
+
+- **Model id missing from your feed.** On each poll of your `/v1/models`, a live endpoint whose `id` is no longer present is hidden. Video, text-to-speech, embedding, transcription, and decision models are currently exempt.
+- **`is_ready: false`** on a live endpoint. See [Controlling launch with `is_ready`](#controlling-launch-with-is_ready).
+- **`is_free: false`** on a model we only served as free: the free endpoint is hidden and a paid endpoint is staged. See [Free model variants with `is_free`](#free-model-variants-with-is_free).
+- **Batch document removed.** Dropping the batch document or `pricing.batch` from an otherwise valid feed hides the batch endpoint. See [Batch endpoints](#batch-endpoints).
+- **Standard endpoint hidden.** Service-tier endpoints that share the standard endpoint's `id` and set `service_tier` (`flex`, `priority`, ...) are hidden whenever that standard endpoint is hidden or deleted, and stay hidden until unhidden from the dashboard once it is back. Tiers published under their own `id` are independent.
+- **Declared region changed.** Only applies if OpenRouter routes to a dedicated in-region host for you. If one of your models moves to a different region that OpenRouter also has a host in, the endpoint pinned to the old region is hidden and a new one is staged in the new region. For all other providers, a region change is only flagged for review. See [Datacenters and deployment region](/guides/providers/integration#6-datacenters-and-deployment-region).
+- **Deprecation date reached.** Endpoints at or past their `deprecation_date` are hidden. See [Deprecation date](#deprecation-date).
+- **No successful requests for a week.** An endpoint that received a meaningful amount of traffic for seven days without a single successful completion and without any rate-limit (429) responses.
+- **Error surge.** A sudden spike of authentication, payment or not-found errors triggers a health check; the endpoint is hidden only if that check fails deterministically.
+
+An endpoint that stays hidden for 30 days is deleted. Unhiding from the provider dashboard re-runs the baseline tests; a hide caused by your feed (`is_ready`, a missing id) is applied again on the next poll unless the feed changes.

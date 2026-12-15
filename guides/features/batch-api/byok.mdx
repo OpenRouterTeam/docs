@@ -1,0 +1,137 @@
+---
+publish: true
+title: Batch with your own provider keys
+description: How batches route through BYOK provider keys, and the provider-specific setup for Google Vertex and other providers
+sidebarTitle: BYOK
+---
+
+This page extends the [Batch API quickstart](/batch-quickstart) for batches that run on your own provider keys.
+
+
+If you have a [provider key](/guides/overview/auth/byok), batches route through it the same as sync requests. The provider bills you for inference, and OpenRouter charges only the BYOK fee. Completed batches report `usage.is_byok: true` and the provider's inference estimate in `usage.cost_details.upstream_inference_cost`.
+
+When the BYOK-only switch is on for your account or workspace, batches run only on your own provider keys:
+
+- Keys marked as fallback-only count, the same as sync requests.
+- If none of your keys covers the model, the submit fails with `404` instead of `202 Accepted`.
+- Keys for providers that can't run a batch on your own key (Fireworks, Mistral, Sail Research, and Claude Platform on AWS) don't count.
+
+A model covered by an exclusive key (`is_exclusive`) runs only on a covering exclusive key, the same as sync requests. Other providers, your other keys, and OpenRouter capacity are skipped, and the submit fails with `404` when no covering key can run the batch.
+
+## Provider setup
+
+<AccordionGroup>
+  <Accordion title="Google Vertex">
+    Vertex batches use a bucket in your GCP project for input and output. Leave out `bucket`, and OpenRouter creates a private bucket on the first batch in each region. You can also give an existing bucket. See [Google Vertex API keys](/guides/overview/auth/byok#google-vertex-api-keys) for permissions.
+
+    Accounts that OpenRouter has enabled for it can name an input file that is already in their own bucket, in place of `requests`: `"input": { "uri": "gs://your-bucket/batches/input.jsonl" }`. Send exactly one of `input` or `requests`. The URI names one object: no wildcard and no folder. Vertex reads the file directly as the job input. OpenRouter does not copy, convert, or read its contents, so the file must meet these rules:
+
+    - It is in Vertex's own Gemini batch input format (one JSON object per line with a `request`), not the `{ custom_id, body }` format of `requests`.
+    - Every line has a unique `custom_id` that does not look like a number. Vertex rewrites numeric-looking values (`"000042"` comes back as `42`), and OpenRouter cannot prefix IDs in a file it does not write.
+    - Both of your project's Vertex AI service agents can read the object: `service-<PROJECT_NUMBER>@gcp-sa-aiplatform.iam.gserviceaccount.com` and the batch prediction agent `service-<PROJECT_NUMBER>@gcp-sa-vertex-bp.iam.gserviceaccount.com`, the same two that need access to your batch bucket. Google's batch guide names the first as the reader of a Cloud Storage input file. A reported permission error on a private bucket named the second. If Vertex fails the job with a permission error on the input file, OpenRouter reports only the error code, not Google's message. Read the job's error in your own Google Cloud project to see which identity needs read access.
+
+    - The service account of your provider key can read the object's metadata (`storage.objects.get`, for example through `roles/storage.objectViewer` on the bucket). OpenRouter uses it to check, before the job is created, that the object exists and is within Google's size limit for a Cloud Storage batch input file (1 GB when this page was written).
+    - The batch uses the chat completions, responses, or messages endpoint. Other endpoints return `400` at submit.
+    - The object is not under `openrouter-batch/input/` in your batch bucket. OpenRouter writes its own input files there, and a batch that names an object under it ends `failed` without creating a Vertex job.
+    - The object stays unchanged and readable until the batch ends. OpenRouter checks only its size and passes the URI on, so Vertex reads whatever the object holds when the job starts. An auto-provisioned batch bucket deletes objects 30 days after they are created, so an input file kept there can be deleted before you submit it.
+
+    After `202 Accepted`, the batch ends `failed` without creating a Vertex job when the object is missing, your key cannot read it, or it is over the size limit. `error.message` says which. Fix the file or its permissions and submit again.
+
+    OpenRouter does not know how many requests the file holds, so `request_counts.total` is `0` when the batch is accepted and stays `0` while it runs. The counts come from Vertex when the job ends. At submit, the batch adds nothing toward the limits on requests per batch and requests in progress. The limit on batches in progress applies. Google also limits how many requests one job can hold. OpenRouter does not count the lines, so Vertex applies that limit, not the submit.
+
+    Vertex writes the output under `openrouter-batch/output/` in your batch bucket, the same place as for other Vertex BYOK batches.
+
+    The same field takes a BigQuery table: `"input": { "uri": "bq://your-project.your_dataset.your_table" }`. The URI names one table by project, dataset, and table: no wildcard. The same account enablement, the same three endpoints (chat completions, responses, and messages), and the same account-level limits apply as for an input file. The project ID, dataset ID, and table ID can hold only the characters Google documents for unquoted names: a table name with other Unicode characters is refused. These rules replace the file rules above:
+
+    - The table has a `request` column, in Vertex's own Gemini batch table format (one request per row), and a `custom_id` column. Every row has its own non-empty `custom_id`. The example after this list shows how to add one.
+    - The table has no column named `response` or `status`. Google reserves both for the output table.
+    - OpenRouter checks the column names before the job is created, not the rows. A table with no `request` or `custom_id` column, or with a `response` or `status` column, ends the batch `failed` without creating a Vertex job, and `error.message` names the column.
+    - The table's dataset is in the region the batch job runs in, and is not a multi-region dataset. Google requires this for a table job. When the dataset is in a different single region, the batch ends `failed` without creating a Vertex job. Other mismatches fail in Vertex.
+    - The service account of your provider key can read the table's metadata (`bigquery.tables.get`). OpenRouter uses it to check, before the job is created, that the table exists and that the row count BigQuery reports for it is within Google's limit on requests in one batch job (200,000 rows when this page was written). A table that is missing, unreadable, or reports more rows than the limit ends the batch `failed` without creating a Vertex job. BigQuery does not report a count for every table type and does not count rows still in the streaming buffer, so Vertex's own limit still applies.
+    - Vertex writes the output to a new table named `openrouter_<batch id>` in the same project and dataset as the input table, with the dashes of the batch ID written as underscores. You do not name the output table, and each batch gets its own. The identity Vertex runs the job as must be able to create that table and write to it, and the service account of your provider key must be able to read it. That service account also needs `bigquery.tables.get` on the dataset, because OpenRouter looks up the output table name before the job is created. If a table with that name already exists, the batch ends `failed` without creating a Vertex job.
+    - The table stays unchanged and readable until the batch ends. OpenRouter checks only its metadata and passes the URI on, so Vertex reads whatever rows the table holds when the job starts.
+    - OpenRouter does not delete the output table.
+
+    **Match each answer to its row with `custom_id`**
+
+    Vertex does not return answers in input order, and a BigQuery table has no row order. `custom_id` is the link between a row you send and the answer you read. Vertex copies the column to the output table, and each row of [`/results`](/guides/features/batch-api/pagination) carries the `custom_id` of the row it answers.
+
+    You do not need a new ID. Alias a column you already have as `custom_id` when you build the input table. Use a `STRING` column that holds a different, non-empty value on every row. Cast a key of another type: `CAST(product_id AS STRING) AS custom_id`.
+
+    ```sql title="Build the input table"
+    CREATE TABLE `your-project.your_dataset.batch_input_20260115` AS
+    SELECT
+      product_id AS custom_id,
+      request
+    FROM `your-project.your_dataset.product_requests`;
+    ```
+
+    Submit `bq://your-project.your_dataset.batch_input_20260115` as the `input`. Give each batch its own table, because Vertex reads the table when the job starts. When the batch completes, the row of `/results` with `"custom_id": "prod_8f3k2"` is the answer for that product.
+
+    OpenRouter does not check the values. In `/results`, a row whose `custom_id` is null, empty, or a nested value such as a `STRUCT` is named by its position in the output, not in your table. When rows share a `custom_id`, one answer keeps it and the others get a suffix, and you cannot tell which row each answer belongs to.
+
+    If no column is unique, `GENERATE_UUID() AS custom_id` gives each row its own ID. Keep the generated ID next to your source columns, in the input table or in a table of your own, so that each ID leads back to a row.
+
+    No batch has been run against a real BigQuery table yet, so the permissions above are what the code needs, not a tested setup. The same holds for what this section says about billing and the output location of a table batch.
+
+    When Vertex completes the job, OpenRouter reads the job output with your provider key, stores a copy, and bills from that copy. A job that ends `failed`, `cancelled`, or `expired` is different: OpenRouter does not read or bill the rows Vertex exported before it ended, though Google can still charge your account for them. Read those rows from your own bucket or table: see [Cancel the batch](/batch-quickstart#cancel-the-batch) and the `output` notes below. One case is an exception. When the Vertex job can no longer be found at Google, OpenRouter still looks in the Cloud Storage output folder for rows the job wrote. If it finds rows it can bill, the batch ends `completed`. If it finds only failed rows, the batch ends `failed`, and `GET /api/v1/batches/{id}/results` still returns those rows even though the batch has no `output.uri`. Check `/results` for a `failed` batch too. This recovery does not read an output table. If the batch had an input table, `/results` can be empty and the batch can have no `output.uri` while the table `openrouter_<batch id>` holds finished rows, so check that table before you submit the batch again. Check it as well when the batch does not end and `/results` keeps returning `409`: a batch with an input table can run without the Cloud Storage bucket, and when OpenRouter cannot look in that bucket it tries again instead of ending the batch. For an input table, the output it reads is the output table, one page of rows at a time. Once the batch reaches a final status, OpenRouter does not read your bucket or your table again for this batch. If an attempt fails before then, the next attempt can read the output again, so keep the output readable until the batch ends. OpenRouter keeps the copy for 30 days as the record of what it billed. Vertex writes each request back on its output line, so the copy of an output file holds your requests as well as the answers. The copy of an output table holds each row's `custom_id`, `response`, and `status`, and no other column. Each output line or table row is billed once, from the token counts in its own `usageMetadata`, with the same BYOK fee as any other BYOK batch:
+
+    - A line or row with a complete answer is billed whether or not it has a `custom_id`. Lines or rows that repeat a `custom_id` are each billed.
+    - A line or row is not billed when it carries a Vertex error, is not valid JSON, has no `usageMetadata`, or has no finish reason. A line that Vertex blocked, at the prompt or with a finish reason such as `SAFETY` or `RECITATION`, is not billed either, even when it reports token counts.
+
+    OpenRouter does not have the requests, so it cannot estimate tokens for a line or row that reports none, and activity for these batches carries no `user` value.
+
+    `GET /api/v1/batches/{id}` does not inline the results of these batches: when the batch has ended, it returns `"results": null` and, when Vertex reported an output location, an `output` field that names it. To read normalized OpenRouter-format rows during the 30-day retention window, paginate `GET /api/v1/batches/{id}/results` (older caller-owned Vertex batches with only a legacy raw-output pointer return `400` from `/results`; read the provider output at `output.uri` instead). For an input file, `output.uri` is a Cloud Storage folder:
+
+    ```json title="Completed batch submitted with an input file"
+    {
+      "id": "batch_123",
+      "status": "completed",
+      "results": null,
+      "output": {
+        "uri": "gs://your-bucket/openrouter-batch/output/org_abc/batch_123/batch_123/prediction-model-2026-01-01T00:00:00.000000Z"
+      }
+    }
+    ```
+
+    You can also read the raw `predictions` JSONL files directly from that folder in your bucket, as you would for a job you ran on Vertex yourself; those files stay in Vertex's own batch output format and order. For a batch Vertex completed, `output` appears only once billing has read the output, so the batch can report `finalizing` for a short time first. A `failed`, `cancelled`, or `expired` batch also names the folder when Vertex reported one. That folder may hold rows Vertex exported before the job ended, and it can be empty. OpenRouter does not read or bill those rows. `output` is left out of batch lists.
+
+    For an input table, `output.uri` names the output table instead:
+
+    ```json title="Completed batch submitted with an input table"
+    {
+      "id": "batch_123",
+      "status": "completed",
+      "results": null,
+      "output": {
+        "uri": "bq://your-project.your_dataset.openrouter_batch_123"
+      }
+    }
+    ```
+
+    Query that table in your own project. Its rows are in Vertex's own batch output format, with the columns of your input table plus `response` and `status`. The same rules apply as for a folder: `output` appears on a completed batch only once billing has read the table, and a `failed`, `cancelled`, or `expired` batch names the table only when Vertex reported output for the job. Rows in the table of a batch that did not complete are not read or billed.
+
+    The output folder or table is yours. OpenRouter never deletes it: not when you [delete the batch](/batch-quickstart#delete-the-batch), and not after 30 days. Deleting the batch removes the Vertex job and OpenRouter's billing copy of the output, and nothing in your bucket or dataset. If the folder is in a bucket that OpenRouter created for your key, that bucket's own rule deletes objects 30 days after they are written, so copy what you need before then. Do not change that rule: OpenRouter checks it and refuses to use the bucket without it. To keep output longer, set your own bucket on the key. The status response keeps naming the folder after the files are gone.
+
+    Input files and tables are not enabled for any account yet.
+
+    OpenRouter does not run [content screening](/guides/features/batch-api/errors) or moderation on a batch submitted this way, because it never reads the file's lines. The per-request checks that `requests` gets at submit do not run either: Vertex decides what it accepts.
+
+    Account-level limits still apply. The batch ends `failed` without creating a Vertex job when your account cannot run inference, cannot send image inputs, or must have its input moderated or its image inputs screened, when your workspace disables or restricts a server tool such as web search (OpenRouter cannot check the file's tools against that policy), and when your account is banned from the model or its author. A model whose author your privacy settings block, or leave out of a nonempty allowed-authors list, is rejected at submit with `404` instead, so no batch is created. A provider block in your settings does not apply to your own provider key, as on every BYOK request. OpenRouter cannot tell whether the file holds images, so it treats every input file as if it does.
+
+    Vertex BYOK also accepts `gs://your-bucket/image.jpg` image URLs. Both of your project's Vertex AI service agents (named below) must be able to read the image until the batch finishes. Image names must end in `.png`, `.jpg`, `.jpeg`, `.webp`, `.heic`, or `.heif`.
+
+    Vertex BYOK accepts PDFs and text files in Cloud Storage the same way, and image, audio, or video files for accounts OpenRouter has enabled for that media type. Put the `gs://your-bucket/report.pdf` URI where a file URL goes: `file_url` on an `input_file` part, `file_data` on a `file` part, or the `url` of a `document` source. The file must be in a user message and the model must list file input. Images, audio, and video also need the model to list that input type; other accounts get `gs:// image files are not enabled for this account in batch` (or `audio` or `video`). The object name must end in one of these extensions, upper or lower case: `.pdf`, `.txt`, `.csv`, `.md`, `.html`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.heic`, `.heif`, `.wav`, `.mp3`, `.m4a`, `.aac`, `.ogg`, `.flac`, `.weba`, `.mp4`, `.mpeg`, `.mpg`, `.mov`, `.avi`, `.flv`, `.webm`, `.wmv`, or `.3gp`. Inline base64 audio and video stay unsupported. Other file types and extensions, such as JSON, Word, GIF, or `.log`, and `gs://` files on batches billed through OpenRouter, are rejected. OpenRouter's known-CSAM screening does not read the contents of `gs://` references, whether sent as image URLs or file parts. OpenRouter has confirmed that Vertex reads `gs://` PDF, text, audio, and video files on its synchronous API, but not yet inside a batch job, and has not confirmed `gs://` image files inside a batch job either, so try a small batch first.
+
+    Google reads the file as a service agent of your project, not as the service account in your key. Grant both `service-PROJECT_NUMBER@gcp-sa-aiplatform.iam.gserviceaccount.com` and the batch prediction agent `service-PROJECT_NUMBER@gcp-sa-vertex-bp.iam.gserviceaccount.com` `roles/storage.objectViewer` on the file's bucket and keep the grants until the batch finishes, or the rows that reference the file fail. If a grant fails because the agent does not exist yet, [create your project's Vertex AI service agents](https://cloud.google.com/iam/docs/create-service-agents) first.
+  </Accordion>
+  <Accordion title="Anthropic">
+    An Anthropic key declared for the US [data region](/guides/overview/auth/byok) sends `inference_geo: "us"` on Claude 4.6 and later models, the same as sync requests.
+  </Accordion>
+  <Accordion title="Alibaba">
+    The key's `endpoint_url` must be a DashScope OpenAI-compatible base that ends in `/v1`, for example `https://dashscope.aliyuncs.com/compatible-mode/v1`. Other URLs return `400` at submit.
+  </Accordion>
+  <Accordion title="Keys with invalid characters">
+    A key that contains characters that cannot go in an HTTP header, such as a Unicode dash or an invisible character from copy and paste, returns `400` at submit. Fix the key in your provider key settings and resubmit. Google Vertex service-account JSON keys are exempt.
+  </Accordion>
+</AccordionGroup>
