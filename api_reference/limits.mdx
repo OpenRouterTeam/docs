@@ -24,13 +24,26 @@ OpenRouter enforces three kinds of limits:
 
 | Limit type                        | What it governs                                                             | Error on exceeding                              | Where to check                                                |
 | --------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
-| [Credit limits](#credit-limits)   | How much you can spend (account balance, per-key credit caps, and the in-flight spending budget) | <code>402</code>  | `GET /api/v1/key` → `limit_remaining`; `error.metadata.limit_source` on the error response |
+| [Credit limits](#credit-limits)   | How much you can spend (account balance, per-key credit caps, and the in-flight spending budget) | <code>402</code>  | `GET /api/v1/credits` (account balance); `GET /api/v1/key` → `limit_remaining` (per-key cap); `error.metadata.limit_source` on the error response |
 | [Budget limits](#budget-limits)   | Spend caps an org admin configured: guardrail budgets, workspace budgets, and the key's own limit once it is spent | <code>403</code>  | `GET /api/v1/key` → `budgets` and `effective_budget`; `error.metadata` on the error response |
 | [Rate limits](#rate-limits)       | How many requests you can make (free-model request caps, key-management caps, per-IP burst limits, and DDoS protection) | <code>429</code> | `X-RateLimit-*` headers on free-model and key-management errors |
 
 ## Checking your limits
 
-To check the rate limit or credits left on an API key, make a GET request to `https://openrouter.ai/api/v1/key`.
+Choose the endpoint based on the key you have and whether you need key-scoped spend or total account balance:
+
+| Endpoint | Key required | Returns |
+| --- | --- | --- |
+| `GET /api/v1/key` | Any API key (a standard key is sufficient; management keys also return their own metadata) | Key-scoped spend (`usage`, `usage_daily`, `usage_weekly`, `usage_monthly`), per-key `limit` and `limit_remaining`, and enforced `budgets` / `effective_budget`. Does **not** return total account credit balance. |
+| `GET /api/v1/credits` | Account-level [Management API key](/guides/overview/auth/management-api-keys) or an org-admin / owner-created personal key | Account-wide `total_credits` purchased and `total_usage` (remaining balance is `total_credits - total_usage`). Returns `403` for workspace-scoped management keys and non-admin inference keys. |
+
+All monetary values in both responses are in **USD** (`1 credit = $1 USD`).
+
+<Note>
+  In `GET /api/v1/key`, `limit` and `limit_remaining` describe only the **per-key cap** for the current `limit_reset` window (`daily`, `weekly`, `monthly`, or all-time when `null`) — not your total account credit balance. When `limit_reset` is set (for example, `"weekly"`), `limit_remaining` is `max(0, limit - counted spend in the active window)` (including BYOK spend when `include_byok_in_limit` is `true`), so all-time `usage` plus `limit_remaining` will not equal `limit`. Likewise, `budgets` and `effective_budget` show enforced spend caps (guardrails, workspace budgets, and key limits), not your total account balance.
+</Note>
+
+To check the spend, per-key limit, and enforced budgets for the current API key, make a GET request to `https://openrouter.ai/api/v1/key`.
 
 <CodeGroup>
 
