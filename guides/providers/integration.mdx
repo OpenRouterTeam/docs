@@ -28,117 +28,51 @@ To be eligible to provide inference on OpenRouter you must have the following:
 
 ### 1. List models endpoint
 
-You must implement an endpoint that returns all models that should be served by OpenRouter. Each model is described as a set of typed **input and output modality objects**: every modality owns its capabilities, constraints, passthrough parameters, pricing, and capacity. Only request-scoped prices and capacity entries with no owning modality remain at the document root.
+Return a JSON object with a `data` array. For the default tier, include one document per model. If you also offer [batch inference](#batch-endpoints), add a separate batch document with the same `id` as the paid default-tier document in that feed.
 
-Below is an example of the response format:
+Put each modality's capabilities, limits and prices on that modality. Put request-wide prices and capacity at the document root.
 
-```json expandable lines
+This example lists one text model on the default tier. The prices and limits are illustrative. To try it, open **Schema validator** in your provider dashboard, choose **Paste JSON**, paste the entire response and select **Validate feed**.
+
+```json lines
 {
   "data": [
     {
       "schema_version": "2.4",
-
-      // Identity (required)
-      "id": "anthropic/claude-sonnet-5.5",
-      "name": "Anthropic: Claude Sonnet 5.5",
-      "hugging_face_id": "", // required if the model is on Hugging Face
-      "created": 1690502400,
-      "quantization": "fp8", // or null when undeclared
-      "tokenizer": "Claude", // optional; the model's tokenizer family
-      "description": "Anthropic's flagship model...",
-
-      // Input modalities: each entry owns its constraints, pricing, and capacity
+      "id": "qwen3-32b",
+      "name": "Qwen3 32B",
+      "hugging_face_id": "Qwen/Qwen3-32B",
       "input_modalities": [
         {
           "type": "text",
           "supported_inputs": {
-            "max_context_length": { "value": 1000000, "unit": "token" }
+            "max_context_length": { "value": 131072, "unit": "token" }
           },
           "pricing": [
-            { "type": "prompt", "unit": "token", "cost_usd": "0.000008" },
-            { "type": "cached_prompt", "unit": "token", "cost_usd": "0.000001" },
-            { "type": "cache_write", "unit": "token", "cost_usd": "0.00001" }
-          ],
-          "capacity": [
-            { "type": "prompt", "unit": "token", "per": "minute", "value": 1000000 },
-            { "type": "cached_prompt", "unit": "token", "per": "minute", "value": 2000000 }
+            { "type": "prompt", "unit": "token", "cost_usd": "0.0000001" }
           ]
-        },
-        {
-          "type": "image",
-          "supported_inputs": {
-            "sources": { "type": "enum", "values": ["url", "base64"] },
-            "formats": {
-              "type": "enum",
-              "values": ["image/png", "image/jpeg", "image/webp", "image/gif"]
-            },
-            "max_content_size_bytes": { "value": 20971520, "unit": "byte" }
-          },
-          "pricing": [{ "type": "prompt", "unit": "image", "cost_usd": "0.0048" }]
-        },
-        {
-          "type": "file",
-          "supported_inputs": {
-            "formats": { "type": "enum", "values": ["application/pdf"] }
-          }
         }
       ],
-
-      // Output modalities: each entry owns its parameters, pricing, and capacity
       "output_modalities": [
         {
           "type": "text",
-          "max_length": { "value": 128000, "unit": "token" },
+          "max_length": { "value": 8192, "unit": "token" },
           "streaming": true,
           "supported_parameters": {
-            "temperature": { "type": "range", "min": 0, "max": 1 },
-            "top_p": { "type": "range", "min": 0, "max": 1 },
-            "max_tokens": { "type": "integer", "min": 1, "max": 128000, "unit": "token" },
-            "stop": { "type": "array", "max_items": 4 },
-            "tools": { "type": "boolean" },
-            "structured_outputs": { "type": "boolean" },
-            "reasoning": { "type": "boolean" }
+            "temperature": { "type": "range", "min": 0, "max": 2 },
+            "max_tokens": { "type": "integer", "min": 1, "max": 8192, "unit": "token" }
           },
           "pricing": [
-            { "type": "completion", "unit": "token", "cost_usd": "0.000024" },
-            { "type": "internal_reasoning", "unit": "token", "cost_usd": "0.000024" }
-          ],
-          "capacity": [
-            { "type": "completion", "unit": "token", "per": "minute", "value": 500000 }
+            { "type": "completion", "unit": "token", "cost_usd": "0.0000003" }
           ]
         }
-      ],
-
-      // Root pricing and capacity: request-scoped entries only
-      "pricing": [
-        { "type": "web_search", "unit": "search", "cost_usd": "0.01" }
-      ],
-      "capacity": [
-        { "type": "request", "unit": "request", "per": "minute", "value": 1000 }
-      ],
-
-      // Request-scoped passthrough parameters
-      "passthrough_parameters": {
-        "service_tier": { "type": "enum", "values": ["standard", "priority"] }
-      },
-
-      // Operational fields (optional)
-      "deprecation_date": "2025-06-01T15:00:00Z",
-      "is_ready": true,
-      "is_free": false,
-      "service_tier": "priority", // omit for the default tier
-      "discount_to_user": 0,
-      "openrouter": {
-        "slug": "anthropic/claude-sonnet-5.5"
-      },
-      "datacenters": [{ "country_code": "US", "region": "us-east-1" }],
-      "deployment_region": "US"
+      ]
     }
   ]
 }
 ```
 
-The `id` field should be the exact model identifier that OpenRouter will use when calling your API.
+Before publishing, replace `id` with the exact model identifier your API accepts. Set `hugging_face_id` to your model's Hugging Face repository ID, or remove the field if the model has no repository. OpenRouter uses this field to match the model even when your API uses a different ID. Use your deployment's actual capabilities, limits and prices.
 
 All `cost_usd` fields are in string format to avoid floating point precision issues, and must be in USD.
 
