@@ -1,0 +1,149 @@
+---
+publish: true
+title: Multiple BYOK keys
+description: Priority order, key filters, shared capacity fallback, and key names for multiple BYOK keys on one provider
+sidebarTitle: Multiple keys
+---
+
+You can configure multiple [BYOK](/guides/overview/auth/byok) keys for the same provider. All matching keys are used for routing, and each key produces its own endpoint copy that is pinned to that specific key throughout the request lifecycle.
+
+## Priority Order
+
+Keys are tried in the order you define, within their section. Prioritized keys are tried first, then OpenRouter endpoints, then Fallback keys. You can reorder keys via drag-and-drop on the provider detail page (e.g. [/settings/integrations/openai](https://openrouter.ai/settings/integrations/openai)). When a key fails (e.g. rate limit or error), OpenRouter falls through to the next matching key.
+
+For example, if you have three OpenAI keys:
+
+- **Prioritized section**: First key, Second key
+- **Fallback section**: Backup key
+
+OpenRouter will try: First key, then Second key, then OpenRouter endpoints, then Backup key.
+
+## Key Filters
+
+Each BYOK key supports optional filters (shown as **This key applies to** on the key card) to control when it is used:
+
+- **Model filter**, restrict the key to specific models (e.g. only use this key for `openai/gpt-4o`). When set, the key is only used for requests to the listed models. Other models for the same provider will skip this key.
+- **API key filter**, restrict which of your OpenRouter API keys can use this BYOK key. Useful for isolating BYOK usage to specific applications or environments.
+- **Member filter**, restrict which workspace members can use this BYOK key. Useful for giving different team members access to different provider accounts.
+
+Filters are evaluated before routing. A key is only used when all of its active filters match the current request. If no filters are set, the key is available to all models, API keys, and members.
+
+## Managing Filters via the Management API
+
+You can set and update all three filters programmatically using the [BYOK management endpoints](/api/api-reference/byok). The API uses these field names:
+
+| UI filter | API field | Type | Semantics |
+|---|---|---|---|
+| Model filter | `allowed_models` | `string[] \| null` | Allowlist of model slugs (e.g. `["openai/gpt-4o"]`). `null` means no restriction. |
+| API key filter | `allowed_api_key_hashes` | `string[] \| null` | Allowlist of OpenRouter API key hashes (the `hash` field from the [Keys API](/api/api-reference/api-keys/list-api-keys)). `null` means no restriction. |
+| Member filter | `allowed_user_ids` | `string[] \| null` | Allowlist of user IDs (Clerk user IDs). `null` means no restriction. |
+
+Each field accepts up to 100 entries. Omission and `null` mean different things, and omission itself means something different depending on whether you're creating or updating:
+
+- **Create**: omitting a field means no restriction. Passing an array sets the restriction to those entries.
+- **Update**: omitting a field leaves its current value unchanged — whatever restriction (or lack of one) the key already has is preserved. Passing `null` clears a previously set restriction. Passing an array replaces the restriction with those entries.
+- An empty array (`[]`) is invalid for `allowed_api_key_hashes` and is rejected with a `400` error — pass `null` to clear the restriction instead, or omit the field to leave it unset (create) or unchanged (update).
+
+**Create a BYOK key with restrictions:**
+
+```bash
+curl -X POST https://openrouter.ai/api/v1/byok \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "provider": "openai",
+    "key": "sk-...",
+    "name": "Production GPT-4o Key",
+    "allowed_models": ["openai/gpt-4o", "openai/gpt-4o-mini"],
+    "allowed_api_key_hashes": ["f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943"],
+    "allowed_user_ids": ["user_2abc123"]
+  }'
+```
+
+**Update restrictions on an existing key:**
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/byok/11111111-2222-3333-4444-555555555555 \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "allowed_api_key_hashes": null
+  }'
+```
+
+**Read back a key with restrictions:**
+
+```bash
+curl https://openrouter.ai/api/v1/byok/11111111-2222-3333-4444-555555555555 \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+```json
+{
+  "data": {
+    "id": "11111111-2222-3333-4444-555555555555",
+    "provider": "openai",
+    "workspace_id": "550e8400-e29b-41d4-a716-446655440000",
+    "label": "sk-...AbCd",
+    "name": "Production GPT-4o Key",
+    "disabled": false,
+    "is_fallback": false,
+    "is_required": false,
+    "is_byok_only": false,
+    "allowed_models": ["openai/gpt-4o", "openai/gpt-4o-mini"],
+    "allowed_api_key_hashes": ["f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943"],
+    "allowed_user_ids": ["user_2abc123"],
+    "sort_order": 0,
+    "created_at": "2025-08-24T10:30:00Z"
+  }
+}
+```
+
+**Validation rules for `allowed_api_key_hashes`:**
+
+- Must be an array of strings (the SHA-256 `hash` values returned by the [Keys API](/api/api-reference/api-keys/list-api-keys)).
+- Each hash must be exactly 64 lowercase hexadecimal characters. Hashes in any other format are rejected with a `400` error.
+- Maximum 100 entries.
+- Must contain at least one hash if provided — an empty array (`[]`) is rejected with a `400` error. Pass `null` to clear the restriction instead, or omit the field to leave it unset (create) or unchanged (update).
+- Every hash must resolve to a live API key owned by your account; unknown or cross-account hashes return a `400` error.
+
+## Managing Shared Capacity Fallback via the Management API
+
+The **Shared capacity fallback** setting maps to three boolean fields on the same endpoints:
+
+| UI setting | API fields |
+|---|---|
+| Use shared capacity (default) | `is_required: false`, `is_byok_only: false`, `is_exclusive: false` |
+| Never use shared capacity for models this key applies to | `is_required: true`, `is_byok_only: false`, `is_exclusive: false` |
+| Never use shared capacity for any model on this provider | `is_required: false`, `is_byok_only: true`, `is_exclusive: false` |
+| Never use any other provider or key for this key's models | `is_required: true`, `is_byok_only: false`, `is_exclusive: true` |
+
+All three default to `false` on create, and omitting any of them on update leaves the stored value unchanged. When switching modes with PATCH, send all three values from the table to clear any flags left over from the previous mode. `is_byok_only` cannot be combined with `is_fallback: true`, because a fallback key only runs after shared endpoints have been tried. Sending both returns a `400` error, whether in the same request or when the stored key already has the other flag set. `is_required` and `is_byok_only` may both be `true`; in that case `is_byok_only` takes precedence and the provider is fully blocked from shared capacity.
+
+`is_exclusive: true` carries two rules of its own. It cannot be combined with `is_fallback: true` either, because an exclusive key excludes the endpoints a fallback key depends on. It also needs a model scope, which the request fails without: either a non-empty `allowed_models` list, or a provider that authors the models it serves (`openai`, `anthropic`, `google`, `google-ai-studio`). A `400` error names the missing scope. With `allowed_models` set, an exclusive credential covers the listed models and any variants of a listed base model. Without an allowlist, a lab credential covers every closed-weight model from that lab wherever it is hosted.
+
+```bash
+curl -X PATCH https://openrouter.ai/api/v1/byok/11111111-2222-3333-4444-555555555555 \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "is_required": false,
+    "is_byok_only": true,
+    "is_exclusive": false
+  }'
+```
+
+## Combining Filters with Multiple Keys
+
+Filters and multiple keys work together to enable flexible routing strategies. For example:
+
+- **Key A**: OpenAI, model filter = `[openai/gpt-4o]`, Shared capacity fallback set to "Never use shared capacity for models this key applies to"
+- **Key B**: OpenAI, no model filter (matches all models)
+
+In this setup:
+- Requests for `openai/gpt-4o` try **Key A** first, then **Key B** if Key A fails (shared capacity is skipped because Key A covers `openai/gpt-4o` and restricts fallback for the models it covers)
+- Requests for other OpenAI models (e.g. `openai/gpt-4o-mini`) use **Key B** only, with shared capacity as fallback
+
+## Key Names
+
+Each key can be given an optional name (e.g. "Production", "Team A", "GPT-4 only") to help organize keys when you have multiple keys for the same provider.

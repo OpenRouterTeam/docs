@@ -1,0 +1,38 @@
+---
+publish: true
+title: Auto Exacto for providers
+description: How Auto Exacto routes tool-calling traffic between provider endpoints and how to improve your ranking
+sidebarTitle: Auto Exacto
+---
+
+[Auto Exacto](/guides/routing/auto-exacto) is a routing step that automatically reorders providers for all requests that include tools. It runs by default on every tool-calling request and may change how much tool-calling traffic your endpoints receive. This page explains what that means for a provider listed through the [provider integration](/guides/providers/integration).
+
+## How traffic is affected
+
+Auto Exacto shifts tool-calling traffic toward providers that perform well on tool-use quality signals. Providers with strong metrics are moved to the front of the routing order and will receive more tool-calling requests, while providers with weaker signals are deprioritized and will see less.
+
+Non-tool-calling traffic is **not affected** by Auto Exacto -- it continues to follow [default routing](/guides/routing/provider-selection#default-routing).
+
+## How ranking factors are determined
+
+Auto Exacto uses three classes of signals, all derived from real traffic and evaluations on your endpoints:
+
+- **Throughput** -- real-time tokens-per-second measured from actual requests routed through your endpoint (visible on the [Performance tab](https://openrouter.ai/models) of any model page).
+- **Tool-calling success rate** -- how reliably your endpoint completes tool calls without errors (also visible on the Performance tab).
+- **Benchmark data** -- results from internal evaluations we run against provider endpoints. We are actively collecting this data and will make it available in your provider dashboard soon so you can review and run the same benchmarks on your end.
+
+These are the same metrics available in your provider dashboard. Once onboarded, our team can give you access to it.
+
+## How deprioritization thresholds work
+
+import AutoExactoThresholds from "/snippets/auto-exacto-thresholds.mdx";
+
+<AutoExactoThresholds />
+
+## How to improve your ranking
+
+To maximize the tool-calling traffic routed to your endpoints:
+
+- **Maintain high tool-call reliability** -- ensure your endpoint returns well-formed tool call responses consistently.
+- **Optimize throughput** -- minimize queueing and stream tokens as soon as they are available (see [Performance Metrics](/guides/providers/integration#11-performance-metrics) above).
+- **Return early 429s under load** -- rather than queueing and degrading throughput, return rate limit errors so we can retry with another provider and your metrics stay healthy. If the load is one abusive account, [report it](/guides/providers/provider-api#abuse-reports) rather than only rate limiting it.
