@@ -1,0 +1,413 @@
+---
+publish: true
+title: Provider-Specific Reasoning
+description: How Anthropic and Gemini 3 models handle OpenRouter reasoning parameters
+seoTitle: 'Provider-Specific Reasoning | OpenRouter'
+og:site_name: OpenRouter Documentation
+og:title: 'Provider-Specific Reasoning'
+og:description: 'How Anthropic and Gemini 3 models handle OpenRouter reasoning parameters'
+og:image: https://openrouter.ai/dynamic-og?title=Provider-Specific%20Reasoning&description=How%20Anthropic%20and%20Gemini%203%20models%20handle%20OpenRouter%20reasoning%20parameters
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: brain
+sidebarTitle: Providers
+---
+
+
+This page covers provider differences for the `reasoning` parameter described in [Reasoning Tokens](/guides/best-practices/reasoning-tokens).
+
+
+## Anthropic Models with Reasoning Tokens
+
+The latest Claude models, such as [`~anthropic/claude-sonnet-latest`](https://openrouter.ai/~anthropic/claude-sonnet-latest), support working with and returning reasoning tokens.
+
+You can enable reasoning on Anthropic models **only** using the unified `reasoning` parameter with either `effort` or `max_tokens`.
+
+### Reasoning Max Tokens for Anthropic Models
+
+When using Anthropic models with reasoning:
+
+- When using the `reasoning.max_tokens` parameter, that value is used directly with a minimum of 1024 tokens.
+- When using the `reasoning.effort` parameter, the budget_tokens are calculated based on the request's `max_output_tokens` value (`max_tokens` on Chat Completions).
+
+The reasoning token allocation is capped at 128,000 tokens maximum and 1024 tokens minimum. The formula for calculating the budget_tokens is: `budget_tokens = max(min(max_output_tokens * {effort_ratio}, 128000), 1024)`
+
+effort_ratio is 0.95 for max and xhigh effort, 0.8 for high effort, 0.5 for medium effort, 0.2 for low effort, and 0.1 for minimal effort.
+
+**Important**: `max_output_tokens` must be strictly higher than the reasoning budget to ensure there are tokens available for the final response after thinking.
+
+<Note>
+**Token Usage and Billing**
+
+  Reasoning tokens are counted as output tokens for billing purposes. Using reasoning tokens will increase your token usage but can significantly improve the quality of model responses.
+</Note>
+
+### Summarized Thinking
+
+For Claude models that support the `thinking.display` field, OpenRouter defaults to **summarized thinking** (`thinking.display: 'summarized'`), so you don't lose the reasoning trace on newer models where Anthropic omits the thinking by default.
+
+The `display` setting only controls the visible thinking trace in the response. The model consumes the same number of tokens either way, and usage is billed based on the tokens the model actually generates. Because the visible summary is condensed, it may contain fewer tokens than the reasoning token count reported in `usage`.
+
+If you're using the Anthropic Messages API format directly, you can control this with `thinking.display`:
+- **`'summarized'`** (default): A condensed summary of the reasoning is returned
+- **`'omitted'`**: No thinking trace is returned
+
+### Example: Streaming with Anthropic Reasoning Tokens
+
+<CodeGroup>
+
+```python Python expandable lines
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key="<OPENROUTER_API_KEY>",
+)
+
+def response_with_reasoning(input):
+    return client.responses.create(
+        model="~anthropic/claude-sonnet-latest",
+        input=input,
+        max_output_tokens=10000,
+        extra_body={
+            "reasoning": {
+                "max_tokens": 8000
+            }
+        },
+        stream=True
+    )
+
+for event in response_with_reasoning("What's bigger, 9.9 or 9.11?"):
+    if event.type in {
+        "response.reasoning_text.delta",
+        "response.reasoning_summary_text.delta",
+    }:
+        print(f"REASONING: {event.delta}")
+    elif event.type == "response.output_text.delta":
+        print(f"CONTENT: {event.delta}")
+```
+
+```typescript TypeScript expandable lines
+import OpenAI from 'openai';
+
+const openai = new OpenAI({
+  baseURL: 'https://openrouter.ai/api/v1',
+  apiKey: '<OPENROUTER_API_KEY>',
+});
+
+async function responseWithReasoning(input: string) {
+  return openai.responses.create({
+    model: '~anthropic/claude-sonnet-latest',
+    input,
+    max_output_tokens: 10000,
+    reasoning: {
+      // @ts-expect-error max_tokens is an OpenRouter extension
+      max_tokens: 8000,
+    },
+    stream: true,
+  });
+}
+
+(async () => {
+  for await (const event of await responseWithReasoning("What's bigger, 9.9 or 9.11?")) {
+    if (
+      event.type === 'response.reasoning_text.delta' ||
+      event.type === 'response.reasoning_summary_text.delta'
+    ) {
+      console.log(`REASONING: ${event.delta}`);
+    } else if (event.type === 'response.output_text.delta') {
+      console.log(`CONTENT: ${event.delta}`);
+    }
+  }
+})();
+```
+
+```go title="Go" lines
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+)
+
+func main() {
+	body, _ := json.Marshal(map[string]any{
+		"model":             "~anthropic/claude-sonnet-latest",
+		"input":             "What's bigger, 9.9 or 9.11?",
+		"max_output_tokens": 10000,
+		"reasoning":         map[string]any{"max_tokens": 8000},
+		"stream":            true,
+	})
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		log.Fatalf("HTTP %d: %s", resp.StatusCode, raw)
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	for scanner.Scan() {
+		data, ok := strings.CutPrefix(scanner.Text(), "data: ")
+		if !ok || data == "[DONE]" {
+			continue
+		}
+		var event struct{ Type, Delta string }
+		if json.Unmarshal([]byte(data), &event) != nil {
+			continue
+		}
+		switch event.Type {
+		case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
+			fmt.Printf("REASONING: %s\n", event.Delta)
+		case "response.output_text.delta":
+			fmt.Printf("CONTENT: %s\n", event.Delta)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+```
+
+```bash title="cURL" lines
+curl -sSN https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "~anthropic/claude-sonnet-latest",
+    "input": "What'\''s bigger, 9.9 or 9.11?",
+    "max_output_tokens": 10000,
+    "reasoning": {"max_tokens": 8000},
+    "stream": true
+  }' |
+  jq -rR --unbuffered 'select(startswith("data: ")) | .[6:] | try fromjson catch empty |
+    if .type == "response.reasoning_text.delta" or .type == "response.reasoning_summary_text.delta" then "REASONING: \(.delta)"
+    elif .type == "response.output_text.delta" then "CONTENT: \(.delta)"
+    else empty end'
+
+```
+
+</CodeGroup>
+
+```text title="Output"
+CONTENT: **9.9 is big
+CONTENT: ger than
+CONTENT:  9.11.**
+
+To
+CONTENT:  compare them,
+CONTENT:  give
+CONTENT:  both
+CONTENT:  numbers the same number
+CONTENT:  of decimal places:
+
+-
+CONTENT:  9.9 =
+CONTENT:  9.90
+- 9
+...
+```
+
+## Google Gemini 3 Models with Thinking Levels
+
+Gemini 3 models (such as [google/gemini-3.1-pro-preview](https://openrouter.ai/google/gemini-3.1-pro-preview) and [google/gemini-3-flash-preview](https://openrouter.ai/google/gemini-3-flash-preview)) use Google's `thinkingLevel` API instead of the older `thinkingBudget` API used by Gemini 2.5 models.
+
+OpenRouter maps the `reasoning.effort` parameter directly to Google's `thinkingLevel` values:
+
+| OpenRouter `reasoning.effort` | Google `thinkingLevel` |
+|------------------------------|------------------------|
+| `"minimal"` | `"minimal"` |
+| `"low"` | `"low"` |
+| `"medium"` | `"medium"` |
+| `"high"` | `"high"` |
+| `"xhigh"` | `"high"` (mapped down) |
+
+<Note>
+**Token Consumption is Determined by Google**
+
+  When using `thinkingLevel`, the actual number of reasoning tokens consumed is determined internally by Google. There are no publicly documented token limit breakpoints for each level. For example, setting `effort: "low"` might result in several hundred reasoning tokens depending on the complexity of the task. This is expected behavior and reflects how Google implements thinking levels internally.
+</Note>
+
+If a model doesn't support a specific effort level (for example, if a model only supports `low` and `high`), OpenRouter will map your requested effort to the nearest supported level.
+
+### Using max_tokens with Gemini 3
+
+If you specify `reasoning.max_tokens` explicitly, OpenRouter will pass it through as `thinkingBudget` to Google's API. However, for Gemini 3 models, Google internally maps this budget value to a `thinkingLevel`, so you will not get precise token control. The actual token consumption is still determined by Google's thinkingLevel implementation, not by the specific budget value you provide.
+
+### Example: Using Thinking Levels with Gemini 3
+
+<CodeGroup>
+
+```python Python expandable lines
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key="<OPENROUTER_API_KEY>",
+)
+
+response = client.responses.create(
+    model="google/gemini-3.1-pro-preview",
+    input="Explain the implications of quantum entanglement.",
+    reasoning={
+        "effort": "low"  # Maps to thinkingLevel: "low"
+    },
+)
+
+for item in response.output:
+    if item.type == "reasoning":
+        print("REASONING:", "".join(part.text for part in item.content or []))
+print("CONTENT:", response.output_text)
+```
+
+```typescript TypeScript expandable lines
+import OpenAI from 'openai';
+
+const openai = new OpenAI({
+  baseURL: 'https://openrouter.ai/api/v1',
+  apiKey: '<OPENROUTER_API_KEY>',
+});
+
+async function getResponseWithThinkingLevel() {
+  const response = await openai.responses.create({
+    model: 'google/gemini-3.1-pro-preview',
+    input: 'Explain the implications of quantum entanglement.',
+    reasoning: {
+      effort: 'low', // Maps to thinkingLevel: "low"
+    },
+  });
+
+  for (const item of response.output) {
+    if (item.type === 'reasoning') {
+      const parts = item.content?.length ? item.content : item.summary;
+      console.log('REASONING:', parts?.map((part) => part.text).join(''));
+    }
+  }
+  console.log('CONTENT:', response.output_text);
+}
+
+getResponseWithThinkingLevel();
+
+```
+
+```go title="Go" lines
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+)
+
+type part struct{ Type, Text string }
+
+func main() {
+	body, _ := json.Marshal(map[string]any{
+		"model":     "google/gemini-3.1-pro-preview",
+		"input":     "Explain the implications of quantum entanglement.",
+		"reasoning": map[string]any{"effort": "low"}, // Maps to thinkingLevel: "low"
+	})
+	req, _ := http.NewRequest("POST", "https://openrouter.ai/api/v1/responses", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		log.Fatalf("HTTP %d: %s", resp.StatusCode, raw)
+	}
+
+	var response struct {
+		Output []struct {
+			Type             string
+			Content, Summary []part
+		}
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		log.Fatal(err)
+	}
+
+	var content strings.Builder
+	for _, item := range response.Output {
+		switch item.Type {
+		case "reasoning":
+			parts := item.Content
+			if len(parts) == 0 {
+				parts = item.Summary
+			}
+			var text strings.Builder
+			for _, p := range parts {
+				text.WriteString(p.Text)
+			}
+			fmt.Println("REASONING:", text.String())
+		case "message":
+			for _, p := range item.Content {
+				if p.Type == "output_text" {
+					content.WriteString(p.Text)
+				}
+			}
+		}
+	}
+	fmt.Println("CONTENT:", content.String())
+}
+
+```
+
+```bash title="cURL" lines
+curl -sS https://openrouter.ai/api/v1/responses \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "google/gemini-3.1-pro-preview",
+    "input": "Explain the implications of quantum entanglement.",
+    "reasoning": {"effort": "low"}
+  }' |
+  jq -r '(.output[] | select(.type == "reasoning") |
+      "REASONING: " + ((.content // []) as $c | (if ($c | length) > 0 then $c else (.summary // []) end) | map(.text) | join(""))),
+    "CONTENT: " + ([.output[] | select(.type == "message") | .content[]? | select(.type == "output_text") | .text] | join(""))'
+
+```
+
+</CodeGroup>
+
+```text title="Output"
+REASONING: **Exploring Entanglement's Impact**
+
+I'm currently delving into the profound implications of quantum entanglement. My focus is on understanding how this phenomenon challenges classical notions of reality and opens doors to revolutionary technologies like quantum computing and secure communication.
+
+**Deepening Entanglement Understanding**
+
+I'm currently refining my grasp on quantum entanglement's philosophical weight, particularly how it dismantles local realism. My attention is shifting towards sketching out the core definitions and analogies that best convey this "spooky action" to an expert audience.
+
+**Formulating Quantum Concepts**
+
+...
+CONTENT: Quantum entanglement is one of the most bizarre and fascinating phenomena in physics. Albert Einstein famously called it "spooky action at a distance."
+...
+```
