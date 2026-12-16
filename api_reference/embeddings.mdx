@@ -19,6 +19,17 @@ icon: draw-square
 
 Embeddings are numerical representations of text that capture semantic meaning. They convert text into vectors (arrays of numbers) that can be used for various machine learning tasks. OpenRouter provides a unified API to access embedding models from multiple providers.
 
+## Endpoints
+
+| Method | Endpoint | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `https://openrouter.ai/api/v1/embeddings` | Required | Generate vector embeddings for a single string, a batch array of strings, or multimodal inputs. OpenAI SDK compatible (`baseURL: "https://openrouter.ai/api/v1"`). |
+| `GET` | `https://openrouter.ai/api/v1/embeddings/models` | Optional | List all live embedding models across providers (OpenAI, Cohere, Google, Perplexity, Amazon, Mistral, NVIDIA, Qwen, and more) with pricing, context lengths, and typed modalities. |
+
+<Note>
+**Discovering embedding models:** Default `GET /api/v1/models` returns text-output models only and **excludes embedding models** (and returns the full multi-hundred-model catalog). Always call `GET /api/v1/embeddings/models` (or `GET /api/v1/models?output_modalities=embeddings`) to list live embedding model IDs instead of filtering the default `/api/v1/models` response.
+</Note>
+
 ## What are embeddings?
 
 Embeddings transform text into high-dimensional vectors where semantically similar texts are positioned closer together in vector space. For example, "cat" and "kitten" would have similar embeddings, while "cat" and "airplane" would be far apart.
@@ -844,11 +855,11 @@ For detailed information about request parameters, response format, and all avai
 
 ## Available models
 
-OpenRouter provides access to various embedding models from different providers. You can view all available embedding models at:
+OpenRouter provides access to embedding models from multiple providers. You can browse all available embedding models at:
 
 [https://openrouter.ai/models?fmt=cards&output_modalities=embeddings](https://openrouter.ai/models?fmt=cards&output_modalities=embeddings)
 
-To list all available embedding models programmatically:
+To list all available embedding models programmatically, call `GET /api/v1/embeddings/models` (authentication is optional; `GET /api/v1/models` without `output_modalities=embeddings` returns text models only and omits embedding models):
 
 <CodeGroup>
 
