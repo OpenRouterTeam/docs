@@ -133,6 +133,16 @@ A 429 makes the user wait for the rejection and then send a full request somewhe
 
 429s matter more through the limits: a burst of them triggers short-term backoff, and a rate far above your peers' trips the **breaker**.
 
+## Image generation endpoints
+
+Image endpoints are compared the same way, with these differences:
+
+- **Effective price** is the expected cost of one image request at the endpoint's listed prices: the prompt price for the prompt, plus the text and image output prices for the model's typical text and image output tokens per request. The typical output tokens are pooled across all of the model's endpoints, so every endpoint is priced on the same request.
+- **Speed** is end-to-end generation time, from the request to the finished image. There's no separate TTFT or tokens-per-second term.
+- **Quality** has no tool calls to check, so only the benchmark accuracy flag applies.
+
+Reliability, 429s, the breaker, and short-term backoff work the same way as for text endpoints.
+
 ## Excluded traffic
 
 Routing only chooses between providers when the user leaves that choice to OpenRouter. It's skipped, and the request goes where the user asked, when the user:
