@@ -66,7 +66,7 @@ The primary catalog endpoint accepts the following query parameters:
 
 By default, `GET /api/v1/models` returns **text-output models only**. If you omit `output_modalities`, image generators, embedding models, dedicated speech models, and decision models are excluded.
 
-Pass `output_modalities=all` to receive the complete multi-modal catalog, or target specific capabilities:
+Pass `output_modalities=all` to receive the complete multi-modal catalog, or target specific capabilities. For a smaller, modality-specific payload with typed capability fields, you can also call a dedicated catalog endpoint from **Catalog endpoints** above (for example, `GET /api/v1/embeddings/models` to list embedding models without pulling the full catalog):
 
 <CodeGroup>
 
@@ -80,6 +80,10 @@ curl -fsS "https://openrouter.ai/api/v1/models" \
 
 # Every model across all modalities (image, video, text, speech, etc.)
 curl -fsS "https://openrouter.ai/api/v1/models?output_modalities=all" \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" | jq "$summary"
+
+# Embedding models (or call GET /api/v1/embeddings/models directly)
+curl -fsS "https://openrouter.ai/api/v1/models?output_modalities=embeddings" \
   -H "Authorization: Bearer $OPENROUTER_API_KEY" | jq "$summary"
 
 # Image generation models
@@ -97,7 +101,7 @@ curl -fsS "https://openrouter.ai/api/v1/models?output_modalities=transcription" 
 ```
 
 ```typescript title="TypeScript" lines
-const queries = ['', '?output_modalities=all', '?output_modalities=image', '?output_modalities=speech', '?output_modalities=transcription'];
+const queries = ['', '?output_modalities=all', '?output_modalities=embeddings', '?output_modalities=image', '?output_modalities=speech', '?output_modalities=transcription'];
 
 for (const query of queries) {
   const response = await fetch(`https://openrouter.ai/api/v1/models${query}`, {
@@ -124,10 +128,11 @@ headers = {"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"}
 
 # None = text generation models only (default)
 # all = every model across all modalities (image, video, text, speech, etc.)
+# embeddings = embedding models (or call GET /api/v1/embeddings/models directly)
 # image = image generation models
 # speech = dedicated text-to-speech models
 # transcription = dedicated speech-to-text models
-for modality in [None, "all", "image", "speech", "transcription"]:
+for modality in [None, "all", "embeddings", "image", "speech", "transcription"]:
     params = {"output_modalities": modality} if modality else {}
     response = requests.get(
         "https://openrouter.ai/api/v1/models", headers=headers, params=params
@@ -160,6 +165,7 @@ func main() {
 	queries := []string{
 		"",                                  // Text generation models only (default)
 		"?output_modalities=all",           // Every model across all modalities
+		"?output_modalities=embeddings",    // Embedding models
 		"?output_modalities=image",         // Image generation models
 		"?output_modalities=speech",        // Dedicated text-to-speech models
 		"?output_modalities=transcription", // Dedicated speech-to-text models
@@ -220,6 +226,16 @@ func main() {
     "heygen/heygen-avatar-6-turbo",
     "heygen/heygen-avatar-6",
     "openai/gpt-6.2-astra-pro"
+  ]
+}
+{
+  "model_count": 48,
+  "sample_ids": [
+    "cohere/embed-multilingual-v3.0",
+    "cohere/embed-english-v3.0",
+    "perplexity/pplx-embed-v2-context-0.6b",
+    "perplexity/pplx-embed-v2-context-9b",
+    "cohere/embed-5-fast"
   ]
 }
 {
