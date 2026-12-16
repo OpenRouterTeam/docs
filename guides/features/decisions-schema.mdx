@@ -54,3 +54,9 @@ Each value in `answers` is discriminated by `type`:
 | `"refusal"` | Provider declined to answer this question; no score or probabilities returned |
 
 See [Handling provider refusals](/guides/features/decisions#handling-provider-refusals) for how to treat a `refusal`.
+
+### Answer evidence
+
+Some models return an optional `evidence` array on each `noul`, `choice`, or `score` answer. An empty array means the model returned no excerpts for that question.
+
+Each entry contains the supporting `text`, a numeric `score`, `start` and `end` offsets in the provider's formatted input, and a `sources` array. To locate the excerpt in your original input, use each source's zero-based `message` index, `path`, and local `start` and `end` offsets. For example, a source with `message: 0` and `path: ["content", 1, "text"]` points to `state[0].content[1].text` in a message array.
