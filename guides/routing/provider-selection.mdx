@@ -274,7 +274,7 @@ By default, when you specify multiple models (fallbacks), OpenRouter groups endp
 To explicitly use the default behavior, set `partition: "model"`. For more details on how model fallbacks work, see [Model Fallbacks](/guides/routing/model-fallbacks).
 
 <Info>
-  `preferred_max_latency` and `preferred_min_throughput` do *not* guarantee you will get a provider or model with this performance level. However, providers and models that hit your thresholds will be preferred. Specifying these preferences should therefore never prevent your request from being executed. This is different than `max_price`, which will prevent your request from running if the price is not available.
+  `preferred_max_latency` and `preferred_min_throughput` do *not* guarantee you will get a provider or model with this performance level. However, providers and models that hit your thresholds will be preferred. Specifying these preferences should therefore never prevent your request from being executed. This is different than `max_price`, which prevents your request from running when no endpoint is within your price limits.
 </Info>
 
 ### Use Case 1: Route to the Highest Throughput or Lowest Latency Model
@@ -806,6 +806,8 @@ To filter providers by price, specify the `max_price` field in the `provider` pa
 For example, the value `{"prompt": 1, "completion": 2}` will route to any provider with a price of `<= $1/m` prompt tokens, and `<= $2/m` completion tokens or less.
 
 Some providers support per request pricing, in which case you can use the `request` attribute of max_price. Lastly, `image` is also available, which specifies the max price per image you will accept.
+
+We treat endpoints that don't list a per-request price as having a per-request price of 0, so `max_price.request` never filters them out, even when you set it to 0. `max_price.request` limits only the per-request fee, not token charges.
 
 Practically, this field is often combined with a provider `sort` to express, for example, "Use the provider with the highest throughput, as long as it doesn\'t cost more than `$x/m` tokens."
 
