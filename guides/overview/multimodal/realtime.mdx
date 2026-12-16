@@ -200,7 +200,7 @@ These are the current alpha defaults:
 | --- | --- |
 | Session length | 30 minutes |
 | Idle timeout (no frames either way) | 5 minutes |
-| Concurrent sessions per account | 5 |
+| Concurrent sessions per account | 20 |
 | New connections per API key | 20 per minute |
 
 Workspace `rate_limit` guardrails and account RPM/RPD caps are enforced when a WebSocket connection opens. Each connection counts as one request against RPM and RPD limits; token-reporting models also report cumulative token usage during checkpoints and at session close against workspace TPM guardrails, closing an active session with `1008` (`rate_limited`) at its next checkpoint if its TPM budget is exhausted. Connections past a workspace guardrail or account cap fail with HTTP 429 before the WebSocket upgrades (workspace RPM admission is eventually consistent across edge locations when a location's cache is cold), and guardrail denials include a `Retry-After` header. Session-priced models that do not report tokens count toward applicable request limits (RPM and RPD), not token limits.
