@@ -19,7 +19,7 @@ sidebarTitle: Provider Selection
 import QuantizationLevels from "/snippets/quantization-levels.mdx";
 import { TermsOfServiceDescriptions } from '/snippets/exports/TermsOfServiceDescriptions.jsx';
 
-For Responses, Chat Completions, and Messages, [default routing](#default-routing) uses each provider's measured price, throughput, latency, and reliability. For the Video API, see [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing).
+For Responses, Chat Completions, Messages, and the Image API, [default routing](#default-routing) uses each provider's measured price, speed, and reliability. For the Video API, see [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing).
 
 You can customize how your requests are routed using the `provider` object in the request body for the [Responses API](/api_reference/responses/overview), [Chat Completions](/api/api-reference/chat/create-a-chat-completion), and the [Messages API](/api/api-reference/anthropic-messages/create-a-message).
 
@@ -51,7 +51,7 @@ For Responses, Chat Completions, and Messages, the `provider` object can contain
 
 ## Default Routing
 
-This section applies to Responses, Chat Completions, and Messages. The Video API selects one eligible endpoint and does not retry on another provider if submission fails. See [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing).
+This section applies to Responses, Chat Completions, Messages, and the Image API. The Video API selects one eligible endpoint and does not retry on another provider if submission fails. See [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing).
 
 For each model in your request, OpenRouter picks a provider by comparing what a good response would actually cost you at each one, not by list price alone. Each input is measured from recent production traffic, so routing reacts within minutes when a provider gets faster, slower, or less reliable:
 
@@ -71,6 +71,16 @@ Providers close to the best share most of the traffic, and each request picks on
 If a request fails, the retry is picked the same way from the providers that are left. Follow-up requests in a conversation stay with the same provider while its [prompt cache](/guides/best-practices/prompt-caching) is warm.
 
 For more detail on each input, see [How OpenRouter Routes Traffic Between Providers](/guides/providers/traffic-routing).
+
+### Image generation models
+
+For a model that generates images, routing compares the same way, with these inputs adjusted for image generation:
+
+- **Effective price**: the expected cost of one image request at each provider. OpenRouter prices the prompt at the provider's prompt price, then prices the model's typical text and image output tokens per request at the provider's text and image output prices. The typical output is measured across all of the model's providers, so callers that request larger images at one provider don't make that provider look more expensive.
+- **Speed**: end-to-end generation time, from sending the request to receiving the finished image. Image models don't stream tokens, so throughput and time to first token don't apply separately.
+- **Quality**: tool-call checks don't apply to image models.
+
+Rate limits, reliability, the limits on top of the shares, and retries work the same way as for text models. This applies to image models whatever API carries the request, including the Image API and Chat Completions.
 
 <Tip>
   When you send a request with `tools` or `tool_choice`, OpenRouter makes a best effort to route to providers known to support tool use. Similarly, if you set `max_output_tokens` (or `max_tokens` on Chat Completions), then OpenRouter will only route to providers that support a response of that length.

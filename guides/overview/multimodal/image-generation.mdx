@@ -815,7 +815,9 @@ To place text rather than images, Recraft V3 (`recraft/recraft-v3`) accepts `tex
 
 ### Provider Routing
 
-When a model has multiple providers, use the `provider` object to choose which endpoints can serve the request:
+When a model has multiple providers and you don't set a `provider` object, OpenRouter's default routing picks one for each request. It ranks each provider by the expected cost of one image request, end-to-end generation time, and reliability, and sends most requests to the top-performing endpoints. If a provider fails, OpenRouter retries the request on the next-best endpoint. See [Image generation models](/guides/routing/provider-selection#image-generation-models) for how each input is measured.
+
+To choose which endpoints can serve the request yourself, use the `provider` object:
 
 ```json lines
 {
