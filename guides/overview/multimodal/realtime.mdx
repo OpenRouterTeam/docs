@@ -93,11 +93,11 @@ OpenRouter owns one flat session schema, based on the OpenAI Realtime GA `sessio
 | `output_modalities` | `["audio"]` or `["text"]` | What the model replies with. |
 | `audio.input.format` | `{ type, rate }` | Input audio: `audio/pcm` (16-bit little-endian, with `rate`), `audio/pcmu`, or `audio/pcma`. Gemini Live accepts only `audio/pcm`, for input and output; G.711 formats return `invalid_session`. |
 | `audio.input.turn_detection` | object or `null` | `server_vad` or `semantic_vad`, with `threshold`, `prefix_padding_ms`, `silence_duration_ms`, `create_response`, `interrupt_response`, and `eagerness`. `null` turns it off, and you commit turns yourself. Gemini Live ignores `create_response: false`; for manual turns there, set `turn_detection` to `null` and commit each turn. |
-| `audio.input.transcription` | object or `null` | Transcribe the caller's audio, with `model`, `language`, and `prompt`. Restricted during the alpha: OpenAI Realtime, Qwen, Azure Voice Live, and Gemini Live reject any non-null transcription setting (`null` is accepted), and xAI and ElevenLabs reject one that names a `model`, ending the session with `client_frame_rejected`. |
+| `audio.input.transcription` | object or `null` | Transcribe the caller's audio, with `model`, `language`, and `prompt`. Restricted during the alpha: OpenAI Realtime, Qwen, Azure Voice Live, and Gemini Live reject any non-null transcription setting (`null` is accepted), and xAI and ElevenLabs reject one that names a `model`. The event is refused with `unsupported_option` or `unpriced_option` and the session stays open. |
 | `audio.input.noise_reduction` | object or `null` | `near_field` or `far_field`. |
 | `audio.output.voice` | string | A voice the model offers. |
 | `audio.output.format` | `{ type, rate }` | Output audio format. Gemini Live always sends 24 kHz PCM whatever rate you request, and its audio deltas carry no rate, so play them at 24 kHz. |
-| `audio.output.speed` | number | Speaking rate. Not supported on Azure Voice Live: sending it ends the session with `client_frame_rejected`. |
+| `audio.output.speed` | number | Speaking rate. Not supported on Azure Voice Live: the event is refused with `unsupported_option` and the session stays open. |
 | `tools` | array | Function tools the model can call. |
 | `tool_choice` | string or object | How the model picks tools. |
 | `temperature` | number | Sampling temperature. |
@@ -105,7 +105,17 @@ OpenRouter owns one flat session schema, based on the OpenAI Realtime GA `sessio
 
 OpenRouter screens the OpenAI Realtime beta names (`modalities`, `voice`, `input_audio_format`, `output_audio_format`, `input_audio_transcription`, `turn_detection`, `max_response_output_tokens`) on the relayed protocols (OpenAI Realtime, xAI, ElevenLabs), and the same alpha limits apply under those names: on xAI and ElevenLabs any non-null `input_audio_transcription` is rejected, even one without a `model`, so remove `input_audio_transcription` before you switch an existing client (setting it to `null` still forwards the beta key, which `openai/gpt-realtime-2.1` and `elevenlabs/realtime-v1-mini` reject). However, only `x-ai/grok-voice` and the Qwen models accept beta field names upstream; on Qwen, an explicit beta `modalities` or `turn_detection` takes precedence over its GA field, so a leftover top-level `turn_detection: { "type": "server_vad" }` keeps server VAD on even when `audio.input.turn_detection` is `null`; `openai/gpt-realtime-2.1` and `elevenlabs/realtime-v1-mini` reject them with `unknown_parameter` (and `openai/gpt-realtime-2.1` requires `session.type: "realtime"`), and Gemini Live reads only the GA names. Send the GA schema above for cross-model compatibility.
 
-Not every model supports every field. A field that would change what you are billed for and that the model or its pricing cannot handle ends the session with a `client_frame_rejected` error rather than being silently dropped; provider-run tools, such as OpenAI's hosted MCP and web search, are refused for this reason, and so is Qwen's `session.enable_search`, which Alibaba bills per search. Other unsupported fields are not applied yet: on Gemini Live, for example, `max_output_tokens`, `temperature`, `noise_reduction`, `audio.output.format` (validated, but not applied), and turn detection tuning are ignored. Rejecting every unsupported field is planned.
+### Unsupported fields
+
+<Info>
+**Non-standard parameters**
+
+  If the chosen model doesn't support a session field that only tunes how it runs (such as voice activity detection settings ElevenLabs Realtime fixes once audio starts, or an Azure Voice Live tuning field OpenRouter has no mapping for), then the field is ignored and you get a non-fatal `session_option_ignored` error naming it. The rest are forwarded to the underlying model API.
+</Info>
+
+A field that would change what the model returns or what you are billed for, and that the model or its pricing cannot handle, is never dropped silently. OpenRouter refuses the whole event with a non-fatal `unsupported_option` or `unpriced_option` error, sends nothing from it to the provider, and keeps the session open, so fix the event and resend it. An event that mixes a refused field with valid ones is refused as a whole; none of it is applied. Examples are input transcription on models that reject it, a transcription `model` with no realtime price, and Gemini Live's `response.tools`. Provider-run tools, such as OpenAI's hosted MCP and web search, and Qwen's `session.enable_search`, which Alibaba bills per search, still end the session with `client_frame_rejected`.
+
+Some unsupported fields are not reported yet: on Gemini Live, for example, `max_output_tokens`, `temperature`, `noise_reduction`, `audio.output.format` (validated, but not applied), and turn detection tuning are ignored without a `session_option_ignored` error.
 
 ## Client events
 
@@ -165,7 +175,7 @@ The model then speaks or writes its answer using the result. Keep tool code fast
 
 Only `function` tools are accepted. Tools the provider would run and bill itself, such as OpenAI's hosted MCP and web search, end the session with `client_frame_rejected`, in `session.update` and in `response.create`, on the OpenAI Realtime, xAI, ElevenLabs Realtime, Qwen, and Azure Voice Live models. On those models, a tool list longer than 128 entries is also rejected with `client_frame_rejected`.
 
-On Gemini Live, declare functions in the first `session.update`, before sending audio or starting a turn. It accepts up to 128 function tools and supports `tool_choice: "auto"` or `"none"` at session scope only. More than 128 session tools or any `response.tools` field, even an empty array, closes the socket with `client_frame_rejected`. An unsupported session `tool_choice` returns `invalid_session`.
+On Gemini Live, declare functions in the first `session.update`, before sending audio or starting a turn. It accepts up to 128 function tools and supports `tool_choice: "auto"` or `"none"` at session scope only. More than 128 session tools closes the socket with `client_frame_rejected`. Any `response.tools` field, even an empty array, refuses that `response.create` with `unsupported_option` and the session stays open. The exception is an out-of-band `response.create` (`conversation: "none"` or an explicit `input`) once the session has tools: it ends the session with `client_frame_rejected` before `response.tools` is checked. An unsupported session `tool_choice` returns `invalid_session`.
 
 Gemini Live sends `response.function_call_arguments.done` without argument deltas and continues automatically after you return the results. Do not send `response.create`. If you receive `openrouter.tool_call.cancelled`, stop the calls listed in `call_ids` or discard their results, even if the response already reported `completed`.
 
@@ -183,6 +193,17 @@ Gemini Live sends `response.function_call_arguments.done` without argument delta
 ## Errors and close codes
 
 On every protocol except ElevenLabs Scribe, errors arrive as OpenAI Realtime `error` events. Errors OpenRouter generates have a stable `error.code`; errors forwarded from the provider can carry the provider's own code, or none, so do not require one. `retryable` says whether the same request, or a new session for a session-ending error, can succeed unchanged. Scribe sessions get Scribe's own error messages, plus a `{"message_type": "error"}` frame naming the option when OpenRouter rejects a client frame.
+
+Non-fatal errors leave the session open: keep reading events after one. `error.param` names the field an option error is about, and `error.event_id` echoes the `event_id` of the client event that caused it, when you sent one. Malformed JSON and a client that sends faster than the provider accepts still end the session.
+
+| `error.code` | Ends the session | Meaning |
+| --- | --- | --- |
+| `session_option_ignored` | No | A tuning field the model doesn't support was dropped and the rest of the event was forwarded to the provider, which can still reject it. One error per ignored field. |
+| `unsupported_option` | No | The event used a field the model can't honor without changing its output or cost. Nothing in the event was applied. |
+| `unpriced_option` | No | The event turned on something realtime has no price for, such as an unpriced transcription model. Nothing in the event was applied. |
+| `client_frame_rejected` | Yes | A malformed frame, or an option that can't be refused per event, such as a provider-run tool. The socket closes with 1008. |
+| `provider_unavailable`, `relay_error`, `authorization_unavailable`, `server_restart` | Yes | Server-side or provider failure. Reconnect with backoff. |
+| `idle_timeout`, `max_session_duration`, `reservation_expired`, `session_limit_reached` | Yes | A session limit ended the call. See [Limits](#limits). |
 
 | Close code | Reason | What to do |
 | --- | --- | --- |
