@@ -64,3 +64,7 @@ Each entry contains the supporting `text`, a numeric `score`, `start` and `end` 
 - A `path` starts at the root of `state`. For example, `[1, "content"]` points to `state[1].content`.
 - For LangSmith-native messages, `message` identifies the message and `block` identifies its content block. For example, `{"message": 3, "block": 0}` points to the first block of the fourth message.
 - If a source includes both `message` and `path`, follow the path from that message. For example, `{"message": 0, "path": ["content", 1, "text"]}` points to `state[0].content[1].text` in a message array.
+
+LangSmith can cite plain text, a field inside a tool call, or a value without a complete text range. In these cases, `native_sources` preserves the original references. A `null` block identifies plain text. A numeric block selects a content block. Either local offset can be absent.
+
+When both offsets are available, `sources` also includes the corresponding range. For example, a plain-text reply has the message-relative path `["content"]`. A tool call with `block: 0` and `path: ["args", "order", "amount"]` has the message-relative path `["content", 0, "args", "order", "amount"]`. If every reference lacks an offset, `sources` is empty and the excerpt still includes its supporting text and score.
