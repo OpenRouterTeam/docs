@@ -59,4 +59,8 @@ See [Handling provider refusals](/guides/features/decisions#handling-provider-re
 
 Some models return an optional `evidence` array on each `noul`, `choice`, or `score` answer. An empty array means the model returned no excerpts for that question.
 
-Each entry contains the supporting `text`, a numeric `score`, `start` and `end` offsets in the provider's formatted input, and a `sources` array. To locate the excerpt in your original input, use each source's zero-based `message` index, `path`, and local `start` and `end` offsets. For example, a source with `message: 0` and `path: ["content", 1, "text"]` points to `state[0].content[1].text` in a message array.
+Each entry contains the supporting `text`, a numeric `score`, `start` and `end` offsets in the provider's formatted input, and a `sources` array. Each source has local `start` and `end` offsets within the original text. Use the source fields to locate that text. All indices are zero-based.
+
+- A `path` starts at the root of `state`. For example, `[1, "content"]` points to `state[1].content`.
+- For LangSmith-native messages, `message` identifies the message and `block` identifies its content block. For example, `{"message": 3, "block": 0}` points to the first block of the fourth message.
+- If a source includes both `message` and `path`, follow the path from that message. For example, `{"message": 0, "path": ["content", 1, "text"]}` points to `state[0].content[1].text` in a message array.
