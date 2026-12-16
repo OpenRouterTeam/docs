@@ -1,0 +1,450 @@
+---
+publish: true
+title: Answer Questions About a Video Your App Holds
+sidebarTitle: Read Video Frames and Audio
+description: Let GPT-6.3 Astra request the frames and audio it needs from a video your app holds, with the client-executed video_read tool
+seoTitle: 'Answer Questions About a Video Your App Holds | OpenRouter Cookbook'
+og:site_name: OpenRouter Documentation
+og:title: 'Answer Questions About a Video Your App Holds - OpenRouter Cookbook'
+og:description: 'Use the client-executed video_read tool on the Responses API so GPT-6.3 Astra can request frames and audio from a video your app holds.'
+og:image: https://openrouter.ai/dynamic-og?title=Answer%20Questions%20About%20a%20Video%20Your%20App%20Holds&description=Frames%20and%20audio%20on%20request%20with%20video_read
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: photo-film
+---
+
+Use this guide when you want GPT-6.3 Astra to answer questions about a video that stays in your app: a screen recording, a clip in your own storage, or a file too large to send whole.
+
+## What you're building
+
+The `video_read` tool lets GPT-6.3 Astra ask your application for the parts of a video it needs, in an ordinary [Responses API](/api_reference/responses/overview) request. You don't upload the video. You name it with an `input_video_reference`, the model returns calls for metadata, frames, or audio, and your app answers each call from its own copy of the file.
+
+GPT-6.3 Astra doesn't accept video as a direct input, so you can't send it a video file or a video URL. The frames and audio your app returns for these calls are the only video content the model sees. [Video Inputs](/guides/overview/multimodal/videos) covers the models that take video files.
+
+Each exchange follows the same loop:
+
+1. Declare the `video_read` tool once and put an `input_video_reference` in a user message.
+2. The model returns a `video_metadata_call` or a `video_read_call` in `output` instead of a final answer.
+3. Your app reads the metadata, frames, or audio from the video and builds a `video_metadata_call_output` or `video_read_call_output` with the same `call_id`.
+4. Send the next request with the full history: your earlier input, every item from `output` unchanged, and your outputs.
+5. Repeat until `output` has no video calls.
+
+The Responses API is stateless, so each request carries the whole conversation. `previous_response_id` isn't available.
+
+By the end, you will have a script that:
+
+1. Declares the `video_read` tool and names a video in a user message.
+2. Answers the model's metadata and read calls.
+3. Replays the conversation until the model gives its final answer.
+
+## Before you start
+
+You need:
+
+- An OpenRouter API key available as `OPENROUTER_API_KEY`
+- Bun, or Node.js 22.18 or newer (both run TypeScript files directly). For the Python tabs, Python 3 and `requests`: `pip install requests`
+- A way to decode the video in your own app, for example FFmpeg. The script on this page doesn't need one, because it answers every read with a stored frame.
+
+<Warning>
+`video_read` works on the Responses API (`/api/v1/responses`) with [`openai/gpt-6.3-astra`](https://openrouter.ai/openai/gpt-6.3-astra) served by OpenAI, on OpenRouter credits and on your own OpenAI key ([BYOK](/guides/overview/auth/byok)). Only client execution is supported: `execution: "client"` is required on the tool, on every `input_video_reference`, and on every video item you send back.
+</Warning>
+
+## Step 1: Declare the tool and reference a video
+
+`video_id` is your own name for the video. Neither OpenRouter nor OpenAI resolves it, so use whatever lets your app find the file when the calls come back.
+
+```json lines
+{
+  "model": "openai/gpt-6.3-astra",
+  "tools": [{ "type": "video_read", "execution": "client" }],
+  "instructions": "The user's video is available through the video_read tool. Call video_read to read it before you answer.",
+  "input": [
+    {
+      "role": "user",
+      "content": [
+        { "type": "input_text", "text": "What happens in the first second of this video?" },
+        { "type": "input_video_reference", "execution": "client", "video_id": "checkout" }
+      ]
+    }
+  ]
+}
+```
+
+| Item | Field | Required | Description |
+| --- | --- | --- | --- |
+| `video_read` tool | `execution` | Yes | Must be `"client"` |
+| `input_video_reference` | `execution` | Yes | Must be `"client"` |
+| `input_video_reference` | `video_id` | Yes | Your identifier for the video, a non-empty string |
+| `input_video_reference` | `prompt_cache_breakpoint` | No | An explicit prompt cache breakpoint on the reference |
+
+Declare the tool once, and put references in user messages. OpenAI rejects a second `video_read` tool, a reference sent without the tool, and a reference in any other role.
+
+The `instructions` line tells the model to read the video through the tool. Without it, the model can answer an open-ended question as if no video were attached, which is more likely at low reasoning effort.
+
+## Step 2: Answer the model's calls
+
+### Metadata
+
+The model can ask for a video's metadata before it reads:
+
+```json lines
+{
+  "type": "video_metadata_call",
+  "id": "vmc_123",
+  "call_id": "call_meta",
+  "execution": "client",
+  "video_id": "checkout"
+}
+```
+
+Answer with a `video_metadata_call_output`:
+
+```json lines
+{
+  "type": "video_metadata_call_output",
+  "execution": "client",
+  "call_id": "call_meta",
+  "output": {
+    "duration_seconds": 12,
+    "width": 1920,
+    "height": 1080,
+    "source_fps": 30,
+    "has_audio": true
+  }
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `duration_seconds` | Yes | Length of the video in seconds |
+| `width`, `height` | Yes | Frame size in pixels |
+| `has_audio` | Yes | Whether the video has an audio track |
+| `source_fps` | No | Frame rate of the source video |
+
+### Frames and audio
+
+A `video_read_call` asks for a time range of the video:
+
+```json lines
+{
+  "type": "video_read_call",
+  "id": "vrc_123",
+  "call_id": "call_123",
+  "execution": "client",
+  "status": "completed",
+  "video_id": "checkout",
+  "start_seconds": 1,
+  "end_seconds": 3,
+  "modalities": ["frames", "audio"],
+  "frames": { "fps": 2, "size": { "width": 768, "height": 432 } },
+  "compression": 0.05
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `start_seconds`, `end_seconds` | The range to read |
+| `modalities` | What to return: `frames`, `audio`, or both |
+| `frames.fps` | How many frames per second to sample |
+| `frames.crop` | Optional region to cut out before resizing, as `x`, `y`, `width`, and `height` in source pixels |
+| `frames.size` | Optional `width` and `height` to resize each frame to, after any crop |
+| `compression` | Set by the model. Send it back unchanged |
+
+Answer with a `video_read_call_output`. `status` must be `"completed"`:
+
+```json lines
+{
+  "type": "video_read_call_output",
+  "execution": "client",
+  "call_id": "call_123",
+  "status": "completed",
+  "output": {
+    "frames": [
+      { "timestamp_seconds": 1, "image_url": "data:image/jpeg;base64,/9j/4AAQ..." },
+      { "timestamp_seconds": 1.5, "image_url": "data:image/jpeg;base64,/9j/4AAQ..." }
+    ],
+    "audio": { "start_seconds": 1, "audio_url": "data:audio/wav;base64,UklGRg==..." }
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `output.frames` | Frames in timestamp order, each with `timestamp_seconds` and `image_url`, a PNG or JPEG data URL |
+| `output.audio` | One clip with `start_seconds` and `audio_url`, a WAV or M4A data URL |
+| `output.prompt_cache_breakpoint` | Optional explicit prompt cache breakpoint on the result |
+
+Return only what the call's `modalities` asked for. OpenAI rejects `output.audio` in the answer to a call that asked for frames only.
+
+### When a read fails
+
+If your app can't produce a result, set `output` to a short string that tells the model why. This works for both output items:
+
+```json lines
+{
+  "type": "video_read_call_output",
+  "execution": "client",
+  "call_id": "call_123",
+  "status": "completed",
+  "output": "The range is past the end of the video."
+}
+```
+
+## Step 3: Replay the history until the model answers
+
+Create `read-video.ts`, or `read_video.py` for Python. The script sends the request from step 1, answers each call as in step 2, and sends the history back until `output` has no video calls. To keep it self-contained, it answers every read with one stored frame. In your app, `readMetadata` and `readFrames` decode the requested range from the video that `video_id` names, for example with FFmpeg.
+
+For a complete decoder, see OpenAI's [Python reference implementation](https://github.com/openai/openai-python/tree/main/examples/responses/client_side_video_understanding) from their [Video understanding guide](https://developers.openai.com/api/docs/guides/tools-video-understanding#read-video-in-your-app). It reads frames and audio from a local file with PyAV. To run it through OpenRouter, set `OPENAI_BASE_URL=https://openrouter.ai/api/v1`, set `OPENAI_API_KEY` to your OpenRouter key, and pass `--model openai/gpt-6.3-astra`.
+
+<CodeGroup>
+
+```typescript title="TypeScript" lines
+type Item = Record<string, unknown>;
+
+// A 64x64 red PNG stands in for the frames your app would decode.
+const FRAME =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAAgAsetfWiP4FgYrsKZeS0BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDgsqnc8OJg6Ln3AAAAAElFTkSuQmCC';
+
+function readMetadata(videoId: unknown): Item {
+  return { duration_seconds: 2, width: 64, height: 64, source_fps: 1, has_audio: false };
+}
+
+function readFrames(call: Item): Item {
+  return { frames: [{ timestamp_seconds: call.start_seconds, image_url: FRAME }] };
+}
+
+function answer(item: Item): Item[] {
+  if (item.type === 'video_metadata_call') {
+    return [
+      {
+        type: 'video_metadata_call_output',
+        execution: 'client',
+        call_id: item.call_id,
+        output: readMetadata(item.video_id),
+      },
+    ];
+  }
+  if (item.type === 'video_read_call') {
+    return [
+      {
+        type: 'video_read_call_output',
+        execution: 'client',
+        call_id: item.call_id,
+        status: 'completed',
+        output: readFrames(item),
+      },
+    ];
+  }
+  return [];
+}
+
+const input: Item[] = [
+  {
+    role: 'user',
+    content: [
+      {
+        type: 'input_text',
+        text: 'Read the first second of this video as frames, then name its color in one word.',
+      },
+      { type: 'input_video_reference', execution: 'client', video_id: 'checkout' },
+    ],
+  },
+];
+
+for (let turn = 0; turn < 6; turn++) {
+  const response = await fetch('https://openrouter.ai/api/v1/responses', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'openai/gpt-6.3-astra',
+      tools: [{ type: 'video_read', execution: 'client' }],
+      instructions:
+        "The user's video is available through the video_read tool. Call video_read to read it before you answer.",
+      input,
+    }),
+  });
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(JSON.stringify(result));
+  }
+
+  const output: Item[] = result.output;
+  const answers = output.flatMap(answer);
+  if (answers.length === 0) {
+    console.log(JSON.stringify(output, null, 2));
+    break;
+  }
+  // Replay every output item unchanged, then add your answers.
+  input.push(...output, ...answers);
+}
+```
+
+```python title="Python" lines
+import json
+import os
+import requests
+
+# A 64x64 red PNG stands in for the frames your app would decode.
+FRAME = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR42u3PQQkAAAgAsetfWiP4FgYrsKZeS0BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEDgsqnc8OJg6Ln3AAAAAElFTkSuQmCC'
+
+
+def read_metadata(video_id):
+    return {'duration_seconds': 2, 'width': 64, 'height': 64, 'source_fps': 1, 'has_audio': False}
+
+
+def read_frames(call):
+    return {'frames': [{'timestamp_seconds': call['start_seconds'], 'image_url': FRAME}]}
+
+
+def answer(item):
+    if item['type'] == 'video_metadata_call':
+        return [{
+            'type': 'video_metadata_call_output',
+            'execution': 'client',
+            'call_id': item['call_id'],
+            'output': read_metadata(item.get('video_id')),
+        }]
+    if item['type'] == 'video_read_call':
+        return [{
+            'type': 'video_read_call_output',
+            'execution': 'client',
+            'call_id': item['call_id'],
+            'status': 'completed',
+            'output': read_frames(item),
+        }]
+    return []
+
+
+conversation = [
+    {
+        'role': 'user',
+        'content': [
+            {
+                'type': 'input_text',
+                'text': 'Read the first second of this video as frames, then name its color in one word.',
+            },
+            {'type': 'input_video_reference', 'execution': 'client', 'video_id': 'checkout'},
+        ],
+    },
+]
+
+for turn in range(6):
+    response = requests.post(
+        'https://openrouter.ai/api/v1/responses',
+        headers={
+            'Authorization': f'Bearer {os.environ["OPENROUTER_API_KEY"]}',
+            'Content-Type': 'application/json',
+        },
+        json={
+            'model': 'openai/gpt-6.3-astra',
+            'tools': [{'type': 'video_read', 'execution': 'client'}],
+            'instructions': "The user's video is available through the video_read tool. Call video_read to read it before you answer.",
+            'input': conversation,
+        },
+    )
+    response.raise_for_status()
+
+    output = response.json()['output']
+    answers = [reply for item in output for reply in answer(item)]
+    if not answers:
+        print(json.dumps(output, indent=2))
+        break
+    # Replay every output item unchanged, then add your answers.
+    conversation.extend(output + answers)
+```
+
+</CodeGroup>
+
+Run it with `bun read-video.ts` or `python read_video.py`. The responses below are from a live run. The first one holds the model's call:
+
+```json lines
+[
+  {
+    "type": "video_read_call",
+    "id": "vrc_05f29a59335f535d016b21e58c23c087d1a07c3e4257773008",
+    "call_id": "call_690d1a3e8e6948f39faa31b1deacf118",
+    "status": "completed",
+    "execution": "client",
+    "video_id": "checkout",
+    "compression": 0.05,
+    "frames": { "fps": 3, "size": { "width": 96, "height": 96 } },
+    "start_seconds": 0,
+    "end_seconds": 1,
+    "modalities": ["frames"]
+  }
+]
+```
+
+After the replay, the model answers:
+
+```json lines
+[
+  {
+    "id": "msg_tmp_l10ok7u63m",
+    "type": "message",
+    "role": "assistant",
+    "status": "completed",
+    "content": [
+      {
+        "type": "output_text",
+        "text": "Red",
+        "annotations": [],
+        "logprobs": []
+      }
+    ],
+    "phase": "final_answer"
+  }
+]
+```
+
+### Replay rules
+
+- Send back each `video_metadata_call` and `video_read_call` exactly as you received it, including `compression` and any field this page doesn't list. OpenRouter forwards these items to OpenAI as written.
+- Keep `execution: "client"` on every replayed item and on your outputs. A request with a missing or different value is rejected, never defaulted.
+- Match each output to its call with `call_id`.
+- Replay a `video_read_call` only once its `status` is `"completed"`. OpenAI rejects a read call that didn't complete.
+- Keep the `video_read` tool in `tools` on every request whose input has a reference or video items. If you restrict tools with `tool_choice.allowed_tools`, include `{ "type": "video_read" }` in the list.
+
+### Streaming
+
+With `stream: true`, each call arrives as a `response.output_item.added` event followed by `response.output_item.done`. The `added` item can be partial, so act on the item from `response.output_item.done` and replay that one.
+
+## Limitations
+
+- **No direct video input.** GPT-6.3 Astra doesn't take video files or video URLs as input. `video_read` is the only way to give it video content.
+- **Client execution only.** `execution: "server"` and references by `file_id` aren't supported.
+- **One model and provider.** Requests route only to `openai/gpt-6.3-astra` on OpenAI. Other models, and other providers of OpenAI models, return a 400.
+- **Responses API only.** Chat Completions and the Anthropic Messages API reject the tool.
+- **No OpenRouter server tools in the same request.** A request that needs OpenRouter to run a [server tool](/guides/features/server-tools) returns a 400. Client function tools and tools the provider runs itself work alongside `video_read`.
+- **No Armor.** A request with the [Armor plugin](/guides/features/plugins/armor) enabled returns a 400, because Armor can't evaluate video calls. Turn Armor off for the request.
+- **No batches.** The [Batch API](/guides/features/batch-api) rejects a line that uses `video_read`. Send it to `/api/v1/responses` directly.
+- **Not available in HIPAA workspaces.** These requests return a 403.
+
+## Troubleshooting
+
+| Error | Cause | Fix |
+| --- | --- | --- |
+| 400 ``video_read requires `execution: "client"` on the tool, on every `input_video_reference`, and on every replayed video item. Server-executed video reads are not supported.`` | `execution` is missing or isn't `"client"` on the tool, a reference, or a replayed item | Set `execution: "client"` on each of them, including your outputs |
+| 400 `tool_choice.allowed_tools leaves out video_read, so the tool is not sent. ...` | The input has a reference or video items, and `allowed_tools` doesn't include `video_read` | Add `{ "type": "video_read" }` to `allowed_tools` |
+| 400 `Client video reads (video_read, OpenAI GPT-6.3 Astra Responses only) is not supported on <model>.` | The request names a model other than GPT-6.3 Astra | Use `openai/gpt-6.3-astra` |
+| 400 `No endpoints found that support client video reads (video_read, OpenAI GPT-6.3 Astra Responses only). ...` | Your provider preferences or data policy exclude the OpenAI endpoint | Change your provider preferences or data policy so the request can reach OpenAI |
+| 400 `The video_read tool does not support OpenRouter server-tool execution. Use client functions or provider-native tools instead.` | The request also needs OpenRouter to run a server tool | Remove the server tool from the request |
+| 400 `Armor cannot evaluate video_read calls. Turn armor off for this request to use the video_read tool.` | Armor is enabled for the request | Turn Armor off for the request |
+| 400 `[0] the video_read tool is only supported on /responses` | The tool was sent to Chat Completions or Messages | Send the request to `/api/v1/responses` |
+| 403 `Client video reads (video_read, OpenAI GPT-6.3 Astra Responses only) is not available for this workspace.` | The request comes from a HIPAA workspace | Use a workspace that isn't a HIPAA workspace |
+
+OpenRouter doesn't repeat OpenAI's own request rules. A second `video_read` tool, a reference outside a user message, or a read call that didn't complete is forwarded as written, and OpenAI's 400 is returned to you with its message in `error.metadata.raw`. See [Error Handling](/api_reference/responses/error-handling) for the error format.
+
+## Check your work
+
+The script should print a `message` item whose text names the color of the stored frame, `Red`. If it stops after six turns without printing, log each `output` to see which call the model keeps making. Then replace `readMetadata` and `readFrames` with code that reads your own video, and return audio for the calls that ask for it.
+
+For function tools on the same API, see [Tool Calling](/api_reference/responses/tool-calling). For other GPT-6.3 Astra features, see the [GPT-6 Migration Guide](/cookbook/evaluate-and-optimize/model-migrations/gpt-6).
