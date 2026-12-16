@@ -35,7 +35,7 @@ The Batch API takes thousands of requests in one call, runs them in the backgrou
 | Price | Typically 50% of the sync per-token price. Each model page shows its batch price. |
 | Models | Models with a batch variant. [Browse batch models](https://openrouter.ai/models?variant=batch). |
 | Endpoints | See the [`endpoint` field in the quickstart](/batch-quickstart#build-the-batch). |
-| Size | Up to 200 MB per batch, with a cap on the number of requests. See [Limits](#limits). One model and one endpoint per batch. |
+| Size | Up to 200 MB per batch, and up to the provider's own cap on requests per batch. See [Limits](#limits). One model and one endpoint per batch. |
 | Turnaround | Within 24 hours on most providers. Google Vertex can take up to 96 hours. Most batches finish in minutes. |
 | Input | Requests go inline in the JSON body. There is no JSONL file to upload. |
 | Results | Paginate normalized rows with `GET /api/v1/batches/{id}/results`, or read them inline on `GET /api/v1/batches/{id}`. Match each result to its request with `custom_id`. |
@@ -220,12 +220,12 @@ Before OpenRouter accepts a batch, it estimates the cost. If the estimate is mor
 
 ## Limits
 
-Batch limits generally follow the batch limits of the upstream providers. OpenRouter adjusts them over time, and they can differ between accounts, so this page does not list fixed numbers. When a submit hits a limit, `error.message` states the current value.
+The number of requests in a batch is limited by the provider that runs it, and by the 200 MB request body. Many providers accept up to 50,000 requests per batch, and every provider has a count limit. OpenRouter sets no request count limit of its own by default, and can set a lower one for all accounts or for one. Image generation batches are limited to 100 generated images by default, and OpenRouter can change that limit for all accounts or for one. The other limits change over time and can differ between accounts, so this page does not list fixed numbers. When a submit hits a limit, `error.message` states the current value.
 
 | Limit | Status when exceeded |
 |-------|----------------------|
-| Requests per batch | `413` |
-| Images per batch on `/v1/images/generations`, counted as the sum of `n` across requests | `413` |
+| Requests per batch (the provider's cap, or a lower OpenRouter limit when one is set) | `413` |
+| Images per batch on `/v1/images/generations`, counted as the sum of `n` across requests (100 by default) | `413` |
 | Request body size (200 MB) | `413` |
 | Batches in progress per account | `429` |
 | Requests in progress per account | `429` |
