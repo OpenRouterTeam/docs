@@ -185,7 +185,7 @@ Gemini Live sends `response.function_call_arguments.done` without argument delta
 | `x-ai/grok-voice` | Tool definitions are relayed to xAI unchanged. |
 | `elevenlabs/realtime-v1-mini` | Tool definitions are relayed to ElevenLabs unchanged. |
 | `qwen/qwen-audio-3.1-realtime-plus`, `qwen/qwen-audio-3.1-realtime-flash` | Tool definitions are relayed to Alibaba unchanged. |
-| `google/gemini-3.8-live` | Supported in the initial session setup; sending tool results resumes the model response. |
+| `google/gemini-3.8-live`, `google/gemini-live-1` | Supported in the initial session setup; sending tool results resumes the model response. |
 | `openai/gpt-live-1` | Uses GPT-Live's native protocol, not the events above. |
 | `microsoft/azure-realtime`, `microsoft/realtime-flash-1` | Supported. |
 | `elevenlabs/scribe-v2-realtime`, `elevenlabs/scribe-v3-live` | Not applicable: speech-to-text only. |
@@ -265,6 +265,7 @@ The reservation stays the same size while a session is active. Usage is billed a
 | `qwen/qwen-audio-3.1-realtime-plus` | OpenAI Realtime | Audio, text | Alibaba Model Studio (Singapore). Send GA field names: OpenRouter adds the beta session fields Model Studio applies and relays its events under the GA names. Billed per text and audio token. |
 | `qwen/qwen-audio-3.1-realtime-flash` | OpenAI Realtime | Audio, text | Lower-cost Qwen model; same behavior as Plus. |
 | `google/gemini-3.8-live` | OpenAI Realtime | Audio | Translated to Gemini Live. Fields Gemini has no equivalent for are not applied. Text-only output is not supported (`output_modalities: ["text"]` is refused with an error and the session stays open), and audio replies do not include output transcripts during the alpha. |
+| `google/gemini-live-1` | OpenAI Realtime | Audio | Google's generally available Live model, translated to Gemini Live; same behavior as Gemini 3.8 Live. |
 | `microsoft/azure-realtime` | OpenAI Realtime | Audio, text | Microsoft's speech-to-speech model on Azure Voice Live, with its own native voices such as `ava`. Translated to Voice Live; fields it has no equivalent for end the session with `client_frame_rejected`. |
 | `microsoft/realtime-flash-1` | OpenAI Realtime | Audio, text | Microsoft's lower-latency model on Azure Voice Live. Takes standard Azure voice names such as `en-US-AvaNeural`, not Azure Realtime's native voices; otherwise same behavior as Azure Realtime. |
 | `openai/gpt-live-1` | GPT-Live (native) | Audio, text | Starts with `session.start` instead of `session.update`. |
