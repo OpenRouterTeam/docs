@@ -1,0 +1,173 @@
+---
+publish: true
+title: Workload Identity Federation for Workspace Members
+description: Exchange a user's Microsoft Entra ID or Okta access token for a short-lived OpenRouter token that acts as that member in one workspace
+seoTitle: 'Workload Identity Federation for Workspace Members | OpenRouter'
+og:site_name: OpenRouter Documentation
+og:title: 'Workload Identity Federation for Workspace Members'
+og:description: 'Exchange a Microsoft Entra ID or Okta access token for a short-lived OpenRouter token that acts as the signed-in employee, with their own budgets and guardrails.'
+noindex: true
+nofollow: true
+icon: users
+sidebarTitle: Workspace members
+---
+
+A workspace member policy lets a gateway that already holds a user's Microsoft Entra ID or Okta access token call OpenRouter as that user, without an OpenRouter API key per user. The gateway exchanges the user's token for a short-lived OpenRouter access token ([RFC 8693 token exchange](https://www.rfc-editor.org/rfc/rfc8693)) that acts as that member in one workspace. Every per-request control applies to the member as if they had used their own key: their budgets and guardrails, the workspace's data policies, the organization's IP allowlist, and attribution of usage to them.
+
+<Note>
+  Workspace member policies are in preview. OpenRouter support configures them for your organization; they do not appear in **Settings → Workload identity** yet. The token is for inference only: there is no refresh token, no browser step, and no management scope.
+</Note>
+
+This page builds on [Workload Identity Federation](/guides/overview/auth/workload-identity-federation), which covers the token endpoint, the access token format, and verifying OpenRouter access tokens.
+
+## How it works
+
+1. The gateway obtains an access token for the user that your identity provider issued for OpenRouter. For Entra, that is an on-behalf-of (OBO) access token for the OpenRouter app registration in your tenant; for Okta, an access token from your custom authorization server.
+2. It posts that token to `POST https://openrouter.ai/api/v1/oauth/token` with `resource` naming the workspace.
+3. OpenRouter finds the workspace's member policy for the token's issuer and audience, verifies the token against your identity provider's signing keys, and checks the policy's claim checks.
+4. OpenRouter maps the token's user ID claim to exactly one member of your organization: `oid` (the user's Entra object ID) for Entra, or `uid` (the Okta user ID) for Okta. It then checks that the member holds a seat in the workspace that your SCIM group mapping manages.
+5. OpenRouter returns an access token that acts as that member in that workspace, through a key that only these exchanges use. The key never appears in key lists.
+
+## Prerequisites
+
+- Your organization has workload identity federation and SCIM provisioning from your identity provider.
+- Each user's identity provider user ID is linked to their OpenRouter organization membership (see [Link users](#link-users)). Until a user is linked, their exchanges fail with `invalid_grant`.
+- The workspace is not your organization's default workspace and is not a HIPAA workspace. A member policy cannot serve a HIPAA workspace, and exchanges for a workspace that becomes HIPAA are refused.
+- Users reach the workspace through a SCIM group mapping, with a role that can make requests. A seat added by hand in OpenRouter cannot exchange, because removing the user from the group in your identity provider would not remove it.
+- If your organization uses an IP allowlist, it includes the gateway's egress addresses.
+- The workspace does not require key tags.
+- The gateway retries a `503` after its `Retry-After` header.
+
+## Link users
+
+OpenRouter matches the token's user ID against the user ID your identity provider sends for each member.
+
+- **Entra:** in your Entra provisioning attribute mappings, first add the custom attribute `urn:ietf:params:scim:schemas:extension:clerk:2.0:User:entraObjectId` under **Advanced options → Edit attribute list**. Then map `objectId` to it, and tell OpenRouter support so that it reads that attribute for your connection. Use exactly that attribute name: it is the one OpenRouter's connection mapping reads. Every provisioned user is then linked by their object ID, without signing in to OpenRouter.
+- **Okta:** a user is linked when they sign in to OpenRouter through your organization's SSO connection. The SAML app must send their Okta user ID as an `id` attribute statement with the value `user.id`. OpenRouter support can also read the user ID from a SCIM attribute, as for Entra.
+
+A user ID matches only exactly as the identity provider writes it in the token. OpenRouter never changes its case.
+
+## Entra setup
+
+Configure the OpenRouter app registration in your tenant:
+
+1. Expose an API scope named `access_as_user`, and grant your gateway's client permission to request it.
+2. In the app manifest, set `requestedAccessTokenVersion` (`accessTokenAcceptedVersion` in the older manifest format) to `2`. Entra sets the `azp` claim only in v2.0 access tokens, and the policy checks `azp`.
+3. Turn off public client flows on the OpenRouter app registration and on your gateway client's app registration (the client the `azp` check names), unless your gateway needs them. With them on, a user can obtain an equivalent token as the gateway client directly, for example through a device code flow, and exchange it without the gateway. They would still act only as themselves.
+
+Give OpenRouter support:
+
+| Value | Example |
+| --- | --- |
+| Tenant ID | `0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e` |
+| OpenRouter app client ID | `6e1a1c2d-4b5f-4f0e-9a8b-1c2d3e4f5a6b` |
+| Gateway client's app ID | `1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b` |
+| Workspace ID | from the workspace's settings page |
+
+Support then creates the policy:
+
+| Setting | Value |
+| --- | --- |
+| Issuer URL | `https://login.microsoftonline.com/<tenant id>/v2.0` (v1.0 tokens from `https://sts.windows.net/<tenant id>/` are rejected) |
+| JWKS URL | `https://login.microsoftonline.com/<tenant id>/discovery/v2.0/keys`, with `?appid=<app client id>` if the app uses custom signing keys |
+| Audience | the OpenRouter app client ID |
+| Claim checks | `scp` contains `access_as_user`; `azp` equals the gateway client's app ID; `tid` equals the tenant ID |
+| Member claim | `oid` |
+
+The `scp` check rejects ID tokens and app-only tokens, which carry no `scp`. The `azp` check rejects tokens that another client in your tenant obtained for the same app, such as the Azure CLI. A member policy cannot be created without both.
+
+## Okta setup
+
+Member policies accept a custom authorization server, such as `default`, on an Okta-hosted domain (`okta.com`, `oktapreview.com`, or `okta-emea.com`). The Okta org authorization server is not supported, because Okta intends its access tokens to be validated only by Okta. Custom Okta domains are not supported yet.
+
+1. On the custom authorization server, add a scope for OpenRouter, such as `inference`, and an access policy that grants it to your gateway's Okta app.
+2. Have the gateway request that scope, so its access tokens carry it in `scp`.
+
+Give OpenRouter support:
+
+| Value | Example |
+| --- | --- |
+| Issuer URL | `https://example.okta.com/oauth2/default` |
+| Audience | the authorization server's audience, such as `api://default` |
+| Gateway app client ID | `0oa1b2c3d4e5f6g7h8i9` |
+| Scope | `inference` |
+| Workspace ID | from the workspace's settings page |
+
+From those values, support creates the Okta policy:
+
+| Setting | Value |
+| --- | --- |
+| Issuer URL | `https://<your Okta domain>/oauth2/<authorization server id>` |
+| JWKS URL | the issuer URL followed by `/v1/keys` |
+| Audience | the authorization server's audience |
+| Claim checks | `scp` contains the scope; `cid` equals the gateway app's client ID |
+| Member claim | `uid` |
+
+Okta sends `scp` as an array; one entry must equal the scope exactly. The `cid` check rejects tokens that another Okta app obtained. A member policy cannot be created without both checks.
+
+One policy serves one workspace, for either identity provider. For more workspaces, ask for one policy per workspace.
+
+## Exchange a token
+
+```bash title="Token exchange"
+curl https://openrouter.ai/api/v1/oauth/token \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+  -d requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+  -d resource="https://openrouter.ai/workspaces/$WORKSPACE_ID" \
+  -d subject_token="$USER_ACCESS_TOKEN"
+```
+
+```json title="Response"
+{
+  "access_token": "<short-lived JWT>",
+  "issued_token_type": "urn:ietf:params:oauth:token-type:access_token",
+  "token_type": "Bearer",
+  "expires_in": 900,
+  "scope": "inference"
+}
+```
+
+- `resource` is sent once, exactly as `https://openrouter.ai/workspaces/<workspace id>`. No trailing slash, query, or fragment.
+- `federation_policy_id` is optional. When you send it, `resource` may be omitted; when you send both, `resource` must name the policy's workspace.
+- `scope`, when sent, must be `inference`.
+- Send the access token as `Authorization: Bearer <access_token>` on inference requests until it expires.
+
+The same subject token can be exchanged again and concurrently, for example once per gateway pod; nothing about a subject token is stored.
+
+The access token's `sub` is the Entra token's `sub`, unchanged. For Okta it is the Okta user ID (`uid`), because an Okta access token's `sub` is the user's login. Usage is attributed to the mapped member.
+
+## Token lifetime and caching
+
+An access token lives 15 minutes at most, and never longer than the identity provider token it was exchanged for. `expires_in` is authoritative and matches the token's `exp`.
+
+When the identity provider token has less than 15 minutes left, each exchange returns a shorter-lived token, and a cache that refreshes shortly before expiry exchanges more often. To avoid that:
+
+- Refresh the cached identity provider token once it has less than about 15 minutes left. Every OpenRouter token is then a full 15 minutes.
+- At minimum, refresh the identity provider token once it has less than 60 seconds left. OpenRouter refuses an expired subject token, which your gateway would show as a refusal for the user.
+
+## Errors
+
+The `error_description` is a fixed string. It never names a user and never repeats your input.
+
+| HTTP | `error` | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_target` | The token is valid and maps to a member, but the member may not act in the workspace: no seat there that your SCIM group mapping manages, a read-only seat, or the workspace is HIPAA or your default workspace, or was deleted while the exchange was running (a workspace already deleted gets `invalid_grant`, like an unknown one). Also returned when `resource` is a well-formed URI that does not end in a workspace UUID or does not start with `https://openrouter.ai/workspaces/`, a typo in the workspace ID, for example, and when `federation_policy_id` and `resource` name different workspaces. |
+| 400 | `invalid_grant` | The token was not accepted. It is bad, expired, or from another tenant or authorization server, or it fails a claim check (no `scp` or the wrong scope, or the wrong `azp` or `cid`). Its user ID maps to no member, to more than one, or to an inactive one. Your organization no longer has workload identity federation. Or the workspace has no enabled member policy for this issuer and audience, does not exist, or belongs to another organization. The workspace cases are decided before the token is verified and get the same answer as a bad token, so the response cannot confirm that a workspace exists. |
+| 400 | `invalid_request` | Neither `resource` nor `federation_policy_id` is sent, `resource` is sent more than once or is not an absolute URI, or another field is malformed. This is an integration error, not a user error. |
+| 400 | `invalid_scope` | `scope` is sent and is not `inference`. |
+| 429 | `invalid_request` | Too many exchanges from one address, for the policy, or for one member in a minute. Retry after the `Retry-After` header, 1 to 60 seconds. |
+| 500 | `server_error` | The token could not be issued, for example because an organization setting refuses the member's key. Contact support. |
+| 503 | `temporarily_unavailable` | Retry after the `Retry-After` header (5 seconds). A user's first exchange can get this briefly while OpenRouter syncs your directory. |
+
+In gateway terms: `invalid_target` means the user is not allowed in that workspace. A generic `invalid_grant` after changing the workspace ID means the ID is wrong or the workspace is not set up for member exchange.
+
+## Revocation
+
+- **Removing a user from the mapped group** removes their workspace seat within minutes of your identity provider sending the change through SCIM. Entra provisions changes on a cycle, about every 40 minutes by Microsoft's documentation. OpenRouter also syncs your directory about once an hour, which removes a seat whose change never arrived. Removing the seat revokes the member's key for the workspace, so new exchanges fail with `invalid_target` and tokens already issued stop working within about 90 seconds.
+- **Changing a user's seat to a read-only role** stops new exchanges and revokes the key their exchanges used, so tokens already issued stop working within about 90 seconds. For an organization admin, who can reach every workspace, tokens already issued keep working until they expire.
+- **Pausing the policy** stops new exchanges only. Tokens already issued keep working until they expire, and members keep their keys for when the policy is re-enabled.
+- **Deleting the policy** stops new exchanges and revokes every key the policy issued, which also stops tokens already issued within about 90 seconds.
+- **Disabling the organization's workload identity entitlement** stops new exchanges.
+
+An access token already issued stays valid until it expires, at most 15 minutes, unless its key is revoked or disabled.
