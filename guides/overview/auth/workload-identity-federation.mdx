@@ -44,7 +44,7 @@ An issuer is an identity provider your organization trusts.
 | --- | --- |
 | Name | A label for the settings page. |
 | Issuer URL | Must equal the `iss` claim of the tokens it signs, exactly. `https://` only. |
-| JWKS URL (optional) | Where the issuer publishes its signing keys. Leave empty and OpenRouter reads `jwks_uri` from `<issuer>/.well-known/openid-configuration`. |
+| JWKS URL (optional) | Where the issuer publishes its signing keys. Leave empty and OpenRouter reads `jwks_uri` from `<issuer>/.well-known/openid-configuration`. The discovery document and the key set must each be at most 64 KB, and the key set must hold at most 32 keys. |
 
 ### 2. Add a policy
 
@@ -56,18 +56,22 @@ A policy says which tokens from an issuer may exchange, and which API key they a
 | Subject | Optional. When set, must equal the token's `sub` claim exactly. |
 | Audience | Required. Must equal one of the token's `aud` values exactly, so a token the issuer minted for another service is never accepted. |
 | Condition | Optional. A [CEL](https://cel.dev) expression that must evaluate to `true` (see below). |
-| Acts as API key | A workspace API key or a management key owned by your organization, either organization-wide or scoped to one workspace. Personal keys cannot be targeted. The kind of key decides what the issued token can do: a workspace key grants the `inference` scope, a management key grants the `management` scope. |
+| Acts as API key | A workspace API key or a management key owned by your organization, either organization-wide or scoped to one workspace. Personal keys cannot be targeted, and neither can keys that an OAuth app or integration created: a policy that acts as one does not exchange. The kind of key decides what the issued token can do: a workspace key grants the `inference` scope, a management key grants the `management` scope. |
 
-A policy must set at least one of Subject or Condition. Each policy has an id shown under its name. Your workload sends that id as `federation_policy_id` with every exchange, which binds the exchange to your organization even if another organization trusts the same issuer, subject, and audience. Policies can be paused with the **Enabled** switch.
+A policy must set at least one of Subject or Condition. Each policy has an id shown under its name. Every policy created here is addressed by that id. Your workload sends it as `federation_policy_id` with every exchange, which binds the exchange to your organization even if another organization trusts the same issuer, subject, and audience. Policies can be paused with the **Enabled** switch.
 
-Under **Token must match**, choose **Add claim check** to add either of these optional conditions:
+Under **Token must match**, choose **Add claim check** to add any of these optional conditions:
 
 | Check | Required subject-token claim |
 | --- | --- |
 | Scopes | `scopes` must be an array of strings containing the exact configured value. A space-separated `scope` string is not used. |
 | Token type (`token_type` claim) | `token_type` must be a string equal to the configured value, such as `service_account`. This is not the JWT header's `typ`. |
+| Delegated scopes (`scp` claim) | `scp` must be a space-separated string of scopes (Microsoft Entra) or an array of strings (Okta), one of which equals the configured value, such as `access_as_user`. Array entries are never split. The configured value is one scope and cannot contain a space. Use this to accept only delegated access tokens, so ID tokens and app-only tokens cannot exchange. |
+| Authorized party (`azp` claim) | `azp`, the client the token was issued to, must be a string equal to the configured value, such as your app's client ID. Microsoft Entra sets `azp` only in v2.0 access tokens, so set `requestedAccessTokenVersion` (`accessTokenAcceptedVersion` in the older manifest format) to `2` in your app's manifest. |
+| Tenant ID (`tid` claim) | `tid` must be a string equal to the configured tenant ID. |
+| Client ID (`cid` claim) | `cid`, the Okta client the token was issued to, must be a string equal to the configured value, such as your Okta app's client ID. Okta puts it in access tokens from a custom authorization server. |
 
-All added checks must pass, in addition to issuer, subject, audience, signature, and expiry validation. Matching is case-sensitive; missing or incorrectly typed claims fail the exchange. Each check can be added once and removed independently. Policies without additional checks keep their existing behavior.
+All added checks must pass, in addition to issuer, subject, audience, signature, and expiry validation. Matching is case-sensitive; missing or incorrectly typed claims fail the exchange. Each check can be added once and removed independently. Policies without additional checks keep their existing behavior. The `scp`, `azp`, `tid`, and `cid` claims are read only by a check that names them, so an unusual value in one of them never fails a policy that does not check it. A checked `scp` fails when its string is longer than 4,096 characters, when it holds more than 64 scopes or a scope longer than 512 characters, or when an array entry is empty; a checked `azp`, `tid`, or `cid` fails when it is longer than 512 characters.
 
 These conditions validate the **incoming identity token**. They do not change the scope or `Bearer` token type of the issued OpenRouter access token, and sending `scope` in the exchange request does not satisfy a subject-token check.
 
@@ -182,7 +186,7 @@ fmt.Println(string(out))
 
 </CodeGroup>
 
-The request body is `application/x-www-form-urlencoded` and must stay under 32 KB; `subject_token` itself is capped at 16 KB. `federation_policy_id` is required and names the policy to evaluate. `requested_token_type` (must be `urn:ietf:params:oauth:token-type:access_token`) and `scope` are accepted and optional. When sent, `scope` must be the scope the policy grants (`inference` for a workspace key, `management` for a management key); when omitted, the token gets the policy's scope; `audience` and `resource` are accepted and ignored.
+The request body is `application/x-www-form-urlencoded` and must stay under 32 KB; `subject_token` itself is capped at 16 KB. `federation_policy_id` names the policy to evaluate, and is required for every policy created under **Settings → Workload identity**. A request without it can address only a [workspace member policy](/guides/overview/auth/workload-identity-federation-members), which OpenRouter support sets up while that feature is in preview. Such a request names the workspace with `resource`, an [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) resource indicator, sent once and exactly as `https://openrouter.ai/workspaces/<workspace id>`. When `federation_policy_id` names a policy that acts as an API key, `resource` is ignored, so a client library that sends its own `resource` keeps working. `requested_token_type` (must be `urn:ietf:params:oauth:token-type:access_token`) and `scope` are accepted and optional. When sent, `scope` must be the scope the policy grants (`inference` for a workspace key, `management` for a management key); when omitted, the token gets the policy's scope; `audience` is accepted and ignored.
 
 ### Manage your organization with an access token
 
@@ -231,13 +235,15 @@ Errors follow [RFC 6749 §5.2](https://www.rfc-editor.org/rfc/rfc6749#section-5.
 
 | HTTP | `error` | Meaning |
 | --- | --- | --- |
-| 400 | `invalid_request` | A required field is missing or malformed, or `subject_token` is not a JWT. |
+| 400 | `invalid_request` | A required field is missing or malformed: `federation_policy_id` is missing and no `resource` is sent, `resource` is sent without `federation_policy_id` more than once or not as an absolute URI, or `subject_token` is not a JWT. |
 | 400 | `unsupported_grant_type` | `grant_type` is not the token-exchange grant. |
+| 400 | `invalid_target` | `resource` is sent without `federation_policy_id`, to address a workspace member policy, and is a URI, but not one of the form `https://openrouter.ai/workspaces/<workspace id>`. |
 | 400 | `invalid_scope` | The requested scope is not `inference` or `management`, or is not the scope the policy grants. |
-| 400 | `invalid_grant` | The token was not accepted: the policy does not exist or is paused, the token's claims do not satisfy the policy, the signature is bad, or the token is expired. One generic message covers all of these so a caller cannot probe another organization's configuration. Because the message is intentionally undifferentiated, debug it by decoding your own token and comparing its `iss`, `sub` and `aud` with the policy; the response cannot tell you which claim did not match. |
+| 400 | `invalid_grant` | The token was not accepted. The policy does not exist or is paused, or a request without `federation_policy_id` names a workspace with no enabled workspace member policy for the token; the API key it acts as was deleted, disabled, or expired, or is a key a policy cannot act as; your organization no longer has workload identity federation; or the token's claims do not satisfy the policy, its signature is bad, or it is expired. One generic message covers all of these so a caller cannot probe another organization's configuration. Because the message is intentionally undifferentiated, debug it by decoding your own token and comparing its `iss`, `sub` and `aud` with the policy; the response cannot tell you which claim did not match. |
 | 413 | `invalid_request` | The request body is larger than 32 KB. |
-| 429 | `invalid_request` | Too many exchanges from one address; retry after the `Retry-After` header. |
-| 503 | `temporarily_unavailable` | The issuer's discovery document or JWKS could not be fetched; retry shortly. |
+| 429 | `invalid_request` | Too many exchanges from one address, or, for a workspace member policy, for the policy or for one member. Retry after the `Retry-After` header, which gives the seconds left in the current one-minute window (1 to 60). |
+| 500 | `server_error` | The token could not be issued because of a problem on OpenRouter's side. Contact support if it persists. |
+| 503 | `temporarily_unavailable` | The exchange is temporarily unavailable, for example because the issuer's discovery document or JWKS could not be fetched. Retry after the `Retry-After` header (5 seconds). |
 
 ## Verifying OpenRouter access tokens
 
@@ -245,4 +251,4 @@ Access tokens are JWTs (`typ: at+jwt`) signed by OpenRouter with `ES256`. The pu
 
 ## Revocation
 
-Deleting or pausing a policy, deleting an issuer, or losing the workload identity entitlement stops **new** exchanges immediately. Access tokens already issued remain valid until they expire, which is at most 15 minutes — none of those changes revokes an outstanding token. To cut off access within that window, disable or delete the API key the policy targets: key state is checked on every request.
+For a policy that acts as an API key, deleting or pausing the policy, deleting its issuer, or losing the workload identity entitlement stops **new** exchanges immediately. Access tokens already issued remain valid until they expire, which is at most 15 minutes — none of those changes revokes an outstanding token. To cut off access within that window, disable or delete the API key the policy targets: key state is checked on every request. Deleting a workspace member policy is different: it also revokes the keys the policy issued, so its tokens stop working within about 90 seconds.
