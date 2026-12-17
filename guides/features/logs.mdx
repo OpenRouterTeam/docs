@@ -64,6 +64,33 @@ From the detail sheet you can also open the generation in the Chatroom or replay
 
 By default, your logs show only metadata about each generation. To keep the prompt and completion text as well, enable [Input & Output Logging](/guides/features/input-output-logging) under **Settings > Observability**. Only generations made after you enable it will have stored content.
 
+## Request metadata
+
+You can attach your own key-value pairs to a request, such as a customer ID, feature name, or environment, and later filter Logs and Activity by them.
+
+Turn on **Save request metadata** in your workspace's settings. Anyone who can change workspace settings can turn it on. It is off by default, and only requests made after you turn it on have saved metadata.
+
+OpenRouter saves these values with each generation:
+
+- The `metadata` field of the request body.
+- Custom keys in the `trace` field, including any set with `x-openrouter-trace` headers. See [Custom Metadata](/guides/features/broadcast#custom-metadata). If a key is set in both `trace` and `metadata`, the `trace` value is saved.
+
+```json lines
+{
+  "model": "openai/gpt-4o",
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "metadata": { "customer_id": "cust_123", "feature": "support-chat" }
+}
+```
+
+Body `metadata` values must be strings. Chat completions rejects a request with other value types, and the Responses API rejects a request whose metadata is over the limits below. In `trace`, string, number, and boolean values are saved, and numbers and booleans are stored as strings. A key can be up to 64 characters and a value up to 512 characters, and a pair over either limit is not saved. A request with more than 16 pairs saves no metadata. Broadcast span keys (`trace_id`, `trace_name`, `span_name`, `generation_name`, and `parent_span_id`) are never saved. Invalid `trace` metadata never causes a request to fail.
+
+Saved metadata is shown in the generation detail sheet. In Logs and Activity, you can filter by it with the **Metadata** filter, and [`GET /api/v1/generation`](/api/api-reference/generations/get-request-&-usage-metadata-for-a-generation) returns it in the `metadata` field.
+
+<Note>
+Request metadata is never saved for HIPAA-compliant workspaces.
+</Note>
+
 ## API access
 
 The same data is available programmatically. Both endpoints take the generation ID returned in the `id` field of a completion response.
