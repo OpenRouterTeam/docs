@@ -86,7 +86,7 @@ A document must declare at least one input modality and at least one output moda
 
 #### Input modalities
 
-Valid input modality types are: `text`, `image`, `video`, `audio`, `file`.
+Valid input modality types are `text`, `image`, `video`, `audio`, `file`, and `decisions`.
 
 <CodeGroup>
 
@@ -159,6 +159,17 @@ Valid input modality types are: `text`, `image`, `video`, `audio`, `file`.
 }
 ```
 
+```json title="decisions" lines
+{
+  "type": "decisions",
+  "supported_inputs": {
+    "state": { "type": "enum", "values": ["string", "object", "array"] },
+    "media_parts": { "type": "enum", "values": ["image_url", "input_audio", "video_url", "file"] },
+    "assets": { "type": "enum", "values": ["png", "jpg", "jpeg", "webp", "pdf"] }
+  }
+}
+```
+
 </CodeGroup>
 
 Each input modality entry carries:
@@ -180,6 +191,7 @@ The `supported_inputs` object uses the same [capability descriptor](#capability-
 | `video` | `sources`, `formats`, `max_duration_seconds`, `max_content_size_bytes` |
 | `audio` | `sources`, `formats`, `max_duration_seconds`, `max_content_size_bytes` |
 | `file` | `sources`, `formats`, `references`, `max_content_size_bytes` |
+| `decisions` | `state`, `media_parts`, `assets` (see [Decisions capabilities](#decisions-capabilities)) |
 
 Common constraint fields:
 
@@ -213,7 +225,7 @@ Single-value limits (`max_context_length`, `max_prompt_length`, output `max_leng
 
 Valid output modality types are: `text`, `image`, `video`, `speech`, `transcription`, `embeddings`, `rerank`, `decisions`, `audio`.
 
-[Extractions](/guides/community/extractions) (value questions on `POST /api/v1/decisions`) is not an output modality and has no feed field. OpenRouter assigns it per endpoint, as a companion to the endpoint's existing `text` or `decisions` entry, when the upstream route answers field-extraction requests. Keep the feed entry for the route the model already serves and ask your OpenRouter contact to enable the Extractions route for it.
+For `POST /api/v1/decisions`, declare [Decisions capabilities](#decisions-capabilities) on the endpoint that serves the request. [Extractions](/guides/community/extractions) is a companion route on a `text` or `decisions` endpoint. Ask your OpenRouter contact to enable that route before advertising value questions.
 
 <CodeGroup>
 
@@ -326,7 +338,18 @@ Valid output modality types are: `text`, `image`, `video`, `speech`, `transcript
   "type": "decisions",
   "max_choice_options": 255,
   "max_score_levels": 10,
-  "supported_parameters": {},
+  "supported_parameters": {
+    "questions": {
+      "type": "enum",
+      "values": [
+        "noul", "predicate", "choice", "score", "box",
+        "extract_text", "extract_number", "extract_date", "extract_time",
+        "extract_datetime", "extract_duration", "extract_estimate", "extract_forecast",
+        "multi_extract_text", "multi_extract_number", "multi_extract_date"
+      ]
+    },
+    "reference_date": { "type": "unknown" }
+  },
   "pricing": [{ "type": "completion", "unit": "token", "cost_usd": "0.0000004" }]
 }
 ```
@@ -350,13 +373,30 @@ Each output modality entry carries:
 | Field | Required | Description |
 |---|---|---|
 | `type` | Yes | The modality discriminator |
-| `supported_parameters` | Yes | Descriptor map of the generation parameters this modality accepts. Applied for `text`, `image`, `video`, `speech` and `transcription`; accepted but not ingested on `embeddings`, `rerank`, `decisions` and `audio` |
+| `supported_parameters` | Yes | Descriptor map of the generation parameters this modality accepts. OpenRouter reads this map on `text`, `image`, `video`, `speech`, `transcription`, and `decisions` outputs. It ignores the map on `embeddings`, `rerank`, and `audio` outputs. |
 | `streaming` | No | Whether this output supports native SSE streaming (not applicable to `embeddings` / `rerank`) |
 | `max_length` | No | Maximum output length (`text` only) |
 | `max_choice_options`, `max_score_levels` | No | Option and level ceilings per Choice and Score question; positive integers (`decisions` only) |
+| `capabilities_only` | No | Set to `true` on a `decisions` entry to describe endpoint capabilities without adding Decisions to the model's output modalities. |
 | `pricing` | No | Prices billed against this output (see [Pricing](#3-pricing)) |
 | `capacity` | No | Declared throughput limits for this output (see [Capacity](#4-capacity)) |
 | `passthrough_parameters` | No | Provider-specific parameters scoped to this output |
+
+#### Decisions capabilities
+
+Every model needs at least one content input and one model output. If your model outputs text and your endpoint also supports extraction questions, keep the `text` output and add a `decisions` entry with `"capabilities_only": true`. Omit this flag when Decisions is itself a model output.
+
+The `decisions` tabs above show every supported value. List only the values your endpoint accepts. OpenRouter records these declarations when it stages a new endpoint and reviews changes to existing endpoints. Omitting a declaration preserves the stored value. An empty enum list explicitly declares no support.
+
+Add a `decisions` input alongside the content inputs your model accepts. Keep token limits and prompt prices on `text`. Use `supported_inputs` to describe how callers can supply context.
+
+- `state` lists the JSON shapes your endpoint reads. For example, an endpoint that requires a message trajectory such as `[{"role":"user","content":"Check my order"}]` can declare `["array"]`.
+- `media_parts` lists the inline part types your endpoint reads from `state`. Value questions read files from `assets` instead.
+- `assets` lists the `format` values accepted in the request's named base64 assets. Decision questions accept PNG and JPEG (`png`, `jpg`, `jpeg`). Value questions can also accept `webp` and `pdf`, depending on the model.
+
+On a `decisions` output, use `supported_parameters.questions.values` to list the `type` values accepted in the request's `questions` map. For example, a request with `"questions": {"label": {"type": "extract_text"}}` needs `extract_text` in the list. The alias `predicate` returns a `noul` answer. Keep `max_choice_options` and `max_score_levels` on the output itself.
+
+Declare `reference_date` with `{"type": "unknown"}` if the endpoint accepts an ISO date to resolve dates without a year in `extract_date`, `extract_datetime`, or `multi_extract_date` answers. To withdraw support, set `reference_date` to `{"type": "enum", "values": []}`. OpenRouter handles routing and tracking fields such as `provider`, `user`, `session_id`, and `trace`.
 
 #### Capability descriptors
 
