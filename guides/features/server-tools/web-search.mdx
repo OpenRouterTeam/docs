@@ -291,8 +291,8 @@ You can check whether a specific model supports native search on its [model page
 
 The web search server tool supports multiple search engines:
 
-- **`auto`** (default): Uses native search if the provider supports it, otherwise falls back to Exa. Gemini models use Exa; set `native` to use Google Search grounding
-- **`native`**: Prefers the provider's built-in web search; falls back to Exa if the model doesn't support native search. When a workspace admin has set an engine list on the Server Tools page, the fallback is the first non-native engine in that list that can serve the request's region. An unlocked list that leaves no eligible engine still falls back to Exa; a locked list that leaves no eligible engine fails the search call and returns an error result naming the Server Tools page
+- **`auto`** (default): Uses native search if the provider supports it, otherwise falls back to Exa. Gemini models use Exa; set `native` to use Google Search grounding. On an API key with a spend limit that the provider's searches count against, it uses native search only when OpenRouter can cap the provider's searches (see [Keys with a Spend Limit](#keys-with-a-spend-limit))
+- **`native`**: Prefers the provider's built-in web search; falls back to Exa if the model doesn't support native search or, on an API key with a spend limit that the provider's searches count against, if OpenRouter can't cap the provider's searches, as with Google Search on Gemini (see [Keys with a Spend Limit](#keys-with-a-spend-limit)). When a workspace admin has set an engine list on the Server Tools page, the fallback is the first non-native engine in that list that can serve the request's region. An unlocked list that leaves no eligible engine still falls back to Exa; a locked list that leaves no eligible engine fails the search call and returns an error result naming the Server Tools page
 - **`exa`**: Uses [Exa](https://exa.ai)'s search API, which combines keyword and embeddings-based search. Returns Exa [highlights](https://docs.exa.ai/reference/contents-retrieval-with-exa-api#highlights) (excerpts drawn from each page that are most relevant to the search query) rather than truncated page text. See the [Exa](#exa) section below.
 - **`firecrawl`**: Uses [Firecrawl](https://firecrawl.dev)'s search API with an OpenRouter-managed key
 - **`parallel`**: Uses [Parallel](https://parallel.ai)'s search API
@@ -415,6 +415,8 @@ Restrict which domains appear in search results using `allowed_domains` and `exc
 | **Native (OpenAI)** | Yes | No | `excluded_domains` ignored (no error) |
 | **Native (Google)** | No | No | Not supported. With `engine: "auto"`, falls back to Exa when filters are set. With `engine: "native"`, returns a 400 error |
 | **Native (SpaceXSI)** | Yes | Yes | Mutually exclusive |
+
+The server tool also accepts the `web` plugin's names for these lists: `include_domains` for `allowed_domains`, and `exclude_domains` for `excluded_domains`. Set each list under one name only; a request that sets both names for the same list is rejected with a 400.
 
 ## Controlling Total Results
 
