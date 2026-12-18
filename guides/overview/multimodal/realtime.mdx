@@ -6,7 +6,7 @@ description: Alpha. Hold low-latency spoken conversations with realtime voice mo
 icon: waveform
 ---
 
-The Realtime API is in alpha. OpenRouter exposes realtime voice models through one WebSocket endpoint, `wss://openrouter.ai/api/alpha/realtime`. You stream microphone audio in, and the model streams audio, text, and transcripts back. Every model except the native-protocol ones listed under [Supported models](#supported-models) speaks the [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) event schema, so clients built for OpenAI Realtime, such as Pipecat and LiveKit Agents, work by changing the URL and the key. Some settings and events behave differently per provider: check the [transcription restrictions](#session-schema) before you migrate, since an input transcription setting the model does not support ends the session, and see [Client events](#client-events) and [Interruptions](#interruptions) for Gemini Live.
+The Realtime API is in alpha. OpenRouter exposes realtime voice models through one WebSocket endpoint, `wss://openrouter.ai/api/alpha/realtime`. You stream microphone audio in, and the model streams audio, text, and transcripts back. Every model except the native-protocol ones listed under [Supported models](#supported-models) speaks the [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) event schema, so clients built for OpenAI Realtime, such as Pipecat and LiveKit Agents, work by changing the URL and the key. Some settings and events behave differently per provider: check the [transcription restrictions](#session-schema) before you migrate, since an input transcription setting the model does not support ends the session, and see [Client events](#client-events) and [Interruptions](#interruptions) for Gemini Live and [Gemini Live Duplex](#gemini-live-duplex) for the full-duplex model.
 
 <Warning>
 Realtime is an alpha API, served under `/api/alpha/`. The endpoint path, event schema, supported models, pricing, and limits can change without notice before general availability, so pin your client to the behavior documented here and expect to update it. Access can be limited to accounts that OpenRouter enables: a key without access gets HTTP 403 before the WebSocket opens. Realtime runs only in the Global data region, so a key restricted to another region also gets HTTP 403.
@@ -134,6 +134,22 @@ Some unsupported fields are not reported yet: on Gemini Live, for example, `max_
 
 With turn detection on and `interrupt_response` left at its default, speaking over the model cancels its current response and the provider sends `input_audio_buffer.speech_started`. With `interrupt_response: false` the response keeps going, so only act on the event if you cancel it yourself with `response.cancel`. When the response is cancelled, stop playback and send `conversation.item.truncate` with the playback position so the conversation history matches what the caller heard. Gemini Live always interrupts on speech, ignores `interrupt_response`, and rejects `response.cancel` and `conversation.item.truncate`, so on `speech_started` only stop local playback.
 
+## Gemini Live Duplex
+
+`google/gemini-live-duplex-1` is full duplex: it listens and speaks at the same time and decides on its own when to talk. It can greet you before you speak, make short acknowledgements while you talk, start answering before you finish, and stop a reply when you talk over it. It speaks the OpenAI Realtime event schema, translated to Google's Live Interactions API, with these differences from Gemini Live:
+
+- **Configure once.** The first `session.update`, or your first audio or video frame if you send no update, configures the whole connection. A later `session.update` returns `session_already_configured`, so reconnect to change settings. It reads `instructions`, `audio.input.format` (`audio/pcm` only, 8 to 48 kHz), `audio.output.voice`, `reasoning.effort`, `tools`, and `tool_choice` (`auto` or `none`).
+- **Audio only, turn detection always on.** `output_modalities: ["text"]` and `audio.input.turn_detection: null` are refused with `unsupported_option` and the session stays open. Output audio is 24 kHz PCM. Replies include output transcripts, and the caller's speech is transcribed unless you set `audio.input.transcription` to `null`.
+- **Thinking level.** Set `reasoning.effort` to `low`, `medium` (the default), or `high`. `minimal` is refused with `unsupported_option`.
+- **The model takes turns itself.** `input_audio_buffer.commit`, `input_audio_buffer.clear`, and `response.create` are accepted and do nothing. `response.cancel`, `conversation.item.truncate`, and any other event not listed here return `unsupported_event`. `conversation.item.create` accepts only `function_call_output` items, so you can't send text or image turns.
+- **Interruptions.** When you start talking over a reply, you get `input_audio_buffer.speech_started` and the reply ends. Stop local playback and drop any of its audio you have queued. A reply that overlaps your speech can also finish or be cancelled on its own.
+- **Video input.** Stream camera or screen frames with `input_video_buffer.append`, an OpenRouter extension that carries one base64 JPEG frame in `video`. The model samples about one frame per second, so send frames about once a second, and keep sending them while the model replies: if the frames stop, the model treats the video as turned off.
+- **Function calling.** The model sends `response.function_call_arguments.done` without argument deltas. Return the result with a `function_call_output` item, and the model continues on its own; don't send `response.create`.
+
+```json title="Video frame"
+{ "type": "input_video_buffer.append", "video": "/9j/4AAQSkZJRgABAQ..." }
+```
+
 ## Tools and function calling
 
 For client-side function calls, your app declares the function, runs it, and sends the result back over the same socket.
@@ -250,6 +266,8 @@ Each session is billed from the usage its provider reports, at the endpoint's pu
 
 On Gemini Live, usage is Google's own count. `google/gemini-3.8-live` reports 222 audio input tokens per turn even when you send no audio, and those tokens are billed as audio input. Video frames are counted as image input tokens, and Google samples video at up to one frame per second, so frames sent faster than that may not be counted or seen by the model. Send frames at most once per second. Image token counts also differ by model: in our tests, the same small image cost about 266 image input tokens on `google/gemini-3.8-live` and about 1,064 on `google/gemini-live-1`. OpenRouter bills the counts Google reports and does not adjust them.
 
+`google/gemini-live-duplex-1` charges for connection time by the minute, at a higher per-minute price for the time Google reports video input in the session, plus text input, cached input, and output tokens. Google's thinking tokens are billed as output tokens.
+
 ### Spend hold
 
 Unless your account is exempt from spend holds (for example, an account billed in arrears), OpenRouter reserves $0.50 of your balance for each session before it opens the provider socket. The hold is not a charge: you pay only for the usage the provider reports, and the hold is released when the session closes. Holds for all your open sessions, plus spend from recent sessions that has not settled yet, must fit within half your balance, up to $100, so each concurrent session needs about $1 of balance. A connect right after a busy session closes can therefore still return 402 until that session's spend settles. For example, a $10 balance can open up to 10 sessions at once, subject to the [concurrent session limit](#limits). When the holds do not fit, the connect returns 402 before the WebSocket opens.
@@ -267,6 +285,7 @@ The reservation stays the same size while a session is active. Usage is billed a
 | `qwen/qwen-audio-3.1-realtime-flash` | OpenAI Realtime | Audio, text | Lower-cost Qwen model; same behavior as Plus. |
 | `google/gemini-3.8-live` | OpenAI Realtime | Audio | Translated to Gemini Live. Fields Gemini has no equivalent for are not applied. Text-only output is not supported (`output_modalities: ["text"]` is refused with an error and the session stays open), and audio replies do not include output transcripts during the alpha. |
 | `google/gemini-live-1` | OpenAI Realtime | Audio | Google's generally available Live model, translated to Gemini Live; same behavior as Gemini 3.8 Live. |
+| `google/gemini-live-duplex-1` | OpenAI Realtime | Audio | Full-duplex model on Google's Live Interactions API, with audio and video input and a configurable thinking level. See [Gemini Live Duplex](#gemini-live-duplex). |
 | `microsoft/azure-realtime` | OpenAI Realtime | Audio, text | Microsoft's speech-to-speech model on Azure Voice Live, with its own native voices such as `ava`. Translated to Voice Live; fields it has no equivalent for end the session with `client_frame_rejected`. |
 | `microsoft/realtime-flash-1` | OpenAI Realtime | Audio, text | Microsoft's lower-latency model on Azure Voice Live. Takes standard Azure voice names such as `en-US-AvaNeural`, not Azure Realtime's native voices; otherwise same behavior as Azure Realtime. |
 | `openai/gpt-live-1` | GPT-Live (native) | Audio, text | Starts with `session.start` instead of `session.update`. |
@@ -282,6 +301,7 @@ The reservation stays the same size while a session is active. Usage is billed a
 - **Function calling in a voice agent:** `openai/gpt-realtime-2.1`; see [Tools and function calling](#tools-and-function-calling).
 - **Live transcription without a spoken reply:** `elevenlabs/scribe-v2-realtime`, `elevenlabs/scribe-v3-live`, or `inworld-ai/inworld-stt-1`.
 - **Streaming text-to-speech from your own text:** `inworld-ai/inworld-tts-2`, or `inworld-ai/inworld-tts-2-flash` for lower cost.
+- **Natural, overlapping conversation or live video:** `google/gemini-live-duplex-1`.
 - **Predictable cost for long sessions:** a session-priced model; token-priced models cost more when the conversation is dense.
 
 Compare voices, languages, and prices on each model's page before you choose, since they differ by provider.
