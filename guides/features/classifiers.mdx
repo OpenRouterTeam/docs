@@ -86,6 +86,12 @@ Classifier tokens bill like any other generation against your workspace's credit
 
 If classification fails (timeout, model error, invalid output), the generation proceeds normally with no tags written. Classification failures don't affect your API responses.
 
+### Guardrails and model choice
+
+Classifier calls follow your workspace's [guardrails](/guides/features/guardrails), including its model and provider allowlists. If the workspace doesn't allow the classifier model, or doesn't allow any provider that serves it, every classification call fails. Pick a model that the workspace's model access policy allows.
+
+A model alias such as `~anthropic/claude-haiku-latest` moves to each new version when it's released. If your model allowlist names specific versions, the alias stops working once it moves to a version that isn't on the list. In a workspace with a model allowlist, choose a pinned version such as Claude Haiku 4.5, or add each new version to the allowlist when it's released.
+
 ## Viewing Classifications
 
 Classification tags appear in two places:
