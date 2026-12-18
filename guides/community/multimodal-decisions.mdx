@@ -412,7 +412,7 @@ The table is generated from the adapter registry, so it is the current contract:
 
 <DecisionsAdapterCapabilities />
 
-- Question types: `noul`, `choice`, and `score` work everywhere. [Box](/guides/community/jev#box-questions) questions need a TypeSafe endpoint; Jev 1.13 also rejects them upstream with a `400`.
+- Question types: each endpoint takes the types in the table's Question types column. [Box](/guides/community/jev#box-questions) questions need a TypeSafe endpoint, and Jev 1.13 also rejects them upstream with a `400`.
 - `assets` references: on TypeSafe, and on Azure for a model that declares image input, the map is forwarded as written, so a reference matches anywhere in your text. Everywhere else, each whole-string reference becomes an `image_url` part before the request is sent, and it then has to be accepted where that adapter reads `image_url` parts.
 - Media parts: an `image_url`, `input_audio`, `video_url`, or `file` item in the top-level `state` array is lifted into the provider's image, audio, video, or document input when its type is listed, and rejected otherwise. A malformed part (a typo in `type`, a missing payload) is a `400` on every adapter rather than being sent to the model as text.
 - Image parts elsewhere: only TypeSafe, and Azure for a model that declares image input, read image parts nested inside `state` objects or placed in `instructions` or `criteria`; see [Image positions on Jev](#image-positions-on-jev).
