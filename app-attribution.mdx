@@ -47,7 +47,7 @@ The `X-OpenRouter-Categories` header assigns your app to one or more marketplace
 ### X-OpenRouter-App-Visibility
 The `X-OpenRouter-App-Visibility` header controls whether a **new** app is listed publicly. Send `hidden` to create the app hidden: it is excluded from the public rankings, the app marketplace, and public app pages, while attribution keeps working and the app's usage still shows in your own analytics. Any other value, or no header at all, creates a public app.
 
-`hidden` applies only when the request creates a brand-new app: an `HTTP-Referer` that resolves to an app that already exists — including through origin grouping, or through an app created by a prior OAuth authorization — keeps that app's current visibility. The header is ignored on every later request, so it cannot list a hidden app publicly, and a caller of somebody else's app cannot hide it. To change an app that already exists, contact support.
+`hidden` applies only when the request creates a brand-new app: an `HTTP-Referer` that resolves to an app that already exists — including through origin grouping, or through an app created by a prior OAuth authorization — keeps that app's current visibility. The header is ignored on every later request, so it cannot list a hidden app publicly, and a caller of somebody else's app cannot hide it. The hide lasts only while your account is the app's only caller: once a different account sends traffic for the same app, the app becomes public and stops taking title or category changes from headers. To change an app that already exists, contact support.
 
 ```http
 HTTP-Referer: https://internal-service.example.com
@@ -373,8 +373,17 @@ curl https://openrouter.ai/api/v1/responses \
 ```
 
 Set it once in the client every internal service shares and each new URL you
-add lands hidden the first time it sends traffic — no request afterwards, from
-you or anyone else, changes that app's visibility in either direction.
+add lands hidden the first time it sends traffic. Later requests from your
+account never change that app's visibility. If a different account sends
+traffic for the same app, the app becomes public and your account is no longer
+its creator, since the first caller has not proven it owns the URL. After that,
+ask support to hide the app. This applies only to apps first created with the
+hidden header after this behavior shipped: apps that existed before then keep
+their creator and stay hidden. It also does not apply to apps on
+OpenRouter-hosted URLs, apps whose creator OpenRouter assigned, or apps that
+OpenRouter staff hid. A support hide you request for an app whose creator
+OpenRouter has not assigned lifts the same way once another account sends
+traffic for it.
 
 ## Related documentation
 
