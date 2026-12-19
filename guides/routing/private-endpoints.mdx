@@ -57,13 +57,23 @@ A private endpoint must meet two requirements:
 Organization admins on the Enterprise Plan add private endpoints from [Settings > Private Endpoints](https://openrouter.ai/settings/private-endpoints). Each endpoint goes through four steps:
 
 1. **Blueprint.** Pick the catalog model your endpoint serves and the BYOK provider that hosts it.
-2. **Connect.** Enter the HTTPS base URL of your endpoint and the upstream model or deployment ID it serves. You can also set pricing for cost reporting and declare whether the endpoint retains prompts (see [ZDR](/guides/features/zdr)).
+2. **Connect.** Enter the HTTPS base URL of your endpoint and the upstream model or deployment ID it serves. Enter the prompt and completion prices you pay your provider, and declare whether the endpoint retains prompts (see [ZDR](/guides/features/zdr)).
 3. **Test.** OpenRouter sends requests to your endpoint using the provider key saved under [BYOK](/guides/overview/auth/byok) in one of your workspaces. The checks confirm that the key is accepted, the response is OpenAI-compatible, streaming works, usage fields come back, and the served model ID matches what you entered.
 4. **Activate.** Once the checks pass, activation makes the endpoint routable for workspaces in your organization.
 
 Until it is activated, an endpoint is a draft: hidden from your workspaces and not routable. You can leave the wizard and finish setup later from the Private Endpoints list.
 
 Requests to a private endpoint are authenticated with your own provider key, so each workspace that calls it needs a BYOK key for that provider.
+
+## Set pricing
+
+A private endpoint reports cost from the per-token prices you set on it. OpenRouter doesn't know the rates your provider charges you, so it doesn't copy them from the public endpoint.
+
+If you don't set prompt and completion prices, they default to \$0. Requests still route and bill normally, but [Activity](https://openrouter.ai/activity), [Logs](https://openrouter.ai/logs), and [Broadcast](/guides/features/broadcast) exports report \$0 cost for every request on that endpoint. A price change applies only to requests made after it, and earlier records keep the old price.
+
+Cache read and cache write prices are optional when the model has a public endpoint on the same provider. When you leave them empty, they scale from that endpoint's rates. If there's no public endpoint to scale from and your provider bills cache reads or writes, set each billed cache price, or creating or updating the endpoint fails.
+
+To change prices on an active endpoint, edit it from the Private Endpoints list, send `PATCH /api/v1/private-endpoints/{id}` with `pricing`, or change `pricing` in Terraform.
 
 ## Verify which endpoint served a request
 
@@ -86,7 +96,7 @@ Requests are authenticated with an organization [Management API key](/guides/ove
 
 The wizard steps map to these calls:
 
-1. `POST /api/v1/private-endpoints` creates a draft from `model_permaslug`, `provider_slug`, `upstream_model_id`, and, for providers that need it, `base_url`. You can also set `pricing`, `declared_zdr`, and `declared_region`.
+1. `POST /api/v1/private-endpoints` creates a draft from `model_permaslug`, `provider_slug`, `upstream_model_id`, and, for providers that need it, `base_url`. You can also set `pricing`, `declared_zdr`, and `declared_region`. If you omit `pricing`, see [Set pricing](#set-pricing).
 2. `POST /api/v1/private-endpoints/{id}/validate` runs the Test checks with the BYOK key saved in the workspace you pass as `workspace_id`. The workspace must belong to your organization and have a key for the endpoint's provider.
 3. `POST /api/v1/private-endpoints/{id}/activate` makes a validated draft routable.
 
