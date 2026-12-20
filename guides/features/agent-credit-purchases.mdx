@@ -2,26 +2,26 @@
 publish: true
 title: Agent Credit Purchases
 hidden: true
-description: Let an agent buy OpenRouter credits with a stablecoin machine payment on Tempo
+description: Buy OpenRouter credits with an agent and check when the credits are ready to use
 ---
 
-Use `POST /api/v1/credits/purchases` to buy credits for a personal or organization account. An unpaid request returns `402 Payment Required` with a quote using the [Machine Payments Protocol](https://mpp.dev) (MPP). Pay with stablecoins on the [Tempo blockchain](https://tempo.com/) or with a card through Link when the quote offers it.
+An agent can add credits to your personal or organization account and check when they're ready to use. The agent requests a quote and pays it using the [Machine Payments Protocol](https://mpp.dev) (MPP), an HTTP protocol for sending payment with an API request. Then it checks the purchase status in OpenRouter.
 
-## Authentication
+## Set up the account and wallet
 
-Use an account-level management key for the personal account or organization you want to fund. A **Read and write** key or a **Custom** key with **Billing → Read & Write** (`billing:write`) can buy credits. A Custom key can include other permissions, but give your agent only the permissions it needs. Workspace keys cannot buy credits.
+**Account owner:** Select the personal or organization account you want to fund in [Management Keys settings](https://openrouter.ai/settings/management-keys). If credit purchases are enabled for the account, open the [credit purchasing key form](https://openrouter.ai/settings/management-keys?preset=credit-purchasing) to preselect a **Custom** key with only **Billing → Read & Write** (`billing:write`). Name the key, choose an expiration, and click **Create**. Give the agent access to the key as the secret `OPENROUTER_MANAGEMENT_KEY`.
 
-If credit purchases are enabled for your account, open the [Credit purchasing key form](https://openrouter.ai/settings/management-keys?preset=credit-purchasing) to preselect **Custom** with only **Billing → Read & Write**. Name the key, choose an expiration, and click **Create**. See [Fine-Grained Management Keys](/guides/overview/auth/fine-grained-management-keys).
+An existing account-level **Read and write** key or a **Custom** key with `billing:write` can also buy credits. Give the agent only the permissions it needs. Workspace keys cannot buy credits. See [Fine-Grained Management Keys](/guides/overview/auth/fine-grained-management-keys) for key setup.
 
-Send the key as an `Authorization: Bearer` token. If your payment client uses `Authorization` for the payment credential, send the management key in `X-Api-Key` instead. To check existing purchases without buying credits, use an account-level **Read only** key or a Custom key with **Billing → Read Only** (`billing:read`).
+**Agent:** For the walkthrough, [set up a Tempo wallet and CLI](https://tempo.com/docs/cli/wallet/). Tempo is the blockchain that carries the stablecoin transfer. Have the person paying fund the wallet before you run the payment command. If you're using a card, see [Pay by card with Link](#pay-by-card-with-link).
 
-## Quickstart
+## Buy $10 in credits
 
-This example buys $10 in credits. Set `OPENROUTER_MANAGEMENT_KEY` in the environment that runs the commands and set up one of the [payment methods](#payment-methods). If an agent runs the commands, give it access to the key as a secret.
+Run these commands in the same shell so they share the purchase key and amount.
 
 ### 1. Request a quote
 
-Send `credit_amount_usd` as a string with up to two decimal places. Generate an `Idempotency-Key` once per purchase and reuse it in the following steps.
+Send an unpaid `POST /api/v1/credits/purchases` request. Set `credit_amount_usd` to a string with up to two decimal places. The `Idempotency-Key` identifies this purchase: generate it once and keep the same key and body throughout the walkthrough.
 
 ```bash title="Request a quote"
 PURCHASES_URL=https://openrouter.ai/api/v1/credits/purchases
@@ -35,24 +35,55 @@ curl -i "$PURCHASES_URL" \
   -d "$BODY"
 ```
 
-The `402` response lists the payment options in `WWW-Authenticate`. Each challenge gives the currency and total charge, including fees. Requesting a quote does not charge you.
+OpenRouter returns `402 Payment Required` with one `WWW-Authenticate: Payment` challenge per available payment option. A challenge is a quote that names the currency and total charge, including fees. Requesting a quote does not charge you.
 
-### 2. Pay
+### 2. Pay one quote with Tempo
 
-Run one of these examples in the same shell. Both CLIs handle the payment challenge and resend the request for you.
+<Warning>
+Pay only once. If the command times out or fails after it may have sent a payment, follow [the recovery steps](#idempotency-and-errors) instead of running it again. The same idempotency key does not prevent a second transfer.
+</Warning>
 
-- **Tempo CLI:** Add `--dry-run` to preview the token and total without paying. Before paying, set `--max-spend` to your approved limit, including fees. The example uses 10.50. To select Bridged USDC when the quote offers it, add `--payment-token USDC.e`.
-- **Link CLI:** Use this if the quote contains `method="stripe"`. If Link returns an approval URL, the person paying opens it and approves the charge. The agent can then follow the CLI's instructions to complete the payment.
+Run the command below to see the token and total without paying. At the default fee, $10 in credits costs 10.50 Open USD (OUSD), the default stablecoin when offered. Use `--payment-token USDC.e` if the quote offers Bridged USDC and that's what your wallet holds.
 
-<CodeGroup>
+When you're ready to pay, rerun the command without `--dry-run` and set `--max-spend` to your approved limit, including fees. Tempo CLI handles the challenge and resends the request for you. It uses `Authorization` for the payment credential, so send your management key in `X-Api-Key`.
 
-```bash title="Tempo CLI"
-tempo request -X POST --max-spend 10.50 \
+```bash title="Preview the Tempo payment"
+tempo request -X POST --dry-run --max-spend 10.50 \
   -H "X-Api-Key: $OPENROUTER_MANAGEMENT_KEY" \
   -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   --json "$BODY" \
   "$PURCHASES_URL"
 ```
+
+### 3. Check that the credits are ready
+
+OpenRouter returns `202 Accepted` with a purchase ID. This confirms the request was accepted, not that the credits are ready. For example, a Tempo transfer that OpenRouter hasn't seen yet returns these fields:
+
+```json title="Example 202 response (excerpt)"
+{
+  "data": {
+    "id": "pi_3PqXyZ2eZvKYlo2C0abc1234",
+    "status": "awaiting_payment"
+  }
+}
+```
+
+Copy `data.id` into `PURCHASE_ID`, replacing the example ID below. If you have the response headers, you can instead send a `GET` to the path in `Location` on `https://openrouter.ai`.
+
+```bash title="Check purchase status"
+PURCHASE_ID=pi_3PqXyZ2eZvKYlo2C0abc1234
+
+curl --fail-with-body "$PURCHASES_URL/$PURCHASE_ID" \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
+```
+
+Check the same purchase about every 10 seconds while `data.status` is `awaiting_payment` or `processing`. When it is `credited`, the credits are ready to use. If it is `failed`, check `data.failure_reason` and confirm no payment went out before starting a new purchase. If neither happens within 30 minutes, stop polling and have the person paying [contact support](https://openrouter.ai/support) with the purchase ID and, for Tempo, the transfer hash if available.
+
+If you only need to check an existing purchase, use a **Custom** management key with only **Billing → Read Only** (`billing:read`) or an account-level **Read only** key.
+
+## Pay by card with Link
+
+Use Link instead of Tempo when the quote contains `method="stripe"` and the person paying has a US or Canadian Link account. [Set up Link CLI](https://mpp.dev/tools/wallet#link-cli) and sign in before paying. Run this command in the same shell as the quote request, and only if you haven't already tried to pay that quote.
 
 ```bash title="Link CLI"
 link-cli mpp pay "$PURCHASES_URL" \
@@ -64,27 +95,14 @@ link-cli mpp pay "$PURCHASES_URL" \
   --context 'Buy 10.00 USD of credits for the OpenRouter account linked to this management key. The total includes the card fee.'
 ```
 
-</CodeGroup>
-
-### 3. Check purchase status
-
-The paid request returns `202 Accepted`. Replace `YOUR_PURCHASE_ID` with `data.id` from the response body.
-
-```bash title="Check purchase status"
-PURCHASE_ID=YOUR_PURCHASE_ID
-
-curl --fail-with-body "$PURCHASES_URL/$PURCHASE_ID" \
-  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY"
-```
-
-If you have the response headers, you can also poll the path in `Location` on `https://openrouter.ai`. Check `data.status` until it is `credited` or `failed`. The credits are available once the status is `credited`.
+If Link returns an approval URL, have the person paying open it and approve the charge. Follow the CLI's instructions to finish paying with the same purchase key. When the request returns `202 Accepted`, [check that the credits are ready](#3-check-that-the-credits-are-ready).
 
 ## Payment methods
 
-| Method | Setup | Default fee |
-| --- | --- | --- |
-| Tempo | [Set up a Tempo wallet and CLI](https://tempo.com/docs/cli/wallet/) and fund the wallet on Tempo. Open USD (OUSD) is listed first when available. Bridged USDC (USDC.e) is an alternative. | 5% |
-| Link | [Set up Link CLI](https://mpp.dev/tools/wallet#link-cli) and sign in with a US or Canadian Link account. | 5.5%, with a $0.80 minimum |
+| Method | Default fee |
+| --- | --- |
+| Tempo | 5% |
+| Link | 5.5%, with a $0.80 minimum |
 
 The minimum purchase is $5 in credits. Tempo payments are capped at $10,000 including fees. Fees can vary by account, so use the total in the quote.
 
@@ -94,18 +112,16 @@ Keep the original body and `Idempotency-Key` if you need to retry. For 24 hours,
 
 | Response | What to do |
 | --- | --- |
+| `401 Unauthorized` | Check that you sent a valid management key. If the payment client uses `Authorization` for payment, put the management key in `X-Api-Key`. |
 | `402 Payment Required` | Pay one challenge if you haven't already attempted payment. Challenges expire after 10 minutes. If you haven't paid, resend the unpaid request with the same key for a fresh challenge. |
+| `403 Forbidden` | Check that the key belongs to the personal or organization account, not a workspace, and has the [permissions required to buy](#set-up-the-account-and-wallet) or [check the purchase](#3-check-that-the-credits-are-ready). The account must also be able to buy credits to request a quote. |
 | `404 Not Found` | If you're requesting a quote, check the endpoint URL. A `404` from the correct URL means the endpoint is unavailable for that request. If you're checking status, verify the purchase ID and use a key for the account that made the purchase. |
 | `409 Conflict` | The amount or price differs from the original quote. Check the original purchase before starting another one. |
 | `503 Service Unavailable` | If payment may have gone through, poll the original purchase using `Location` or `error.metadata.purchase_id`. If you don't have either, follow the recovery steps below. |
 
-<Warning>
-If a payment command times out or fails after it may have sent a payment, do not run it again. A new `402` does not mean the first payment failed.
-</Warning>
+If payment might have gone through and you have a purchase ID, check its status instead of paying again. If the status is still `awaiting_payment` after about 10 minutes, stop polling and have the person paying contact support with the purchase ID and any Tempo transfer hash. If you don't have an ID, the recovery step depends on how you paid:
 
-If you don't have a purchase ID, the recovery step depends on how you paid:
-
-- **Tempo:** Within 24 hours of the original request, resend the same unpaid `curl` request with the original `Idempotency-Key`. Do not pay a new challenge. After 24 hours, check your wallet for the original transfer and contact support instead of resending.
-- **Link:** Retry with the same card credential only while its challenge is valid. Do not create another credential.
+- **Tempo:** Within 24 hours of the original request, resend the same unpaid `curl` request with the original `Idempotency-Key`. If it returns `402`, wait a minute before checking again. If you still get `402` after about 10 minutes, or you see the transfer in your wallet, contact support with the original key and any transfer hash. Do not pay a new challenge. After 24 hours, check your wallet for the original transfer and contact support instead of resending.
+- **Link:** Retry with the same card credential only while its challenge is valid. If you can't reuse it, contact support rather than starting a new payment.
 
 See the [Markdown setup guide](https://openrouter.ai/api/v1/credits/purchases/setup) for API details and retry timings. If you still can't confirm the result, [contact support](https://openrouter.ai/support) with the purchase ID or original `Idempotency-Key` and, for Tempo, the transaction hash if available.
