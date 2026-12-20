@@ -261,7 +261,7 @@ Chat Completions API:
 }
 ```
 
-Tokens written with a 12-hour TTL are billed at the 12-hour cache-write rate; the rest of the write is billed at the 30-minute rate. Both are included in `cache_write_tokens` in the response usage.
+Tokens written with a 12-hour TTL are billed at the 12-hour cache-write rate; the rest of the write is billed at the 30-minute rate. Both are included in `cache_write_tokens` in the response usage, and `cache_write_tokens_details` splits that total into `ttl_12h_tokens` and `ttl_30m_tokens` so you can see which TTL each write actually got.
 
 <Note>
 The block-level markers are interchangeable: a text block marked with Anthropic-style `cache_control` gets a `prompt_cache_breakpoint` when routed to a supporting OpenAI model, and a block marked with `prompt_cache_breakpoint` gets a default (5-minute) `cache_control` when routed to Anthropic or Google. TTLs are not translated — a `cache_control` `ttl` is dropped toward OpenAI, a `prompt_cache_breakpoint` `ttl` is dropped toward Anthropic or Google, and the request-level `prompt_cache_options` stays OpenAI-only.
