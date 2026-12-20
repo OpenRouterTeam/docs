@@ -231,6 +231,23 @@ HTTP/1.1 429 Too Many Requests
 Retry-After: 60
 ```
 
+Whether a <code>429</code> includes `Retry-After` depends on which [rate limit](/api_reference/limits#rate-limits) you hit:
+
+| Limit you hit | `Retry-After` | `X-RateLimit-Reset` |
+| --- | --- | --- |
+| Per-IP burst limits, such as analytics and key management | Yes | Yes |
+| Free-model and daily key-management limits | No | Yes |
+| New-account limits | No | No |
+| Provider rate limits on inference | Only when every provider tried sent one | No |
+
+To decide how long to wait before retrying a <code>429</code>:
+
+1. If the response includes `Retry-After`, wait at least that many seconds.
+2. Otherwise, if it includes `X-RateLimit-Reset`, wait until that time, given in milliseconds since the Unix epoch.
+3. Otherwise, retry with exponential backoff.
+
+In each case, add random jitter so that many clients don't retry at the same moment.
+
 The OpenAI SDK, Anthropic SDK, Vercel AI SDK, and OpenRouter SDK already respect this header for backoff on the statuses each SDK retries automatically. None of them retries a <code>402</code> on its own, so for the in-flight budget case catch the error, read `Retry-After`, and retry explicitly. If you're using `fetch` directly, honor it before retrying:
 
 <CodeGroup>
