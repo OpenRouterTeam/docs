@@ -340,9 +340,20 @@ Use `openai/gpt-live-1` or `openai/gpt-live-1.2` for full-duplex audio and text 
 
 - **Protocol:** GPT-Live (native). Starts with `session.start` and uses its own audio events, so the shared session schema and client events do not apply.
 - **Speaking eagerness:** set `session.speech_eagerness` to `low`, `medium` (default), or `high`.
+- **Delegation:** when the model needs work done, such as a lookup, it sends `session.delegation.created` with a delegation `id`. Do the work in your app and send the result as `session.commentary.append` with that `delegation_id`; the model speaks it. This is the default, and you can also set `session.delegation: {"type": "client"}`. Other delegation types are refused.
 - **Video:** GPT-Live 1.2 supports video only over WebRTC on OpenAI, so it is not available over this endpoint.
 - **Keepalive:** no `openrouter.keepalive` events; keep the socket busy yourself if a proxy closes idle connections.
 - **Billing:** per minute, from when the provider acknowledges `session.start`.
+
+<Accordion title="Send a delegation result to GPT-Live">
+  ```json
+  {
+    "type": "session.commentary.append",
+    "delegation_id": "item_123",
+    "content": "It is 54 degrees and light rain in Bellevue, Washington."
+  }
+  ```
+</Accordion>
 
 <Accordion title="Set speaking eagerness on GPT-Live">
   ```json
@@ -373,7 +384,7 @@ Transcribe live audio with `elevenlabs/scribe-v2-realtime` or `elevenlabs/scribe
 
 ## Discover capabilities with the API
 
-Use `GET /api/alpha/realtime/models` to list the realtime models available to your key. For one model, use `GET /api/alpha/realtime/models/{author}/{slug}`. The response follows the [Models API](/guides/overview/models) V2 shape. Check `input_modalities` for video or image input and each endpoint's `event_schema` for the events your client sends.
+Use `GET /api/alpha/realtime/models` to list the realtime models available to your key. For one model, use `GET /api/alpha/realtime/models/{author}/{slug}`. The response follows the [Models API](/guides/overview/models) V2 shape. Check `input_modalities` for video or image input each endpoint's `event_schema` for the events your client sends, and its `delegation_modes` for how the model can hand off work (`client` means it asks your app and speaks the result you send back).
 
 Check the [model notes](#capabilities-by-model) for session limits. For example, Gemini Live can list `text` in `output_modalities` even though it rejects text-only replies. ElevenLabs Realtime accepts caller transcription without a model name even when the catalog omits that setting. The response also omits cancellation, truncation, and mid-session update support.
 
@@ -399,7 +410,7 @@ curl https://openrouter.ai/api/alpha/realtime/models \
         }
       ],
       "endpoints": [
-        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime" }
+        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime", "delegation_modes": [] }
       ]
     }
   ]
