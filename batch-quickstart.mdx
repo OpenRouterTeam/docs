@@ -624,6 +624,10 @@ Each `response.body` has the same shape as the sync endpoint's response. Its `id
 
 For Anthropic `/v1/messages` batch results, thinking and redacted-thinking blocks keep their order relative to one another. Thinking blocks retain their signatures.
 
+Check each message's `stop_reason` before parsing structured output or running a tool. If you receive `schema_enforcement_failed`, the output can be incomplete even when the HTTP status is 200. Retry the original request without adding the failed response to the conversation.
+
+For the same Anthropic schema failure, Chat Completions returns `finish_reason: "error"` and Responses returns `status: "failed"`. All three formats omit client tool calls when Anthropic reports `schema_enforcement_failed`. If Anthropic reports `max_tokens`, Batch preserves earlier complete calls and omits a tool call in the final content block because its arguments may be incomplete.
+
 When OpenRouter finalizes a Fireworks batch, it decodes JSON-encoded row errors that have a nonempty type and message into the row's `error.type` and `error.message`. Previously finalized results keep the format they were stored in.
 
 <Note>
