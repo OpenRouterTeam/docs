@@ -386,6 +386,8 @@ async function waitForBatch(id: string) {
 
 The status moves through `validating`, `in_progress`, and `finalizing` before it reaches a final status. If you use both a webhook and polling, process each batch once.
 
+If OpenRouter can tell that a provider submission did not connect and no earlier attempt might have reached the provider, it can retry without marking the batch `failed`. If the connection still fails on a submission attempt that finishes 30 minutes or more after the batch was accepted, OpenRouter marks the batch `failed`. Keep polling the same batch ID while it is `validating`.
+
 This example waits for `results` on a `completed` batch. Do not use it as written for a Google Vertex BYOK batch submitted with an `input` file or table: its `results` stay `null`, so the loop never ends. For that kind of batch, stop as soon as the status is final—or poll `GET /api/v1/batches/{id}/results` directly. See [Paginating large batch results](#paginating-large-batch-results) and [BYOK](#byok).
 
 While a batch is `in_progress`, `request_counts.completed` and `request_counts.failed` can rise as the provider reports finished requests. Treat them as an estimate: not every provider reports progress, the numbers can lag by several minutes, and they can briefly return to `0`. The counts are final once the batch reaches a final status.
