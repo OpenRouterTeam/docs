@@ -112,6 +112,11 @@ Most MCP tools look up live OpenRouter data. Inference tools such as `send-messa
 | `list-image-models` | Image generation models and the Image API parameters each one supports (`generate-image` accepts the subset in its own input schema) |
 | `list-image-model-endpoints` | Which providers serve an image model, with each endpoint's supported parameters and billing rates (each rate has a `unit`, such as per image or per megapixel) |
 | `list-providers` | List available providers for routing preferences |
+| `get-provider-usage` | Compare requests, tokens and cost by model over time |
+| `get-provider-endpoint-health` | Find endpoint IDs and check current health |
+| `get-provider-status-codes` | Check HTTP response counts by endpoint and time |
+| `get-provider-metric` | Chart traffic share, routing signals, errors and performance |
+| `get-provider-routing` | Inspect an endpoint's routing position, derank signals and what-if estimates |
 | `list-daily-model-rankings` | Which models are most used and trending by token volume |
 | `list-app-rankings` | Which apps drive the most OpenRouter traffic, filterable by category |
 | `get-credits` | Your remaining account credit |
@@ -126,6 +131,16 @@ Most MCP tools look up live OpenRouter data. Inference tools such as `send-messa
 | `ping` | Health check to verify the connection |
 
 When the tool offers general feedback, both personal and organization API keys can submit it.
+
+### Read your provider dashboards
+
+The five read-only tools appear in the `operate` toolset. A personal key can read dashboards you own or belong to. An organization key can read dashboards the organization owns. MCP checks access each time your agent lists or calls the tools. With one dashboard, omit `provider_slug`. With several, your agent can ask which dashboard to use and pass its slug.
+
+Traffic share includes model-wide totals. Routing returns your own estimates and aggregate comparisons. It omits named competitors and their individual estimates.
+
+Try asking, “Which models lost the most traffic on my provider dashboard yesterday? Compare the last two complete days. Did our share fall, or did overall demand fall? Check for 429s and routing changes.”
+
+Your agent can compare daily usage with `get-provider-usage` and `{"window":"1w"}`, then check `traffic_share` with `get-provider-metric`. For an affected model, use `get-provider-endpoint-health` to find its `endpoint_id`. Pass that ID to check status codes, chart `routing_signals` over the last seven days, or inspect the latest routing score and what-if estimates.
 
 ## Async Tasks
 
