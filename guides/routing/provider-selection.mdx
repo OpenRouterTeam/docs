@@ -23,7 +23,7 @@ For Responses, Chat Completions, Messages, and the Image API, [default routing](
 
 You can customize how your requests are routed using the `provider` object in the request body for the [Responses API](/api_reference/responses/overview), [Chat Completions](/api/api-reference/chat/create-a-chat-completion), and the [Messages API](/api/api-reference/anthropic-messages/create-a-message).
 
-The Video API also accepts a `provider` object, but it doesn't support `provider.max_price` or sorting by price, latency, or throughput. See [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing) for the supported options.
+The Video API also accepts a `provider` object, but it doesn't support `provider.max_price` or `provider.sort`. See [Video provider routing](/guides/overview/multimodal/video-generation#provider-routing) for the supported options.
 
 For Responses, Chat Completions, and Messages, the `provider` object can contain the following fields:
 
@@ -38,7 +38,7 @@ For Responses, Chat Completions, and Messages, the `provider` object can contain
 | `only` | string[] | - | List of provider slugs to allow for this request. [Learn more](#allowing-only-specific-providers) |
 | `ignore` | string[] | - | List of provider slugs to skip for this request. [Learn more](#ignoring-providers) |
 | `quantizations` | string[] | - | List of quantization levels to filter by (e.g. `["int4", "int8"]`). [Learn more](#quantization) |
-| `sort` | string \| object | - | Sort providers by price, throughput, or latency. Can be a string (e.g. `"price"`) or an object with `by` and `partition` fields. [Learn more](#provider-sorting) |
+| `sort` | string \| object | - | Prioritize the least expensive, highest-throughput, or lowest-latency endpoints. Can be a string (e.g. `"price"`) or an object with `by` and `partition` fields. [Learn more](#provider-sorting) |
 | `preferred_min_throughput` | number \| object | - | Preferred minimum throughput (tokens/sec). Can be a number or an object with percentile cutoffs (p50, p75, p90, p99). [Learn more](#performance-thresholds) |
 | `preferred_max_latency` | number \| object | - | Preferred maximum latency (seconds). Can be a number or an object with percentile cutoffs (p50, p75, p90, p99). [Learn more](#performance-thresholds) |
 | `max_price` | object | - | The maximum pricing you want to pay for this request. [Learn more](#max-price) |
@@ -86,19 +86,19 @@ Rate limits, reliability, the limits on top of the shares, and retries work the 
   When you send a request with `tools` or `tool_choice`, OpenRouter makes a best effort to route to providers known to support tool use. Similarly, if you set `max_output_tokens` (or `max_tokens` on Chat Completions), then OpenRouter will only route to providers that support a response of that length.
 </Tip>
 
-Default routing applies whenever you leave the choice of provider to OpenRouter. It is bypassed when you set `sort` (or a default provider sort in your [account settings](https://openrouter.ai/settings/preferences)), use the `:floor` or `:nitro` shortcuts, set `order`, or use your own provider key. If you set `only` or `ignore` and two or more providers remain, default routing picks among them.
+Default routing applies whenever you leave the choice of provider to OpenRouter. If you set `only` or `ignore` and two or more providers remain, default routing picks among them. Setting [`sort`](#provider-sorting) to `price`, `latency`, or `throughput` (including the `:floor` and `:nitro` shortcuts and a default sort in your [account settings](https://openrouter.ai/settings/preferences)) uses the same routing, prioritizing the endpoints that do best on that attribute. Default routing is bypassed when you sort across models with `partition: "none"`, set `order`, or use your own provider key.
 
 ## Provider Sorting
 
 As described above, default routing balances price against throughput, latency, and reliability.
 
-If you instead want to _explicitly_ prioritize a particular provider attribute, you can include the `sort` field in the `provider` preferences. Default routing is bypassed, and the router will try providers in that order.
+If you instead want to _explicitly_ prioritize a particular provider attribute, you can include the `sort` field in the `provider` preferences. The three sort options are:
 
-The three sort options are:
+- `"price"`: prioritizes the least expensive endpoints. Price is by far the most important factor, but routing still uses the other inputs of [default routing](#default-routing), so a provider that is much less reliable, rate limits often, or returns broken tool calls loses traffic to one that costs slightly more.
+- `"latency"`: prioritizes the lowest-latency endpoints. Routing weighs time to first token much more heavily than price, and still accounts for reliability, rate limits, and quality the same way.
+- `"throughput"`: prioritizes the highest-throughput endpoints. Routing weighs output tokens per second much more heavily than price, and still accounts for reliability, rate limits, and quality the same way.
 
-- `"price"`: prioritize lowest price
-- `"throughput"`: prioritize highest throughput
-- `"latency"`: prioritize lowest latency
+Routing still picks providers at random, weighted by their shares, so traffic is spread across providers close to the best rather than always going to a single one.
 
 <CodeGroup>
 
@@ -232,13 +232,13 @@ curl https://openrouter.ai/api/v1/responses \
 
 The remaining examples below show the JSON request body for `POST https://openrouter.ai/api/v1/responses` (the same `provider` object works on Chat Completions and Messages); pass it using any of the clients above.
 
-To _always_ prioritize low prices instead of using default routing, set `sort` to `"price"`.
+To prioritize low prices, set `sort` to `"price"`.
 
-To _always_ prioritize low latency instead of using default routing, set `sort` to `"latency"`.
+To prioritize low latency, set `sort` to `"latency"`.
 
 ## Nitro Shortcut
 
-You can append `:nitro` to any model slug as a shortcut to sort by throughput. In addition to the throughput sort, `:nitro` makes [priority service tier](/guides/features/service-tiers) endpoints eligible for the request, so it is a superset of setting `provider.sort` to `"throughput"` (which only sorts). `:nitro` is a [routing variant](/guides/routing/model-variants/overview): it is not a separate entry in the models API, and the model's metadata is the base model's. See the [Nitro variant docs](/guides/routing/model-variants/nitro) for details.
+You can append `:nitro` to any model slug as a shortcut that prioritizes the highest-throughput endpoints. In addition, `:nitro` makes [priority service tier](/guides/features/service-tiers) endpoints eligible for the request, so it is a superset of setting `provider.sort` to `"throughput"` (which only prioritizes the highest-throughput endpoints). `:nitro` is a [routing variant](/guides/routing/model-variants/overview): it is not a separate entry in the models API, and the model's metadata is the base model's. See the [Nitro variant docs](/guides/routing/model-variants/nitro) for details.
 
 ```json title="Request body"
 {
@@ -250,7 +250,7 @@ You can append `:nitro` to any model slug as a shortcut to sort by throughput. I
 
 ## Floor Price Shortcut
 
-You can append `:floor` to any model slug as a shortcut to sort by price. In addition to the price sort, `:floor` makes [flex service tier](/guides/features/service-tiers) endpoints eligible for the request, so it is a superset of setting `provider.sort` to `"price"` (which only sorts). `:floor` is a [routing variant](/guides/routing/model-variants/overview): it is not a separate entry in the models API, and the model's metadata is the base model's. See the [Floor variant docs](/guides/routing/model-variants/floor) for details.
+You can append `:floor` to any model slug as a shortcut that prioritizes the least expensive endpoints. In addition, `:floor` makes [flex service tier](/guides/features/service-tiers) endpoints eligible for the request, so it is a superset of setting `provider.sort` to `"price"` (which only prioritizes the least expensive endpoints). `:floor` is a [routing variant](/guides/routing/model-variants/overview): it is not a separate entry in the models API, and the model's metadata is the base model's. See the [Floor variant docs](/guides/routing/model-variants/floor) for details.
 
 ```json title="Request body"
 {
@@ -269,7 +269,7 @@ When using [model fallbacks](/guides/routing/model-fallbacks), the `sort` field 
 | `sort.by` | string | - | The sorting strategy: `"price"`, `"throughput"`, or `"latency"`. |
 | `sort.partition` | string | `"model"` | How to group endpoints for sorting: `"model"` (default) or `"none"`. |
 
-By default, when you specify multiple models (fallbacks), OpenRouter groups endpoints by model before sorting. This means the primary model's endpoints are always tried first, regardless of their performance characteristics. Setting `partition` to `"none"` removes this grouping, allowing endpoints to be sorted globally across all models.
+By default, when you specify multiple models (fallbacks), OpenRouter groups endpoints by model before sorting. This means the primary model's endpoints are always tried first, regardless of their performance characteristics. Setting `partition` to `"none"` removes this grouping, allowing endpoints to be sorted globally across all models. A sort with `partition: "none"` orders endpoints across models by the attribute you chose and does not use weighted default routing. Performance thresholds still apply to that order: with a price sort and `preferred_min_throughput`, an endpoint that meets the threshold can go ahead of a cheaper one that misses it.
 
 To explicitly use the default behavior, set `partition: "model"`. For more details on how model fallbacks work, see [Model Fallbacks](/guides/routing/model-fallbacks).
 

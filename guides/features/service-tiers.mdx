@@ -35,7 +35,7 @@ OpenRouter lists each tier as its own endpoint of the model. You can let tier en
 
 ### The `:nitro` and `:floor` Variants
 
-The simplest way to use service tiers is to append a variant to the model ID. `:nitro` sorts every endpoint for the model by throughput and admits priority tier endpoints into that sort. `:floor` sorts by price and admits flex endpoints. Neither variant opts you into [`ultrafast`](#ultrafast).
+The simplest way to use service tiers is to append a variant to the model ID. `:nitro` prioritizes the model's highest-throughput endpoints and admits priority tier endpoints. `:floor` prioritizes the least expensive endpoints and admits flex endpoints. Neither variant opts you into [`ultrafast`](#ultrafast).
 
 ```json lines
 {
@@ -452,7 +452,7 @@ You can opt in to a tier in three ways.
 #### 1. The `:nitro` and `:floor` model variants
 
 - [`:nitro`](/guides/routing/model-variants/nitro) makes priority endpoints eligible. [`:floor`](/guides/routing/model-variants/floor) makes flex endpoints eligible. Neither variant makes ultrafast endpoints eligible.
-- Unlike the `service_tier` parameter, tier endpoints get no special treatment. The whole pool is sorted by the variant's metric (throughput for `:nitro`, price for `:floor`), so a tier endpoint is used only when it wins that sort.
+- Unlike the `service_tier` parameter, tier endpoints get no special treatment. The whole pool competes on the variant's metric (throughput for `:nitro`, price for `:floor`), and that metric is the main factor in how much traffic each endpoint gets. A tier endpoint can serve a request without leading on the metric, and the request is then billed at that tier's rate.
 - Setting `provider.order` replaces sorting with your explicit ordering, which disables the variant's tier admission. Name a tier endpoint slug in the order list to include it.
 - An explicit `service_tier: "default"` also disables the variant's tier admission, so you can use `:nitro`/`:floor` purely for their sorting while pinning the standard tier.
 
@@ -475,14 +475,14 @@ You can opt in to a tier in three ways.
 
 | Option | Eligible pool | Ordering | Fallback |
 | --- | --- | --- | --- |
-| `:nitro` variant | Default + priority endpoints | Entire pool sorted by throughput, no tier preference | Next-fastest default or priority endpoint |
-| `:floor` variant | Default + flex endpoints | Entire pool sorted by price, no tier preference | Next-cheapest endpoint of any tier |
+| `:nitro` variant | Default + priority endpoints | Highest-throughput endpoints prioritized across the whole pool, no tier preference | Retries another default or priority endpoint, with throughput still weighting the choice |
+| `:floor` variant | Default + flex endpoints | Least expensive endpoints prioritized across the whole pool, no tier preference | Retries another endpoint of any tier, with price still weighting the choice |
 | `service_tier: "priority"` (or `"fast"`) | Default + priority endpoints | Priority endpoints first, each group sorted by throughput unless `provider.order` or `provider.sort` is set | Falls back to default endpoints |
 | `service_tier: "ultrafast"` | Default + priority + ultrafast endpoints | Ultrafast first, then priority, then default, each group sorted by throughput unless `provider.order` or `provider.sort` is set | Falls back to priority, then default endpoints |
 | `service_tier: "flex"` | Flex endpoints, plus endpoints priced at or below them on both input and output | Flex endpoints first, sorted by price | Only to endpoints priced at or below a flex endpoint on both input and output; otherwise capacity errors surface |
 | `provider.only` with a tier slug | Only the endpoints the slugs name (tier slugs opt in that tier) | [Default routing](/guides/routing/provider-selection#default-routing) unless a sort is set | Within the named endpoints only |
 | `provider.order` with a tier slug | Unchanged (tier slugs opt in the named tier endpoints) | Listed endpoints first, in your order | Falls back to unlisted endpoints unless disabled |
-| `provider.sort` (`"throughput"` / `"price"`) | Unchanged (does not opt into any tier) | Entire pool sorted by the chosen metric | Next endpoint in sorted order |
+| `provider.sort` (`"throughput"` / `"price"`) | Unchanged (does not opt into any tier) | Endpoints that do best on the chosen metric prioritized across the whole pool | Retries another eligible endpoint, with the chosen metric still weighting the choice |
 
 In every case, billing follows the tier that actually served the request: if a provider sheds a tier request to its default tier, you're billed the default rate.
 
