@@ -139,6 +139,9 @@ asyncio.run(main())
   <Accordion title="Which models can call functions?">
     [GPT-Realtime 2.1](#openai-gpt-realtime-2-1), [Grok Voice](#xai-grok-voice), [Realtime v1 Mini](#elevenlabs-realtime-v1-mini), [Qwen](#qwen-audio-3-1-realtime-plus-and-flash), and [both Microsoft models](#microsoft-azure-realtime-and-realtime-flash-1) accept function tools in `session.update`. [Gemini Live](#google-gemini-live) and [Gemini Live Duplex](#google-gemini-live-duplex-1) accept tools only in the first update. See [Tools and function calling](#tools-and-function-calling).
   </Accordion>
+  <Accordion title="Which models can hand work to my app?">
+    [GPT-Live](#openai-gpt-live-1-and-1-2) and [Muse](#meta-muse-realtime-voice-1-0) delegate natively: they ask your app for a result and speak it. Models with function calling follow the same steps through function calls. See [Delegating work to your app](#delegating-work-to-your-app).
+  </Accordion>
   <Accordion title="Can I interrupt a reply or change settings mid-session?">
     - [GPT-Realtime 2.1](#openai-gpt-realtime-2-1), [Grok Voice](#xai-grok-voice), [Realtime v1 Mini](#elevenlabs-realtime-v1-mini), [Qwen](#qwen-audio-3-1-realtime-plus-and-flash), and [both Microsoft models](#microsoft-azure-realtime-and-realtime-flash-1) support cancellation, truncation, and session updates. Realtime v1 Mini locks voice activity settings once audio starts.
     - [Muse](#meta-muse-realtime-voice-1-0) accepts cancellation and trims replies itself. [Gemini Live](#google-gemini-live) and [Gemini Live Duplex](#google-gemini-live-duplex-1) handle spoken interruptions automatically and reject manual cancellation and truncation. Reconnect to change settings on Muse or either Gemini family.
@@ -539,6 +542,27 @@ With turn detection on and `interrupt_response` left at its default, speaking ov
 ```json title="Video frame"
 { "type": "input_video_buffer.append", "video": "/9j/4AAQSkZJRgABAQ..." }
 ```
+
+## Delegating work to your app
+
+A voice model can hand slow or private work, such as a lookup or an agent run, to your app and keep the conversation going while it waits. Every speech-to-speech model in this guide follows the same four steps, whether it delegates natively or through function calls:
+
+1. **Delegate:** the model asks your app for a result.
+2. **Progress:** the model tells the caller it is working on it. Your app runs the work.
+3. **Result:** your app sends the result back, and the model speaks it.
+4. **Cancel:** if the caller moves on, your app stops the work or discards its result.
+
+| Step | GPT-Live | Muse | Models with function calling |
+| --- | --- | --- | --- |
+| Turn it on | On by default. You can also send `session.delegation: {"type": "client"}`. | Send `session.delegation: {"type": "client"}` in the first `session.update`. | Declare function tools in `session.update`. |
+| Delegate | `session.delegation.created` with a delegation `id` | `openrouter.delegation.created` with a `delegation_id` | `response.function_call_arguments.done` with a `call_id`. Run the function only after that response's `response.done` ends `completed`. |
+| Result | `session.commentary.append` with the `delegation_id` | `conversation.item.create` with a `delegation_output` item | `conversation.item.create` with a `function_call_output` item |
+| Continue | The model speaks the result. | The model speaks the result. Don't send `response.create`. | Send one `response.create` after all of the response's results, unless the caller has started a new turn. Gemini Live and Gemini Live Duplex continue on their own. |
+| Cancel | No cancel event. Your app decides when to stop the work. | No cancel event. Your app decides when to stop the work. | Drop calls from a response that ends `cancelled`. On Gemini Live, also stop the calls listed in `openrouter.tool_call.cancelled`. |
+
+The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). Delegation to a provider backend (`server`) isn't available yet.
+
+Your app owns the work, so it chooses the tools, models, and agents that run it and pays for them directly. OpenRouter bills only the realtime session. You don't need to use particular tool names, such as `check` or `answer`; name your app's tools however you like.
 
 ## Tools and function calling
 

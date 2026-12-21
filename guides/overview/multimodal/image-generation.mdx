@@ -16,7 +16,7 @@ nofollow: false
 icon: wand-magic-sparkles
 ---
 
-OpenRouter provides a dedicated Image API for generating images from text prompts (and optional reference images). The API covers model discovery, per-endpoint capabilities, and generation. You can browse available models and pricing on the [models page filtered by image output](https://openrouter.ai/models?output_modalities=image).
+OpenRouter provides a dedicated Image API at `POST /api/v1/images` (also mounted at the OpenAI-compatible alias `POST /api/v1/images/generations`) for generating and editing images from text prompts and optional reference images. Use `GET /api/v1/images/models` to discover image models and capabilities, and `GET /api/v1/images/models/{author}/{slug}/endpoints` for per-provider pricing and endpoint details. You can also browse available models and pricing on the [models page filtered by image output](https://openrouter.ai/models?output_modalities=image).
 
 <Frame caption="Generated with openai/gpt-image-2 — 16:9, high quality">
   ![A contemporary neighborhood storefront at blue hour, lit by a warm-white cursive neon sign reading OpenRouter, with plants and a bicycle by the entrance and light reflecting off wet pavement](https://model-assets.openrouter.ai/model-examples/openai/gpt-image-2/a5e8605c-e799-4bfa-811b-3afb065e0350/original-0.png)
@@ -38,7 +38,7 @@ OpenRouter provides a dedicated Image API for generating images from text prompt
 
 ### Via the Image Models API
 
-The dedicated image models endpoint lists every available image model with its capabilities:
+The dedicated image models endpoint lists every available image model with its capabilities (per-provider pricing is returned on each model's `endpoints` URL below rather than on the summary list):
 
 <CodeGroup>
 
@@ -326,10 +326,10 @@ Pass a `:free` ID as `model` to `POST /api/v1/images`, or to `GET /api/v1/images
 ## API Usage
 
 <Note>
-**Models served only by the Images API require `POST /api/v1/images`**, not `POST /api/v1/chat/completions`. If a request to `/api/v1/chat/completions` fails because an image-only model does not support chat completions, call `POST /api/v1/images` with `model` and `prompt` instead (including the source image in `input_references` when the chosen edit model requires it). All models listed by `GET /api/v1/images/models` support this endpoint.
+**Models served only by the Images API require `POST /api/v1/images`** (or its OpenAI-compatible alias `POST /api/v1/images/generations`), not `POST /api/v1/chat/completions`. If a request to `/api/v1/chat/completions` fails because an image-only model does not support chat completions, call `POST /api/v1/images` with `model` and `prompt` instead (including the source image in `input_references` when the chosen edit model requires it). All models listed by `GET /api/v1/images/models` support both `/api/v1/images` and `/api/v1/images/generations`.
 </Note>
 
-Send a `POST` request to `/api/v1/images` with the model and prompt:
+Send a `POST` request to `/api/v1/images` (or `/api/v1/images/generations` when using an OpenAI SDK client) with the model and prompt:
 
 <CodeGroup>
 
