@@ -95,23 +95,22 @@ When generation hits the request's token limit (any native finish reason that no
 
 ## What the benchmark harness runs
 
-The benchmark signal comes from OpenRouter's in-house benchmark harness, which runs on a recurring schedule against every provider endpoint serving an enrolled model. Two benchmarks currently feed Auto Exacto routing:
+OpenRouter runs two benchmarks for tool-call routing on enrolled models.
 
-- **GPQA Diamond.** Graduate-level multiple-choice science questions. The benchmark fixes temperature at `0.5` (matching the reference openbench configuration), shuffles answer options deterministically per question, and runs 10 epochs (repeated passes over the dataset) by default.
-- **Tau2-Bench Airline.** An agentic tool-calling benchmark where an LLM user-simulator drives multi-turn conversations against airline-domain tools, with a binary reward from final database-state, golden-action, and communication-information checks. The benchmark fixes temperature at `0`, and runs 1 epoch by default.
+- **Tool Call Schema Fuzz (TCF)** tests whether the endpoint produces tool calls that match the expected schema. Only the latest qualifying run counts, regardless of age. A passing rerun clears a TCF derank on the next routing refresh.
+- **GPQA Diamond (Unsaturated)** tests graduate-level science questions, excluding questions that nearly every model answers correctly. The score averages qualifying runs from the last 7 days and gives more weight to recent results.
 
 ### How runs are executed
 
 - Each benchmark run **pins a specific provider endpoint**, so every score is attributable to exactly one endpoint with no fallback. An additional unpinned run against OpenRouter's default routing is executed as a baseline.
 - Tool-requiring presets are skipped on endpoints without tool support.
-- Scores used for routing are each endpoint's current score, aggregated over a **rolling 32-day window**.
-- Runs must meet a minimum sample-size floor to count (currently at least 50 GPQA questions and 45 Tau2 tasks), so partial or failed runs don't affect routing.
+- A run must succeed and score at least 2,402 TCF samples or 50 GPQA questions to qualify. A smaller TCF run leaves the previous qualifying result in effect.
 
 GPQA option shuffling deliberately differs from openbench. Openbench reseeds per record so the correct answer is always `B`, while this harness shuffles by index. GPQA numbers from this harness aren't directly comparable to openbench-published scores.
 
 ### How the benchmark threshold is set
 
-Each model and benchmark type has a baseline: the median of per-endpoint scores during the first approximately 21 days of benchmarking for that model and benchmark type. The derank threshold is that baseline minus **2σ**. An endpoint's current rolling score is compared against this threshold.
+Each model and benchmark type has a baseline: the median of per-endpoint scores during the first approximately 21 days of benchmarking for that model and benchmark type. The derank threshold is that baseline minus **2σ**. OpenRouter compares each endpoint's current score against this threshold.
 
 Each window opens with the first qualifying result for that model and benchmark type, so different benchmark types for the same model can have different windows. While a window is still in progress, its baseline is provisional. OpenRouter recomputes it from all qualifying results collected so far, so each new qualifying result for that benchmark type (including one from another provider) can shift the threshold. Once that window closes, the baseline as currently constituted admits no results from later benchmark runs, and the threshold no longer moves when another provider's current score changes.
 
@@ -119,7 +118,7 @@ Each window opens with the first qualifying result for that model and benchmark 
 
 Benchmark results are public:
 
-- **Model pages.** The **AutoExacto Benchmarks** card on each enrolled model's page shows per-provider (and, where providers run multiple endpoints, per-endpoint) scores over the same rolling window used for routing.
+- **Model pages.** The **AutoExacto Benchmarks** card on each enrolled model's page shows per-provider (and, where providers run multiple endpoints, per-endpoint) scores used for routing.
 - **Performance tab.** Throughput and tool-call error rate for each endpoint are on the Performance tab of every model page.
 
 ## Results
