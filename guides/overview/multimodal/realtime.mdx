@@ -319,8 +319,37 @@ Use `meta/muse-realtime-voice-1.0` for speech-to-speech conversations with trans
 - **Turns and interruptions:** `conversation.item.truncate` is a no-op because Meta trims interrupted replies itself. `.retrieve`, `.delete`, and `output_audio_buffer.clear` return `unsupported_event`.
 - **Per-response options:** ignored, each named in a `session_option_ignored` error.
 - **Function calling:** not supported; `session.tools` is refused with `unsupported_option`.
+- **Delegation:** set `session.delegation` to `{"type": "client"}` in the first `session.update` to have Muse hand work to your app. Muse sends `openrouter.delegation.created` with a `delegation_id`. Do the work, then send `conversation.item.create` with a `delegation_output` item carrying that `delegation_id` and your result as `output`; Muse speaks the result, so do not send `response.create`. Each delegation accepts one result, and any other `delegation` value is refused with `unsupported_option`.
 - **Caller transcripts:** set `audio.input.transcription` to `{}` in the first `session.update`.
 - **Billing:** per minute of session time, including silence.
+
+<Accordion title="Delegate work to your app on Muse">
+  ```json
+  {
+    "type": "session.update",
+    "session": { "type": "realtime", "delegation": { "type": "client" } }
+  }
+  ```
+
+  Muse asks your app for the work:
+
+  ```json
+  { "type": "openrouter.delegation.created", "event_id": "event_1", "delegation_id": "fallback_resp-1__0" }
+  ```
+
+  Return the result:
+
+  ```json
+  {
+    "type": "conversation.item.create",
+    "item": {
+      "type": "delegation_output",
+      "delegation_id": "fallback_resp-1__0",
+      "output": "It is 54 degrees and light rain in Bellevue, Washington."
+    }
+  }
+  ```
+</Accordion>
 
 <Accordion title="Enable caller transcripts on Muse">
   ```json
@@ -410,7 +439,7 @@ curl https://openrouter.ai/api/alpha/realtime/models \
         }
       ],
       "endpoints": [
-        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime", "delegation_modes": [] }
+        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime", "delegation_modes": ["client"] }
       ]
     }
   ]
@@ -600,8 +629,10 @@ These are the current alpha defaults:
 | --- | --- |
 | Session length | 30 minutes |
 | Idle timeout (no frames either way) | 5 minutes |
-| Concurrent sessions per account | 20 |
+| Concurrent sessions per account | 20 by default; 30 when opening a session on a qualifying model with an OpenRouter provider key |
 | New connections per API key | 20 per minute |
+
+Qualifying models include both Scribe realtime models, Grok Voice, GPT-Live 1 (not 1.2), Gemini 3.8 Live, Gemini Live 1, Meta Muse Realtime Voice 1.0, and Qwen Audio 3.1 Realtime Plus and Flash. All open realtime sessions count toward the same account total, even across different models or API keys. The higher limit does not apply when you bring your own provider key. Separate model or provider limits can still apply.
 
 Workspace `rate_limit` guardrails and account RPM/RPD caps are enforced when a WebSocket connection opens. Each connection counts as one request against RPM and RPD limits; token-reporting models also report cumulative token usage during checkpoints and at session close against workspace TPM guardrails, closing an active session with `1008` (`rate_limited`) at its next checkpoint if its TPM budget is exhausted. Connections past a workspace guardrail or account cap fail with HTTP 429 before the WebSocket upgrades (workspace RPM admission is eventually consistent across edge locations when a location's cache is cold), and guardrail denials include a `Retry-After` header. Session-priced models that do not report tokens count toward applicable request limits (RPM and RPD), not token limits.
 
