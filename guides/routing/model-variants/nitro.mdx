@@ -17,7 +17,7 @@ icon: bolt
 sidebarTitle: Nitro
 ---
 
-The `:nitro` variant optimizes for speed. When you use `:nitro`, OpenRouter sorts the model's providers by throughput (tokens per second) and also makes [priority service tier](/guides/features/service-tiers) endpoints eligible, so a provider's priority tier can serve the request when it is genuinely the fastest option.
+The `:nitro` variant optimizes for speed. When you use `:nitro`, OpenRouter prioritizes the model's highest-throughput endpoints (tokens per second) and also makes [priority service tier](/guides/features/service-tiers) endpoints eligible, so a provider's priority tier can serve the request when it is genuinely the fastest option.
 
 ## Usage
 
@@ -33,11 +33,11 @@ Append `:nitro` to any model ID:
 
 `:nitro` does two things:
 
-1. **Sorts all eligible endpoints by throughput**, the same effect as setting [`provider.sort` to `"throughput"`](/guides/routing/provider-selection#provider-sorting).
-2. **Admits priority service tier endpoints** into the eligible pool. Unlike the [`service_tier: "priority"` parameter](/guides/features/service-tiers), priority endpoints get no special treatment: they compete with every other endpoint on measured throughput, and win only when they are actually the fastest.
+1. **Prioritizes the highest-throughput endpoints**, the same effect as setting [`provider.sort` to `"throughput"`](/guides/routing/provider-selection#provider-sorting). Throughput is the most important factor, but a provider that is much less reliable, rate limits often, or returns broken tool calls still loses traffic to one that is slightly slower.
+2. **Admits priority service tier endpoints** into the eligible pool. Unlike the [`service_tier: "priority"` parameter](/guides/features/service-tiers), priority endpoints get no special treatment: they compete with every other endpoint, and throughput is the main factor in how much traffic each one gets. A priority endpoint that is slightly slower than another endpoint can still serve some requests.
 
-Because priority tier endpoints are billed at priority rates, a `:nitro` request served by a priority endpoint is charged that endpoint's priority pricing. As always, billing follows the tier the provider actually serves: if the provider sheds the request to its default tier, you're billed the default rate. See [Service Tiers](/guides/features/service-tiers) for the full comparison of tier-selection options.
+The endpoint that serves the request sets the price: a `:nitro` request served by a priority endpoint is charged that endpoint's priority pricing. As always, billing follows the tier the provider actually serves: if the provider sheds the request to its default tier, you're billed the default rate. See [Service Tiers](/guides/features/service-tiers) for the full comparison of tier-selection options.
 
 `:nitro` excludes [ultrafast endpoints](/guides/features/service-tiers#ultrafast) by default. To opt in, set `service_tier: "ultrafast"` or specify an endpoint slug such as `fireworks/ultrafast` in `provider.order` or `provider.only`.
 
-If you want throughput sorting without priority tier eligibility, set `provider.sort` to `"throughput"` instead of using `:nitro`.
+If you want to prioritize the highest-throughput endpoints without priority tier eligibility, set `provider.sort` to `"throughput"` instead of using `:nitro`.
