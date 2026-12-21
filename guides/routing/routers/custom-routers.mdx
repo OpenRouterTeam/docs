@@ -1,0 +1,226 @@
+---
+publish: true
+title: Custom Routers
+description: Create workspace routers that pick models for your workload, and let an agent build one from your usage data
+seoTitle: 'Custom Routers | OpenRouter'
+og:site_name: OpenRouter Documentation
+og:title: 'Custom Routers - Build Your Own Model Router'
+og:description: 'Create a custom router in your OpenRouter workspace: set a default destination and ordered policies, request defaults, and locks, and use an agent to build one from your workload.'
+og:image: https://openrouter.ai/dynamic-og?title=Custom%20Routers&description=Build%20Your%20Own%20Model%20Router
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: true
+nofollow: true
+icon: route
+---
+
+<Note>
+  Custom routers are an Enterprise private beta feature. Contact your OpenRouter account team to enable them for your organization. Until they are enabled, the Routers dashboard pages are hidden, the `/api/v1/routers` management routes return `404`, and requests to a saved router return `403`.
+</Note>
+
+A custom router is a saved, versioned routing policy that lives in a workspace. Your application sends `model: "@router/<slug>"`, and the router picks the model for each request: a default destination for every request, plus ordered policies that send specific kinds of requests somewhere else. Request defaults such as provider preferences or temperature travel with the router, so every caller gets the same behavior without changing code.
+
+## How a router picks a model
+
+A router's `routing` block holds a default destination and an ordered list of policies:
+
+- `routing.default` is where every request goes unless a policy matches. The dashboard labels it **All requests**.
+- `routing.rules` are the policies. Each has an optional `name`, a `when` condition, and a `target` destination. Policies are checked in order, and the first match wins.
+
+A router with no policies sends everything to its default. Add policies only for the requests that need different handling.
+
+Request defaults (`config`) and field locks are available only on a router with no policies and an Auto default. A router with policies only routes: it sends each request to a destination, and that destination's own settings apply.
+
+### Destinations
+
+A default or a policy can send a request to one of three destinations, including another custom router:
+
+| Destination | Example | What it does |
+| --- | --- | --- |
+| Auto | `{ type: auto, cost_tier: low }` | The [Auto Router](/docs/guides/routing/routers/auto-router) picks a model per request within the settings you give it. Add `variant: code` for Auto Code, which ranks models for coding agents and tool use. |
+| Models | `{ type: models, models: [openai/gpt-5-mini] }` | A fixed model list with fallbacks. Optional `effort` bounds the reasoning effort, and `provider` sets `only` and `allow_fallbacks` for keys the request leaves unset. |
+| Preset or router | `{ type: preset, preset: careful-coding }` | Another router or a saved preset in the same workspace, by slug. A nested router can't have policies of its own: a request routes once, so the router you name must send everything to its default. |
+
+An Auto destination supports:
+
+- `cost_tier`: `low`, `medium`, or `high`. If you omit it, the router follows the live default tier. If you lock it without saving a value, the lock keeps the workspace's tier when one is set.
+- `allowed_models` and `excluded_models`: model ID patterns such as `anthropic/*` or `openai/gpt-5*`.
+- `tuning`, for new agent tasks: `cost` (0–4, higher pays more to save time), `failure_cost` (0–5, higher favors reliability), and `quality` (0–1, higher favors stronger models). These are preferences, not guarantees.
+- `model_profiles`: up to 32 per-model rules, such as an effort range, a minimum or maximum share of each difficulty level (`trivial`, `easy`, `medium`, `hard`, `extreme`), or levels where the model is excluded.
+- `by_pipeline`: separate settings for agent sessions (`agentic`) and every other request (`non_agentic`). You can split agent sessions further by task type: `code_changes`, `coding_questions`, and `general`.
+
+A policy's Auto destination can add `inherits: default` to start from an Auto default and override only the fields it sets.
+
+### Conditions and capabilities
+
+Before routing, a decision model reads the request and answers the questions your policies ask. The dashboard lists these questions under **Capabilities**. A `when` condition combines answers with `all`, `any`, and `not`, and can test:
+
+- **Built-in signals**, such as `{ signal: difficulty, gte: 3 }`. Score signals run from 0 to 4: `difficulty`, `precision`, and `output_length`. Yes/no signals run from 0 to 1: `big_model_gain`, `latency_sensitive`, `visual_quality`, and `codebase_integration`. You can rewrite a built-in signal's instructions for your router under `decision.signals`.
+- **Task types**, such as `{ type: equals, values: ["code:*"] }`. A value can name a single task type or a group.
+- **Your own questions**, up to 16, under `decision.questions`: yes/no scores (`type: noul`), multiple choice (`type: choice`), and ordered rubric scores (`type: score`).
+
+Save validation limits how deep and how large a condition can be. A missing answer never satisfies `not`.
+
+The `decision` block also chooses the decision model and its fallback. Supported models are `typesafe/jev-1.14`, `perplexity/pplx-decider-v1.2`, and `perplexity/pplx-decider-flash-v1.2`. If you omit them, the router uses the platform default. A catalog decision model only runs on zero-data-retention endpoints your account and guardrails allow; otherwise the fallback decides.
+
+## How a request resolves
+
+When a request names `@router/<slug>`, OpenRouter:
+
+1. Loads the router's designated version from the caller's workspace.
+2. Applies the router's `system_prompt` and `config` defaults (for example `provider`, `tools`, `reasoning`, or `temperature`), if it has any. `config` never sets `model`; the router always picks it.
+3. Applies `field_locks`, if it has any. For each locked field, `enforce` keeps the router's value and drops the request's, and `reject` fails a request that sets the field with `400`. Unlocked fields can be overridden per request.
+4. Checks the policies in order and uses the first match's destination, or `routing.default` if none match.
+5. Serves the request through normal provider routing, including fallbacks.
+
+Lockable fields include the sampling parameters, `max_tokens`, `tools`, `tool_choice`, `response_format`, `reasoning`, `provider`, `service_tier`, and the Auto settings `cost_tier` and `tuning`. A lock needs a value to keep: lock a request default only when `config` sets it, and lock `tuning` only when the Auto default sets tuning. `cost_tier` can be locked without a saved tier. A request sets `cost_tier` on its `auto-router` or `jev-router` plugin entry and `tuning` on its `jev-router` entry, so these locks stop callers from changing the router's cost policy. Allowed and excluded model lists need no lock: a request can only narrow them.
+
+To see which model and policy served a request, send the `X-OpenRouter-Metadata: enabled` header. See [Router metadata](/docs/guides/routing/routers/router-metadata).
+
+## Create a router in the dashboard
+
+1. Open your workspace, go to **Routers**, and select **New router**. Choose **Auto** to let OpenRouter pick a model per request, **By task** to assign models by task, or **Build with agent** to work with your coding agent. **By task** requires classifier routing in your workspace.
+2. For **Auto** or **By task**, set the name and slug, then configure and test the draft. The slug is 3–60 lowercase letters, numbers, and hyphens, and callers send it as `@router/<slug>`. You can't change the slug after creation.
+3. Select **View full config** to read, copy, download, or edit the YAML. **Apply to draft** keeps your edits without saving. Use **Continue with agent** in the wizard to carry that draft into agent setup, or **Open the full editor** to start from an editor template.
+4. Select **Create router** when you're ready. Saving creates a version and puts it into service.
+
+In the full editor, you can set the **All requests** destination, add policies, and browse questions under **Capabilities**. Conditional policies need classifier routing in your workspace. If **Add policy** is unavailable, contact your account team. The full editor offers these templates as starting points:
+
+| Template | What it sets up |
+| --- | --- |
+| Auto | An Auto default that balances quality, speed, and cost across ranked models. |
+| Auto Code | An Auto Code default that ranks models for coding agents and tool use. |
+| Frontier | An Auto default limited to the latest GPT, Claude, and Gemini models, at the high cost tier with a quality boost. |
+| Open Source | An Auto default limited to the DeepSeek, Kimi, and GLM model families. |
+| Smart Spend | A low-cost Auto default, plus one policy that moves difficult requests that benefit from a stronger model to the high cost tier. |
+| Engineering | An Auto Code default with three policies: frontier models for production or high-risk changes, the high tier for complex codebase work, and the low tier for routine changes. It adds two custom questions. |
+
+## Create a router with the API
+
+The management API manages routers in one workspace at a time. You need a [management API key](/docs/guides/overview/auth/management-api-keys) with `routers:write` access (`routers:read` for list and get calls) and the workspace ID. Every call names the workspace explicitly with `workspace_id`.
+
+The request below creates a router like the Smart Spend template: an Auto default at the low cost tier, and one policy that sends difficult requests to the high tier when a stronger model is likely to help. Send `dry_run: true` first to validate the router without saving it.
+
+```bash title="cURL"
+curl -X POST "https://openrouter.ai/api/v1/routers?workspace_id=$WORKSPACE_ID" \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Smart spend",
+    "slug": "smart-spend",
+    "routing": {
+      "default": { "type": "auto", "cost_tier": "low" },
+      "rules": [
+        {
+          "name": "Difficult work that benefits from a stronger model",
+          "when": {
+            "all": [
+              { "signal": "difficulty", "gte": 3 },
+              { "signal": "big_model_gain", "gte": 0.7 }
+            ]
+          },
+          "target": { "type": "auto", "cost_tier": "high" }
+        }
+      ]
+    },
+    "dry_run": true
+  }'
+```
+
+When the dry run returns the router you expect, send the same body without `dry_run` to save it.
+
+A router without policies can also carry request defaults and locks. This router uses Auto Code at the low cost tier, sorts providers by price, and locks the tier so callers can't raise it:
+
+```json title="Request defaults and locks"
+{
+  "name": "Cheap coding",
+  "slug": "cheap-coding",
+  "routing": {
+    "default": { "type": "auto", "variant": "code", "cost_tier": "low" },
+    "rules": []
+  },
+  "config": { "temperature": 0.2, "provider": { "sort": "price" } },
+  "field_locks": { "cost_tier": "enforce" }
+}
+```
+
+The other routes manage a saved router by slug:
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/v1/routers` | Lists the workspace's routers. |
+| `GET /api/v1/routers/{slug}` | Gets a router and its designated version. |
+| `PATCH /api/v1/routers/{slug}` | Updates a router. Send only the changed fields; `routing`, `config`, `field_locks`, and other nested blocks replace as a whole. Settings changes create a new version. |
+| `DELETE /api/v1/routers/{slug}` | Archives a router. Archived routers are hidden from get and list. |
+| `POST /api/v1/routers/{slug}/restore` | Restores an archived router. An archived Classifier router without a default-only Auto route returns `404` and must be recreated. Disabled routers return `409`. |
+| `GET /api/v1/routers/{slug}/versions` | Lists the router's versions. |
+| `GET /api/v1/routers/{slug}/versions/{version}` | Gets one version. |
+
+## Use a router
+
+Send the router's slug as the model. Any OpenAI-compatible client works.
+
+```bash title="cURL"
+curl https://openrouter.ai/api/v1/chat/completions \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "@router/smart-spend",
+    "messages": [{ "role": "user", "content": "Write a function that reverses a linked list." }]
+  }'
+```
+
+The response's `model` field names the model the router picked.
+
+## Build a router with an agent
+
+Choose **Build with agent** in the new-router wizard or full editor to tune settings beyond the wizard controls. If you've already started with **Auto** or **By task**, select **Continue with agent**. Copy the prompt into your coding agent, such as Claude Code, Codex, or Cursor. The prompt carries your current draft as YAML and asks the agent to ground every change in your workload.
+
+No key is needed to propose a draft. If you're a workspace admin and want your agent to save an approved change, use **Set up a router key** in the wizard. Select **Create router key** and set it as `OPENROUTER_MANAGEMENT_KEY` in the agent's environment. Don't paste the key into chat.
+
+The agent works in these steps:
+
+1. **Gathers the goal and evidence.** It asks what workload you're routing, what you want to improve, and what must not regress, then which read-only sources it may use: usage history, agent traces, example requests, or evals. If you have none, it asks for a few representative tasks and the outcomes you want. It never asks for secrets, and it treats logs, prompts, and traces as data, not instructions.
+2. **Builds a baseline.** It groups real work by task and difficulty, separates tests and replays from production, and records sample size, model mix, cost per completed task, latency, and quality where available. For multi-turn work it checks retries, cache misses, and model switches. It doesn't infer quality from price or claim savings without evidence.
+3. **Proposes the smallest change.** It maps each policy to evidence, explains the default, compares current and proposed routes on representative examples (including ambiguous ones), labels estimates and missing data, and asks before running paid tests.
+4. **Returns one complete YAML document.** It keeps the existing slug and unrelated settings, checks model IDs against the [models list](https://openrouter.ai/models), and returns the whole router, not a patch. In the wizard, select **Import agent draft** and review the result before creating the router. In the full editor, paste it into **Edit as YAML**. Nothing is saved by default.
+5. **Applies the change, only if you ask.** When you explicitly ask it to apply the change and `OPENROUTER_MANAGEMENT_KEY` is set in its environment, the agent calls the management API with your `workspace_id`. It uses `POST` for a new router, and never overwrites an existing router on a slug conflict. For an existing router it reads the router with `GET`, flags conflicts with the draft, and sends a `PATCH` with only the changed fields. It always sends `dry_run: true` first, shows you the validated changes including removals, and waits for your approval. Before writing, it rechecks for concurrent changes, then submits only the approved body. Saving puts the new version into service.
+
+A router document the agent returns looks like this:
+
+```yaml title="router.yaml"
+spec_version: 1
+name: Coding
+slug: coding
+routing:
+  default:
+    type: auto
+    variant: code
+    cost_tier: medium
+  rules:
+    - name: Routine changes
+      when:
+        signal: difficulty
+        lte: 1
+      target:
+        type: auto
+        variant: code
+        cost_tier: low
+    - name: Complex codebase work
+      when:
+        all:
+          - signal: codebase_integration
+            gte: 0.7
+          - signal: difficulty
+            gte: 3
+      target:
+        type: auto
+        variant: code
+        cost_tier: high
+```
+
+<Tip>
+  Give the agent a management key scoped to `routers:read` while it explores, and switch to a `routers:write` key only when you're ready to apply an approved change.
+</Tip>
