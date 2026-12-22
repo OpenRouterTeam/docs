@@ -416,7 +416,9 @@ Use `openai/gpt-live-1` or `openai/gpt-live-1.2` for full-duplex audio and text 
 
 - **Protocol:** GPT-Live (native). Starts with `session.start` and uses its own audio events, so the shared session schema and client events do not apply.
 - **Speaking eagerness:** set `session.speech_eagerness` to `low`, `medium` (default), or `high`.
-- **Delegation:** when the model needs work done, such as a lookup, it sends `session.delegation.created` with a delegation `id`. Do the work in your app and send the result as `session.commentary.append` with that `delegation_id`; the model speaks it. This is the default, and you can also set `session.delegation: {"type": "client"}`. Other delegation types are refused.
+- **Delegation:** when the model needs work done, such as a lookup, it sends `session.delegation.created` with a delegation `id`. Do the work in your app and send the result as `session.commentary.append` with that `delegation_id`; the model speaks it. This is the default, and you can also set `session.delegation: {"type": "client"}`.
+- **Server delegation:** set `session.delegation` to `{"type": "responses", "responses": {"model": "gpt-6-luna", "tools": [...]}}` in `session.start` to have OpenAI's backend model do the work. `model` is `gpt-6-luna` or `gpt-6-sol`. `tools` holds up to 128 function tools, up to 16,384 characters of JSON in total, and `instructions` is limited to 16,384 characters. You can also set `tool_choice`, `parallel_tool_calls`, `reasoning.effort`, `text.verbosity`, `service_tier` (`auto` or `default`), and `max_output_tokens` up to 8,192, which is the default. Hosted tools such as `web_search` and `mcp`, `include_input_audio`, other models and settings, and any other `delegation` value are refused with `unsupported_option`, and so is a change to `delegation` after `session.start`. Server delegation isn't available with your own provider key, on free endpoints, or with a client secret bound to another model; your guardrails, provider settings, and model and provider bans must allow the backend model on OpenAI.
+- **Server delegation billing:** each backend step's tokens are billed at the backend model's token rates from your account credits, including cached input, cache writes, and the long-context rates above 272,000 input tokens. Your account credits must cover a worst-case step for each open delegation plus one more, since GPT-Live can start a delegation from speech at any time; if they don't, the session closes. A worst-case step is `max_output_tokens` of output plus at least 131,072 input tokens for GPT-Live's context, plus the largest step reported so far, plus one token per UTF-8 byte of backend instructions, tool definitions, and function results that no reported step has included yet. OpenAI can't stop a backend step once it starts, so a step still running when the socket closes is billed at that worst-case amount. Credit pools don't pay for backend tokens.
 - **Video:** GPT-Live 1.2 supports video only over WebRTC on OpenAI, so it is not available over this endpoint.
 - **Keepalive:** no `openrouter.keepalive` events; keep the socket busy yourself if a proxy closes idle connections.
 - **Billing:** per minute, from when the provider acknowledges `session.start`.
@@ -429,6 +431,42 @@ Use `openai/gpt-live-1` or `openai/gpt-live-1.2` for full-duplex audio and text 
     "content": "It is 54 degrees and light rain in Bellevue, Washington."
   }
   ```
+</Accordion>
+
+<Accordion title="Delegate work to OpenAI's backend on GPT-Live">
+  ```json
+  {
+    "type": "session.start",
+    "session": {
+      "delegation": {
+        "type": "responses",
+        "responses": {
+          "model": "gpt-6-luna",
+          "tools": [
+            {
+              "type": "function",
+              "name": "get_weather",
+              "description": "Get the current weather for a city.",
+              "parameters": { "type": "object", "properties": { "location": { "type": "string" } }, "required": ["location"] }
+            }
+          ]
+        }
+      }
+    }
+  }
+  ```
+
+  GPT-Live starts the work with `session.delegation.created`, then relays the backend model's Responses events in `response.event` frames with the `delegation_id`. When the backend model calls one of your tools, a nested `response.output_item.done` carries a `function_call` item. Return the result as a `function_call_output` item of up to 16,384 characters, then send `response.create` to continue:
+
+  ```json
+  { "type": "response.item.create", "item": { "type": "function_call_output", "call_id": "call_1", "output": "{\"temperature_f\": 54}" } }
+  ```
+
+  ```json
+  { "type": "response.create" }
+  ```
+
+  Each backend step ends with one nested terminal event: `response.completed`, `response.incomplete` (for example, when the step reaches `max_output_tokens`), `response.failed`, or `response.cancelled`. Treat any of them as the end of the step. The terminal event usually carries the step's token `usage`, but it can be missing. OpenRouter then bills the step at its reserved maximum. There is no cancel event: a backend step that already started still runs and is billed.
 </Accordion>
 
 <Accordion title="Set speaking eagerness on GPT-Live">
@@ -589,7 +627,7 @@ A voice model can hand slow or private work, such as a lookup or an agent run, t
 | Continue | The model speaks the result. | The model speaks the result. Don't send `response.create`. | Send one `response.create` after all of the response's results, unless the caller has started a new turn. Gemini Live and Gemini Live Duplex continue on their own. |
 | Cancel | No cancel event. Your app decides when to stop the work. | No cancel event. Your app decides when to stop the work. | Drop calls from a response that ends `cancelled`. Gemini Live and Gemini Live Duplex calls are non-blocking, so an interruption doesn't cancel them: your app decides whether to finish the work. |
 
-The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). `server` means the provider's backend model does the work and calls your function tools; Muse supports it, see [Meta Muse Realtime Voice 1.0](#meta-muse-realtime-voice-1-0).
+The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). `server` means the provider's backend model does the work and calls your function tools; Muse and GPT-Live support it, see [Meta Muse Realtime Voice 1.0](#meta-muse-realtime-voice-1-0) and [OpenAI GPT-Live 1 and 1.2](#openai-gpt-live-1-and-1-2).
 
 With client delegation your app owns the work, so it chooses the tools, models, and agents that run it and pays for them directly; OpenRouter bills only the realtime session. With server delegation, OpenRouter also bills the backend model's tokens. You don't need to use particular tool names, such as `check` or `answer`; name your app's tools however you like.
 
