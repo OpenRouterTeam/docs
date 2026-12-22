@@ -382,7 +382,7 @@ Generation ID: gen-tts-1795432965-I0l4lmqIVyoTcf5pkYi0
 | `input` | string or array | Yes | The text to synthesize into speech, or a list of turns for multi-speaker input. See [Multi-Speaker Input](#multi-speaker-input) below. Some models treat a string input as a prompt that can also describe non-speech audio; see [Non-Speech Prompts](#non-speech-prompts) below |
 | `voice` | string | Provider-dependent | Voice identifier. Available voices vary by model, so check the [Speech Models API](#via-the-speech-models-api) or each model's page on the [Models page](/guides/overview/models) for advertised voice IDs, and see [Voices](#voices) for naming conventions and upstream voice descriptions. Omit this parameter when the selected provider documents a default voice or rejects `voice` (for example `qwen/qwen-audio-3.1-tts-next`, which returns a 400 if `voice` is set); otherwise an explicit voice is required. |
 | `instructions` | string | No | Delivery instructions for the whole request, such as `Speak in a warm and friendly tone.` For the selected endpoint in the [Speech Models API](#via-the-speech-models-api), look for `supported_parameters.instructions` in the `output_modalities` entry with `type: speech`. |
-| `response_format` | string | No | Audio output format: `mp3`, `pcm`, or `wav`. Defaults to `pcm`, or to `mp3` when `timestamp_granularities` is nonempty. `wav` is supported only by Gemini TTS (24 kHz mono, up to 32 MiB of audio); other models return a 400 for it. HeyGen Voice and Gemini TTS don't support `mp3` and return a 400 for it. MiniMax returns `pcm` only after the whole clip is synthesized, while its `mp3` streams; MiniMax `pcm` clips longer than about 2.5 minutes return a 502, so use `mp3` or shorter inputs for long clips |
+| `response_format` | string | No | Audio output format: `mp3`, `pcm`, or `wav`. Defaults to `pcm`, or to `mp3` when `timestamp_granularities` is nonempty. `wav` is supported by Gemini TTS (24 kHz mono, up to 32 MiB of audio), `bytedance-seed/seed-tts-3-0`, `inworld/inworld-tts-2`, `inworld/inworld-tts-2-flash`, `qwen/qwen-audio-3.1-tts-next`, and `stepfun/stepaudio-3-tts` (check `supported_parameters.response_format` in the [Speech Models API](#via-the-speech-models-api)); other models return a 400 for it. HeyGen Voice and Gemini TTS don't support `mp3` and return a 400 for it. MiniMax returns `pcm` only after the whole clip is synthesized, while its `mp3` streams; MiniMax `pcm` clips longer than about 2.5 minutes return a 502, so use `mp3` or shorter inputs for long clips |
 | `output_delivery` | string | No | Audio delivery mode: `stream` (default) returns a raw audio byte stream; `url` stores the generated audio and returns a JSON response with a signed download `url` (expires after 24 hours), `expires_at`, and `media_type`. Falls back to raw audio streaming when zero-data-retention applies or the request has no workspace |
 | `timestamp_granularities` | array | No | Return word and/or character timings with the audio: `["word"]`, `["character"]`, or both. With `stream_format: "audio"` (default), a nonempty array returns buffered JSON instead of raw bytes. With `stream_format: "sse"`, timings arrive as events. Only routed to endpoints that support the requested granularities and framing. See [Word and Character Timestamps](#word-and-character-timestamps) below |
 | `stream_format` | string | No | Response framing: `audio` (default) returns raw audio bytes, or buffered JSON when `timestamp_granularities` is nonempty; `sse` streams `text/event-stream` events with audio chunks and timings. Only routed to endpoints that list `sse` under `supported_parameters.stream_format`, and can't be combined with `output_delivery: "url"`. See [Streaming Timestamps with SSE](#streaming-timestamps-with-sse) |
@@ -414,7 +414,7 @@ For full voice descriptions, gender, accents, and audio previews, check the prov
 | `qwen/qwen-audio-3.1-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, `qwen/qwen-audio-3.0-tts-*` | [Alibaba Cloud Qwen Audio TTS voice list](https://www.alibabacloud.com/help/en/model-studio/qwen-audio-tts-voice-list) (gender, language/accent, feature support, and audio previews). `qwen/qwen-audio-3.1-tts-plus` has 4 voices: `longanlingxin_v3.1` (female), `longanhuan_v3.1` (female), `longanfengyue_v3.1` (female), and `xunanchuan_v3.1` (male). `qwen/qwen-audio-3.1-tts-next` rejects `voice` with HTTP 400; omit `voice` and describe the speaker in `input` instead |
 | `qwen/qwen3-tts-1.7b` | [Qwen3-TTS CustomVoice model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) (9 preset voices with timbre and native language notes) |
 | `google/gemini-*-tts` | [Gemini speech generation voices](https://ai.google.dev/gemini-api/docs/speech-generation#voices) (30 preset voices with style descriptions such as Bright, Upbeat, Firm, Informative) |
-| `elevenlabs/*` | [ElevenLabs Text-to-Speech docs](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) (21 preset voices plus custom or cloned voice IDs) |
+| `elevenlabs/*` | [ElevenLabs Text-to-Speech docs](https://elevenlabs.io/docs/overview/capabilities/text-to-speech) (21 preset voices; custom, cloned, or designed ElevenLabs voices can be passed by raw voice ID in `voice`, with private account voices requiring [BYOK](/guides/overview/auth/byok); see [ElevenLabs](#elevenlabs)) |
 | `microsoft/mai-voice-*` | [Azure Speech language and voice support](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts) (locale-prefixed voices, including `pt-BR` and `pt-PT` on MAI-Voice 2.1) |
 | `x-ai/grok-voice-tts-1.0` | [xAI Text-to-Speech voices](https://docs.x.ai/developers/model-capabilities/audio/text-to-speech#voices) (5 voices: `eve`, `ara`, `rex`, `sal`, `leo`, with tone descriptions) |
 | `deepgram/aura-2`, `deepgram/flux-tts` | [Deepgram TTS models and voices](https://developers.deepgram.com/docs/tts-models) (voice characteristics, accents, and previews) |
@@ -461,7 +461,7 @@ The table lists the languages each provider publishes for each model. Providers 
 | `qwen/qwen3-tts-1.7b` | 10: Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Russian, Spanish | Detected from the text |
 | `sesame/csm-1b`, `canopylabs/orpheus-3b-0.1-ft` | English | Not applicable |
 
-`bytedance-seed/seed-tts-3-0`, `bytedance-seed/seed-audio-1-0`, `fish-audio/drama-3`, `qwen/qwen-audio-3.0-tts-flash`, `qwen/qwen-audio-3.0-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, `qwen/qwen-audio-3.1-tts-plus`, and `qwen/qwen-audio-3.1-tts-next` don't have a per-language list published by their providers (though individual voice IDs can indicate a locale, such as `qwen-audio-3.1-tts-flash-aurora_pt_br` or `multi_male_audiobookbrazilianportuguesemalevoice_v3_uranus_bigtts`). Test them with a short request in your target language before relying on them.
+`bytedance-seed/seed-tts-3-0`, `bytedance-seed/seed-audio-1-0`, `fish-audio/drama-3`, `fish-audio/s3-pro`, `fish-audio/s3-pro:free`, `qwen/qwen-audio-3.0-tts-flash`, `qwen/qwen-audio-3.0-tts-plus`, `qwen/qwen-audio-3.1-tts-flash`, `qwen/qwen-audio-3.1-tts-plus`, and `qwen/qwen-audio-3.1-tts-next` don't have a per-language list published by their providers (though individual voice IDs can indicate a locale, such as `qwen-audio-3.1-tts-flash-aurora_pt_br` or `multi_male_audiobookbrazilianportuguesemalevoice_v3_uranus_bigtts`). Test them with a short request in your target language before relying on them.
 
 ### Multi-Speaker Input
 
@@ -763,6 +763,12 @@ Gemini 3.8 TTS models read `input` verbatim, so delivery directions written into
 
 For multi-speaker input, OpenRouter builds Gemini's `multiSpeakerVoiceConfig` from the turn voices, so no provider options are needed. If you pass your own `speechConfig` in provider options, it is forwarded as-is and replaces the one OpenRouter would build. Each turn is still labeled with its resolved voice name, so a custom `multiSpeakerVoiceConfig` must use those voice names as its `speaker` values.
 
+#### ElevenLabs
+
+OpenRouter exposes ElevenLabs speech synthesis on `/api/v1/audio/speech`, not ElevenLabs' voice-design or voice-cloning creation APIs, and ElevenLabs endpoints do not accept `input_references` for stateless voice cloning or voice design.
+
+For `voice`, you can pass either one of the 21 premade voice names listed in the [Speech Models API](#via-the-speech-models-api) (resolved case-insensitively to its ElevenLabs voice ID) or a raw ElevenLabs voice ID. To synthesize with a custom, cloned, or designed voice from ElevenLabs, create the voice in ElevenLabs first and pass its ElevenLabs voice ID in `voice`. Private voices from your own ElevenLabs account require configuring your own ElevenLabs API key via [BYOK](/guides/overview/auth/byok); requests using OpenRouter's shared key cannot access another account's private voices and return a `400` (`Unknown voice`).
+
 ## Response Format
 
 By default (`output_delivery` omitted or set to `stream`), the TTS endpoint returns a **raw audio byte stream**, not JSON. Set `output_delivery` to `url` to receive a JSON response containing a signed download URL instead. Both modes include the following headers:
@@ -778,7 +784,7 @@ By default (`output_delivery` omitted or set to `stream`), the TTS endpoint retu
 |---|---|---|
 | `mp3` | `audio/mpeg` | Compressed audio, smaller file size. Good for storage and playback |
 | `pcm` | `audio/pcm` | Uncompressed raw audio. Lower latency, suitable for real-time streaming pipelines |
-| `wav` | `audio/wav` | Uncompressed audio with a WAV header, playable as a file. Gemini TTS only |
+| `wav` | `audio/wav` | Uncompressed audio with a WAV header, playable as a file. Supported by Gemini TTS, Seed TTS 3.0, Inworld TTS-2 / TTS-2 Flash, Qwen-Audio 3.1 TTS Next, and StepFun StepAudio 3 TTS |
 
 ### Signed URL Output
 
@@ -1037,6 +1043,7 @@ Every model returns a raw audio byte stream by default (`stream_format: "audio"`
 - **ElevenLabs:** `elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo`, `elevenlabs/eleven-v3`, `elevenlabs/eleven-v3-conversational`, `elevenlabs/eleven-multilingual-v2`, `elevenlabs/eleven-flash-v2.5`, `elevenlabs/eleven-flash-v2`, `elevenlabs/eleven-turbo-v2.5`, and `elevenlabs/eleven-turbo-v2`.
 - **AssemblyAI:** `assemblyai/assemblyai-tts-1` and `assemblyai/assemblyai-tts-1-1`.
 - **ByteDance Seed:** `bytedance-seed/seed-tts-3-0`.
+- **Google Gemini:** `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `google/gemini-3.1-flash-tts-preview`, `google/gemini-2.5-flash-tts`, and `google/gemini-2.5-pro-tts` (audio-only SSE; no word or character timestamps).
 
 The Speech Models API is the source of truth as models are added. A `stream_format: "sse"` request to a model without `sse` returns a 404 `No endpoints found that support stream_format sse.`
 
