@@ -63,7 +63,7 @@ Before routing, a decision model reads the request and answers the questions you
 
 Save validation limits how deep and how large a condition can be. A missing answer never satisfies `not`.
 
-The `decision` block also chooses the decision model and its fallback. Supported models are `typesafe/jev-1.14`, `perplexity/pplx-decider-v1.2`, and `perplexity/pplx-decider-flash-v1.2`. If you omit them, the router uses the platform default. A catalog decision model only runs on zero-data-retention endpoints your account and guardrails allow; otherwise the fallback decides.
+The `decision` block also chooses the decision model and its fallback. Name any model from the [decision models](https://openrouter.ai/models?output_modalities=decisions) list, by its slug without a variant, that has a zero-data-retention endpoint and answers yes/no, choice, and score questions. The dashboard lists the ones that qualify, and a save refuses the rest. If you omit both, the router uses the platform's models. A decision model only runs on endpoints your account and guardrails allow. If the one you name is blocked, fails, or times out, only the fallback you name is tried. Without one, a request to an Auto router returns an error, and a task-type router sends it to its default.
 
 ## How a request resolves
 
