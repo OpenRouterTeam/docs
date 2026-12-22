@@ -388,8 +388,6 @@ The status moves through `validating`, `in_progress`, and `finalizing` before it
 
 If OpenRouter verifies that a batch create never connected and no earlier attempt might have reached the provider, it tries the next eligible provider right away instead of retrying the unreachable one. This requires OpenRouter-managed credentials, fallbacks enabled for the batch, and an eligible provider within the fallback price cap. Otherwise the batch is marked `failed` with the error “Could not connect to the provider to submit the batch.” Keep polling the same batch ID if OpenRouter falls back.
 
-If a provider refuses to create a batch with a rate limit or capacity error (HTTP 429) on an OpenRouter key and no eligible fallback is available, OpenRouter can retry the same provider. If the provider still refuses a submission attempt at or after 30 minutes from acceptance, or the submit queue is near its delivery limit, the batch fails with the usual provider submission error. This retry does not apply to BYOK.
-
 This example waits for `results` on a `completed` batch. Do not use it as written for a Google Vertex BYOK batch submitted with an `input` file or table: its `results` stay `null`, so the loop never ends. For that kind of batch, stop as soon as the status is final—or poll `GET /api/v1/batches/{id}/results` directly. See [Paginating large batch results](#paginating-large-batch-results) and [BYOK](#byok).
 
 While a batch is `in_progress`, `request_counts.completed` and `request_counts.failed` can rise as the provider reports finished requests. Treat them as an estimate: not every provider reports progress, the numbers can lag by several minutes, and they can briefly return to `0`. The counts are final once the batch reaches a final status.
@@ -798,7 +796,7 @@ A batch runs on one provider. By default, OpenRouter picks the cheapest batch pr
 | Option | Batch | What it does |
 |--------|-------|--------------|
 | `provider.only` | Supported | Use only these [provider slugs](/guides/routing/provider-selection), for example `["google-vertex"]`. |
-| `provider.allow_fallbacks` | Supported | Set to `false` to keep the batch on the provider chosen at submit. The batch fails if that provider is unreachable or cannot accept the batch's images or files. Capacity refusals can still be retried on that provider as described above. |
+| `provider.allow_fallbacks` | Supported | Set to `false` to keep the batch on the provider chosen at submit. If that provider is unreachable, has no capacity, or cannot accept the batch's images or files, the batch fails. |
 | `provider.order` | Rejected | Put the provider you want in `only`. |
 | `provider.sort` | Rejected | Batch always routes by price. |
 | Other sync preferences | Rejected | Remove them. |
