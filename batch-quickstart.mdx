@@ -788,7 +788,7 @@ Deleting a batch does not refund it. Billing, generation, and audit records stay
 
 A batch runs on one provider. By default, OpenRouter picks the cheapest batch provider that your account settings allow.
 
-- **Fallback:** If the chosen provider has no capacity or OpenRouter verifies it could not connect to create the batch, OpenRouter can move the batch to the next cheapest allowed provider within the fallback price cap. You pay the price of the provider that runs the batch.
+- **Fallback:** If the chosen provider is at capacity or OpenRouter verifies it could not connect, OpenRouter tries the next cheapest eligible provider within the fallback price cap. This applies to batches using OpenRouter-managed credentials when the request allows fallback and no earlier attempt might have created the batch. You pay the price of the provider that runs the batch.
 - **Long prompts:** If a model's price rises above a prompt-size threshold, each request over it is billed at the higher rate for all of its tokens. The upfront cost estimate doesn't include that increase.
 - **Pinning:** Set `provider` at the top level of the batch, next to `model`. A `provider` field inside a request `body` does not pin the batch.
 - **BYOK:** OpenRouter uses your enabled [BYOK](#byok) key before platform providers.
