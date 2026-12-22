@@ -539,3 +539,35 @@ h3 .pr-sw {
 #content a[id]:empty {
   scroll-margin-top: var(--scroll-mt);
 }
+
+/* ── API reference: optional API key ──
+ * Mintlify labels every security scheme "required", even when the operation's
+ * OpenAPI `security` also allows anonymous calls (`{}`). Relabel the key, in the
+ * page body and the "Try it" panel, on the pages where it is optional. */
+html[data-current-path$="/feedback/submit-product-feedback"]
+  :is(#authorization-authorization, [data-testid="api-input-section-Authorization"])
+  [data-component-part="field-required-pill"] {
+  display: none;
+}
+
+html[data-current-path$="/feedback/submit-product-feedback"]
+  :is(
+    #authorization-authorization [data-component-part="field-meta"],
+    [data-testid="api-input-section-Authorization"] [title="Authorization"]
+  )::after {
+  content: "optional";
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  font-weight: 500;
+  background-color: rgb(245 245 244 / 0.5);
+  color: rgb(87 83 78);
+}
+
+html.dark[data-current-path$="/feedback/submit-product-feedback"]
+  :is(
+    #authorization-authorization [data-component-part="field-meta"],
+    [data-testid="api-input-section-Authorization"] [title="Authorization"]
+  )::after {
+  background-color: rgb(255 255 255 / 0.05);
+  color: rgb(231 229 228);
+}
