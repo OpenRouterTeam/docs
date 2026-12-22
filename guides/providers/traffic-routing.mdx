@@ -143,6 +143,28 @@ Image endpoints are compared the same way, with these differences:
 
 Reliability, 429s, the breaker, and short-term backoff work the same way as for text endpoints.
 
+## Explore component price changes
+
+When component pricing is available for your endpoint, the **Price** block in Routing Signals opens individual price controls. Text endpoints expose input, output and cache-read prices; image endpoints also expose image output pricing; speech endpoints use input-character pricing. Request fees appear when charged. The summary bar shows each component's share of the estimated cash price.
+
+The authenticated `GET /api/v1/providers/{provider_slug}/endpoints/{endpoint_id}/routing` response includes the same definition in `standing.whatIf.componentPricing`. Each component has a `kind`, a billing `unit`, its `today` price, a supported `range`, and a `weight`. The outer `unit` describes the blended price: USD per million tokens for text, USD per request for images, or USD per thousand input characters for speech.
+
+Use the weights to explore changes to your own listed prices:
+
+```typescript
+const delta = componentPricing.components.reduce(
+  (sum, component) =>
+    sum + component.weight *
+      ((newPrices[component.kind] ?? component.today) - component.today),
+  0,
+);
+const newBlendedPrice = Math.max(0, whatIf.today.pricePerMillion + delta);
+```
+
+The existing `pricePerMillion` field retains its name for compatibility; its billing unit follows the modality. A component's weight converts one unit of its own price into the blended price's unit, rather than representing a traffic percentage.
+
+These are estimates for the representative request described in `assumptions`, with speed, reliability, competitors and the usage mix held fixed. Input/output quantities come from the model's replay estimates. The cache mix uses 24 complete hours of your endpoint's usage. Values refresh with the underlying snapshots and aggregates, so they are not guarantees of future traffic. When component pricing or usage cannot be estimated, the response omits this definition or returns `null`, and the dashboard retains its blended-price control. Separate cache-write billing currently uses that fallback.
+
 ## Excluded traffic
 
 Routing only chooses between providers when the user leaves that choice to OpenRouter. It's skipped, and the request goes where the user asked, when the user:
