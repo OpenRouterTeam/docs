@@ -133,7 +133,7 @@ asyncio.run(main())
   </Accordion>
   <Accordion title="Which models accept images or video?">
     - **Images** — [GPT-Realtime 2.1](#openai-gpt-realtime-2-1), [Azure Realtime](#microsoft-azure-realtime-and-realtime-flash-1), [Gemini 3.8 Live and Live 1](#google-gemini-live).
-    - **Video** — [Gemini 3.8 Live and Live 1](#google-gemini-live) and [Gemini Live Duplex 1](#google-gemini-live-duplex-1). Send one base64 JPEG frame per `input_video_buffer.append` event at about one frame per second. See the [video frame example](#gemini-live-duplex).
+    - **Video** — [Gemini 3.8 Live and Live 1](#google-gemini-live) and [Gemini Live Duplex 1](#google-gemini-live-duplex-1). Send one base64 JPEG frame per `input_video_buffer.append` event at about one frame per second.
     - **Full-duplex conversation with video** — [Gemini Live Duplex 1](#google-gemini-live-duplex-1) listens while it speaks. GPT-Live 1.2 supports video only over WebRTC on OpenAI.
   </Accordion>
   <Accordion title="Which models can call functions?">
@@ -261,17 +261,19 @@ Send audio, text, images, or video to `google/gemini-3.8-live` or `google/gemini
   ```
 </Accordion>
 
+<span id="gemini-live-duplex"></span>
+
 ### Google Gemini Live Duplex 1
 
-Use `google/gemini-live-duplex-1` to share video while you and the model speak at the same time.
+Use `google/gemini-live-duplex-1` to share video while you and the model speak at the same time. The model decides when to talk: it can greet you before you speak, acknowledge what you say, start answering before you finish, and stop a reply when you talk over it.
 
-- **Protocol:** OpenAI Realtime, translated to Google's Live Interactions API. Full duplex: listens and speaks at the same time.
-- **Configure once:** the first `session.update`, or your first audio or video frame, configures the connection.
-- **Input and output:** audio (`audio/pcm`, 8 to 48 kHz) and video frames in. Replies in 24 kHz audio with output transcripts. No text or image turns.
-- **Thinking level:** `reasoning.effort` set to `low`, `medium` (default), or `high`.
-- **Turns:** the model takes turns itself and turn detection is always on.
-- **Function calling:** supported, with `tool_choice` `auto` or `none`. The model continues on its own after you return results. Calls are non-blocking, so keep them short: Google warns that a tool taking longer than about 20 seconds can cause filler speech or a made-up answer.
-- **Caller transcripts:** on by default; set `audio.input.transcription` to `null` to turn them off.
+- **Protocol:** OpenAI Realtime, translated to Google's Live Interactions API.
+- **Configure once:** the first `session.update`, or your first audio or video frame if you send no update, configures the connection. Later updates return `session_already_configured`; reconnect to change settings. The model reads `instructions`, `audio.input.format`, `audio.output.voice`, `reasoning.effort`, `tools`, and `tool_choice` (`auto` or `none`).
+- **Input and output:** send `audio/pcm` at 8 to 48 kHz and optionally video frames. The model replies in 24 kHz PCM with output transcripts. Caller transcripts are on by default; set `audio.input.transcription` to `null` to turn them off. Text and image turns are not supported.
+- **Thinking level:** set `reasoning.effort` to `low`, `medium` (default), or `high`. `minimal` returns `unsupported_option`.
+- **Turns:** the model takes turns itself and turn detection is always on. `audio.input.turn_detection: null` and `output_modalities: ["text"]` return `unsupported_option` without closing the session. `input_audio_buffer.commit`, `input_audio_buffer.clear`, and `response.create` are accepted but do nothing. `response.cancel`, `conversation.item.truncate`, and other unlisted events return `unsupported_event`.
+- **Interruptions:** when you start talking over a reply, you get `input_audio_buffer.speech_started` and the reply ends. Stop local playback and drop any queued audio from that reply. A reply that overlaps your speech can also finish or be cancelled on its own.
+- **Function calling:** the model sends `response.function_call_arguments.done` without argument deltas. `conversation.item.create` accepts only `function_call_output` items; send one with the result and the model continues on its own, without `response.create`. Calls are non-blocking. Google warns that a call taking longer than about 20 seconds can cause filler speech or a made-up answer.
 - **Billing:** per minute of session time, at a higher rate while video is on, plus text input, cached input, and output tokens.
 
 <Accordion title="Set the thinking level on Gemini Live Duplex">
@@ -283,7 +285,11 @@ Use `google/gemini-live-duplex-1` to share video while you and the model speak a
   ```
 </Accordion>
 
-See [Gemini Live Duplex](#gemini-live-duplex) for the video frame example and turn behavior.
+To share your camera or screen, send one base64 JPEG frame in the `video` field of each `input_video_buffer.append` event, an OpenRouter extension. The model samples about one frame per second. Keep sending frames at about that rate even while the model replies: if you stop, the model treats video as turned off.
+
+```json title="Video frame"
+{ "type": "input_video_buffer.append", "video": "/9j/4AAQSkZJRgABAQ..." }
+```
 
 ### Microsoft Azure Realtime and Realtime Flash 1
 
@@ -564,22 +570,6 @@ Per-model differences are also collected under [Capabilities by model](#capabili
 ## Interruptions
 
 With turn detection on and `interrupt_response` left at its default, speaking over the model cancels its current response and the provider sends `input_audio_buffer.speech_started`. With `interrupt_response: false` the response keeps going, so only act on the event if you cancel it yourself with `response.cancel`. When the response is cancelled, stop playback and send `conversation.item.truncate` with the playback position so the conversation history matches what the caller heard. Gemini Live always interrupts on speech, ignores `interrupt_response`, and rejects `response.cancel` and `conversation.item.truncate`, so on `speech_started` only stop local playback.
-
-## Gemini Live Duplex
-
-`google/gemini-live-duplex-1` is full duplex: it listens and speaks at the same time and decides on its own when to talk. It can greet you before you speak, make short acknowledgements while you talk, start answering before you finish, and stop a reply when you talk over it. It speaks the OpenAI Realtime event schema, translated to Google's Live Interactions API, with these differences from Gemini Live:
-
-- **Configure once.** The first `session.update`, or your first audio or video frame if you send no update, configures the whole connection. A later `session.update` returns `session_already_configured`, so reconnect to change settings. It reads `instructions`, `audio.input.format` (`audio/pcm` only, 8 to 48 kHz), `audio.output.voice`, `reasoning.effort`, `tools`, and `tool_choice` (`auto` or `none`).
-- **Audio only, turn detection always on.** `output_modalities: ["text"]` and `audio.input.turn_detection: null` are refused with `unsupported_option` and the session stays open. Output audio is 24 kHz PCM. Replies include output transcripts, and the caller's speech is transcribed unless you set `audio.input.transcription` to `null`.
-- **Thinking level.** Set `reasoning.effort` to `low`, `medium` (the default), or `high`. `minimal` is refused with `unsupported_option`.
-- **The model takes turns itself.** `input_audio_buffer.commit`, `input_audio_buffer.clear`, and `response.create` are accepted and do nothing. `response.cancel`, `conversation.item.truncate`, and any other event not listed here return `unsupported_event`. `conversation.item.create` accepts only `function_call_output` items, so you can't send text or image turns.
-- **Interruptions.** When you start talking over a reply, you get `input_audio_buffer.speech_started` and the reply ends. Stop local playback and drop any of its audio you have queued. A reply that overlaps your speech can also finish or be cancelled on its own.
-- **Video input.** Stream camera or screen frames with `input_video_buffer.append`, an OpenRouter extension that carries one base64 JPEG frame in `video`. The model samples about one frame per second, so send frames about once a second, and keep sending them while the model replies: if the frames stop, the model treats the video as turned off.
-- **Function calling.** The model sends `response.function_call_arguments.done` without argument deltas. Return the result with a `function_call_output` item, and the model continues on its own; don't send `response.create`.
-
-```json title="Video frame"
-{ "type": "input_video_buffer.append", "video": "/9j/4AAQSkZJRgABAQ..." }
-```
 
 ## Delegating work to your app
 
