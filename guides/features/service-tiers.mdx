@@ -20,7 +20,7 @@ import {LlmsOnly} from "/snippets/LlmsOnly.jsx";
 
 ## Service Tiers
 
-Some providers offer the same model at multiple service tiers. By default, requests use the standard tier. For open-weight model variants served by at least two providers, [default routing also includes priority endpoints](#how-routing-works).
+Some providers offer the same model at multiple service tiers. The default routing pool includes standard endpoints. For open-weight model variants served by at least two providers, [default routing also includes flex and priority endpoints](#how-routing-works).
 
 | Tier | Also called | Tradeoff |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Some providers offer the same model at multiple service tiers. By default, reque
 
 `priority` and `fast` are two spellings of the same tier; a request can use either. Providers label their priority endpoints differently (`fast`, `turbo`, `highspeed`, `prime`), and an endpoint's badge and slug use the provider's label (for example `deepinfra/turbo` or `alibaba/prime`), while `service_tier: "priority"` or `"fast"` requests all of them. See [Fast mode](#fast-mode).
 
-OpenRouter lists each tier as its own endpoint of the model. You can let tier endpoints compete with standard endpoints for your traffic, or request a tier explicitly. Either way, the response reports the tier that actually served the request, and you're billed at that endpoint's price.
+OpenRouter lists each tier as its own endpoint of the model. You can let tier endpoints compete with standard endpoints for your traffic, or request a tier explicitly. Either way, the response reports the tier that actually served the request. If the provider serves a different tier than the endpoint you were routed to, you're billed that tier's price only when its base prompt and completion rates are both at or below the routed endpoint's. Otherwise, you're billed the routed endpoint's price.
 
 ### The `:nitro` and `:floor` Variants
 
@@ -55,7 +55,7 @@ See [Nitro](/guides/routing/model-variants/nitro) and [Floor](/guides/routing/mo
 
 To pin a tier explicitly, pass `service_tier` as a top-level parameter in your request body. Supported values:
 
-- `default`: the standard tier. Pinning it also keeps priority endpoints of open-weight models out of the pool, so a `provider.sort: "throughput"` or `provider.only` request is served at the standard rate.
+- `default`: the standard tier. Pinning it excludes flex and priority endpoints unless you explicitly name a tier slug in `provider.order` or `provider.only`.
 - `flex`: lower price, lower processing priority.
 - `priority` or `fast`: priority processing, higher price.
 - [`ultrafast`](#ultrafast): try ultrafast endpoints first, then priority, then standard.
@@ -435,7 +435,7 @@ To opt in, set `service_tier` to `"ultrafast"` in your request.
 
 You can also specify an ultrafast endpoint slug in `provider.order` or `provider.only` (see [How Routing Works](#how-routing-works)). `:nitro`, `provider.sort`, and requests for `priority` or `fast` alone leave ultrafast endpoints out of the routing pool.
 
-An `ultrafast` request tries ultrafast endpoints first, then priority endpoints, then standard endpoints. You're billed at the rate of the tier that served the request, and the response's `service_tier` field reports that tier. If the model has no ultrafast endpoint, the request behaves like `service_tier: "priority"`.
+An `ultrafast` request tries ultrafast endpoints first, then priority endpoints, then standard endpoints. You're billed at the rate of the tier that served the request, unless its base prompt or completion rate is higher than the routed endpoint's, and the response's `service_tier` field reports that tier. If the model has no ultrafast endpoint, the request behaves like `service_tier: "priority"`.
 
 <Tip>
 Before trying each endpoint, OpenRouter checks that your balance covers the request's maximum output at that endpoint's price. At ultrafast rates, the default output limit can fail that check, so the request falls back to priority. Set `max_output_tokens` (`max_tokens` in the Chat Completions API) to what you actually need so the ultrafast endpoint stays eligible.
@@ -443,7 +443,7 @@ Before trying each endpoint, OpenRouter checks that your balance covers the requ
 
 ### How Routing Works
 
-Flex and ultrafast endpoints always require opt-in. Priority endpoints (including Fast) also require opt-in unless at least two providers serve the same open-weight model variant. In that case, priority endpoints compete for default traffic alongside standard endpoints.
+When at least two providers serve the same open-weight model variant, flex and priority endpoints (including Fast) compete alongside standard endpoints. On other models, flex and priority require opt-in. Ultrafast always requires opt-in.
 
 OpenRouter counts each provider once across regions and tiers. Only providers with a routable endpoint available without your own API key count.
 
@@ -453,7 +453,7 @@ You can opt in to a tier in three ways.
 
 - [`:nitro`](/guides/routing/model-variants/nitro) makes priority endpoints eligible. [`:floor`](/guides/routing/model-variants/floor) makes flex endpoints eligible. Neither variant makes ultrafast endpoints eligible.
 - Unlike the `service_tier` parameter, tier endpoints get no special treatment. The whole pool competes on the variant's metric (throughput for `:nitro`, price for `:floor`), and that metric is the main factor in how much traffic each endpoint gets. A tier endpoint can serve a request without leading on the metric, and the request is then billed at that tier's rate.
-- Setting `provider.order` replaces sorting with your explicit ordering, which disables the variant's tier admission. Name a tier endpoint slug in the order list to include it.
+- Setting `provider.order` replaces sorting with your explicit ordering, which disables the variant's tier admission. To include a tier outside the default pool, name its endpoint slug in the order list.
 - An explicit `service_tier: "default"` also disables the variant's tier admission, so you can use `:nitro`/`:floor` purely for their sorting while pinning the standard tier.
 
 #### 2. The `service_tier` parameter
@@ -475,8 +475,8 @@ You can opt in to a tier in three ways.
 
 | Option | Eligible pool | Ordering | Fallback |
 | --- | --- | --- | --- |
-| `:nitro` variant | Default + priority endpoints | Highest-throughput endpoints prioritized across the whole pool, no tier preference | Retries another default or priority endpoint, with throughput still weighting the choice |
-| `:floor` variant | Default + flex endpoints | Least expensive endpoints prioritized across the whole pool, no tier preference | Retries another endpoint of any tier, with price still weighting the choice |
+| `:nitro` variant | Default routing pool + priority endpoints | Highest-throughput endpoints prioritized across the whole pool, no tier preference | Retries another eligible endpoint, with throughput still weighting the choice |
+| `:floor` variant | Default routing pool + flex endpoints | Least expensive endpoints prioritized across the whole pool, no tier preference | Retries another eligible endpoint, with price still weighting the choice |
 | `service_tier: "priority"` (or `"fast"`) | Default + priority endpoints | Priority endpoints first, each group sorted by throughput unless `provider.order` or `provider.sort` is set | Falls back to default endpoints |
 | `service_tier: "ultrafast"` | Default + priority + ultrafast endpoints | Ultrafast first, then priority, then default, each group sorted by throughput unless `provider.order` or `provider.sort` is set | Falls back to priority, then default endpoints |
 | `service_tier: "flex"` | Flex endpoints, plus endpoints priced at or below them on both input and output | Flex endpoints first, sorted by price | Only to endpoints priced at or below a flex endpoint on both input and output; otherwise capacity errors surface |
@@ -497,7 +497,7 @@ Every tier endpoint is marked the same way, whichever provider sells it:
 
 Providers implement a tier in one of two ways: some expose it as a parameter on the same upstream model, others serve it as a dedicated upstream model id. A tier endpoint behaves the same in routing, in the `service_tier` request parameter and tier slugs, in the response's `service_tier` field, and in billing, whichever way its provider built it.
 
-On a model page, **Opt-in service tiers** lists the tier endpoints that require an explicit request for the selected routing mode. A Fast endpoint can appear under **Standard routing** when multiple providers serve the same open-weight model variant. See [How Routing Works](#how-routing-works).
+On a model page, **Opt-in service tiers** lists the tier endpoints that require an explicit request for the selected routing mode. Flex and Fast endpoints can appear under **Standard routing** when multiple providers serve the same open-weight model variant. See [How Routing Works](#how-routing-works).
 
 The response's `service_tier` field reports which tier was actually used. Possible values:
 
