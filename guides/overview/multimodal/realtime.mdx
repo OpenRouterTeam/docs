@@ -322,9 +322,10 @@ Use `meta/muse-realtime-voice-1.0` for speech-to-speech conversations with trans
 - **Turns and interruptions:** `conversation.item.truncate` is a no-op because Meta trims interrupted replies itself. `.retrieve`, `.delete`, and `output_audio_buffer.clear` return `unsupported_event`.
 - **Per-response options:** ignored, each named in a `session_option_ignored` error.
 - **Function calling:** not supported; `session.tools` is refused with `unsupported_option`.
-- **Delegation:** set `session.delegation` to `{"type": "client"}` in the first `session.update` to have Muse hand work to your app. Muse sends `openrouter.delegation.created` with a `delegation_id`. Do the work, then send `conversation.item.create` with a `delegation_output` item carrying that `delegation_id` and your result as `output`; Muse speaks the result, so do not send `response.create`. Each delegation accepts one result, and any other `delegation` value is refused with `unsupported_option`.
+- **Delegation:** set `session.delegation` to `{"type": "client"}` in the first `session.update` to have Muse hand work to your app. Muse sends `openrouter.delegation.created` with a `delegation_id`. Do the work, then send `conversation.item.create` with a `delegation_output` item carrying that `delegation_id` and your result as `output`; Muse speaks the result, so do not send `response.create`. Each delegation accepts one result.
+- **Server delegation:** set `session.delegation` to `{"type": "server", "model": "meta/muse-ember-1.1", "tools": [...]}` to have Meta's backend model do the work. `model` is `meta/muse-ember-1.1` or `meta/muse-spark-1.3`, and `tools` holds function tools only, up to 16,384 characters of JSON in total. With server delegation, `session.instructions` is limited to 16,384 characters (`unsupported_option`), and so is each instruction message (`invalid_item`). Hosted `web_search`, `service_tier`, other models, and any other `delegation` value are refused with `unsupported_option`. Server delegation isn't available with your own provider key, on free endpoints, or with a client secret bound to `meta/muse-realtime-voice-1.0`; your guardrails, provider settings, and model and provider bans must allow the backend model on Meta.
 - **Caller transcripts:** set `audio.input.transcription` to `{}` in the first `session.update`.
-- **Billing:** per minute of session time, including silence.
+- **Billing:** per minute of session time, including silence. Server delegation also bills each backend step's tokens at the backend model's token rates, from your account credits. Opening admission reserves 131,072 input tokens plus 8,192 output tokens before the handshake shrinks the hold to the selected backend's first-step estimate. Your account credits must cover a worst-case step for each open delegation plus one more, since Meta can start a delegation from speech at any time; if they don't, the session closes. A worst-case step is 8,192 output tokens plus at least 65,536 input tokens. The input allowance is 32,768 tokens for the voice transcript, plus the largest step reported so far, plus 8,192 tokens for each step still running, plus one token per UTF-8 byte of `session.instructions`, tool definitions, function results, and instruction messages that no reported step has included yet. These two parts are tracked separately: a smaller step that reports later still covers the input it included, but the largest step stays the usage allowance. A function result or instruction message that raises the worst case waits until your credits are checked for it. Credit pools don't pay for backend tokens, so a session paid from a pool is refused server delegation when your account credits can't cover the first step. Meta can't stop a backend step once it starts, so a step still running when the socket closes is billed at that worst-case amount.
 
 <Accordion title="Delegate work to your app on Muse">
   ```json
@@ -352,6 +353,43 @@ Use `meta/muse-realtime-voice-1.0` for speech-to-speech conversations with trans
     }
   }
   ```
+</Accordion>
+
+<Accordion title="Delegate work to Meta's backend on Muse">
+  ```json
+  {
+    "type": "session.update",
+    "session": {
+      "type": "realtime",
+      "delegation": {
+        "type": "server",
+        "model": "meta/muse-ember-1.1",
+        "tools": [
+          {
+            "type": "function",
+            "name": "get_weather",
+            "description": "Get the current weather for a city.",
+            "parameters": { "type": "object", "properties": { "location": { "type": "string" } }, "required": ["location"] }
+          }
+        ]
+      }
+    }
+  }
+  ```
+
+  Muse starts the work with `openrouter.delegation.created`. When the backend model calls one of your tools, you get `openrouter.delegation.function_call`:
+
+  ```json
+  { "type": "openrouter.delegation.function_call", "delegation_id": "resp-1__0", "call_id": "call_1", "name": "get_weather", "arguments": "{\"location\":\"Bellevue\"}" }
+  ```
+
+  Return the result as a `function_call_output` item of up to 16,384 characters, and don't send `response.create`. A longer `output` is refused with `invalid_item`, and the call stays open for a shorter one:
+
+  ```json
+  { "type": "conversation.item.create", "item": { "type": "function_call_output", "call_id": "call_1", "output": "{\"temperature_f\": 54}" } }
+  ```
+
+  Each intermediate backend step, such as one that calls a tool, ends with `openrouter.delegation.progress` and its token `usage`. The answering step ends with `openrouter.delegation.completed` instead, with its own `usage` and the `output` that Muse speaks. There is no cancel event: an interruption stops the spoken reply, but a backend step that already started still runs and is billed.
 </Accordion>
 
 <Accordion title="Enable caller transcripts on Muse">
@@ -416,7 +454,7 @@ Transcribe live audio with `elevenlabs/scribe-v2-realtime` or `elevenlabs/scribe
 
 ## Discover capabilities with the API
 
-Use `GET /api/alpha/realtime/models` to list the realtime models available to your key. For one model, use `GET /api/alpha/realtime/models/{author}/{slug}`. The response follows the [Models API](/guides/overview/models) V2 shape. Check `input_modalities` for video or image input each endpoint's `event_schema` for the events your client sends, and its `delegation_modes` for how the model can hand off work (`client` means it asks your app and speaks the result you send back).
+Use `GET /api/alpha/realtime/models` to list the realtime models available to your key. For one model, use `GET /api/alpha/realtime/models/{author}/{slug}`. The response follows the [Models API](/guides/overview/models) V2 shape. Check `input_modalities` for video or image input each endpoint's `event_schema` for the events your client sends, and its `delegation_modes` for how the model can hand off work (`client` means it asks your app and speaks the result you send back; `server` means it can run the work on the provider's backend model, calling your function tools).
 
 Check the [model notes](#capabilities-by-model) for session limits. For example, Gemini Live can list `text` in `output_modalities` even though it rejects text-only replies. ElevenLabs Realtime accepts caller transcription without a model name even when the catalog omits that setting. The response also omits cancellation, truncation, and mid-session update support.
 
@@ -442,7 +480,7 @@ curl https://openrouter.ai/api/alpha/realtime/models \
         }
       ],
       "endpoints": [
-        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime", "delegation_modes": ["client"] }
+        { "provider_slug": "meta", "protocol": "meta_realtime", "event_schema": "openai_realtime", "delegation_modes": ["client", "server"] }
       ]
     }
   ]
@@ -560,9 +598,9 @@ A voice model can hand slow or private work, such as a lookup or an agent run, t
 | Continue | The model speaks the result. | The model speaks the result. Don't send `response.create`. | Send one `response.create` after all of the response's results, unless the caller has started a new turn. Gemini Live and Gemini Live Duplex continue on their own. |
 | Cancel | No cancel event. Your app decides when to stop the work. | No cancel event. Your app decides when to stop the work. | Drop calls from a response that ends `cancelled`. Gemini Live and Gemini Live Duplex calls are non-blocking, so an interruption doesn't cancel them: your app decides whether to finish the work. |
 
-The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). Delegation to a provider backend (`server`) isn't available yet.
+The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). `server` means the provider's backend model does the work and calls your function tools; Muse supports it, see [Meta Muse Realtime Voice 1.0](#meta-muse-realtime-voice-1-0).
 
-Your app owns the work, so it chooses the tools, models, and agents that run it and pays for them directly. OpenRouter bills only the realtime session. You don't need to use particular tool names, such as `check` or `answer`; name your app's tools however you like.
+With client delegation your app owns the work, so it chooses the tools, models, and agents that run it and pays for them directly; OpenRouter bills only the realtime session. With server delegation, OpenRouter also bills the backend model's tokens. You don't need to use particular tool names, such as `check` or `answer`; name your app's tools however you like.
 
 ## Tools and function calling
 
