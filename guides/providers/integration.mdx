@@ -187,7 +187,7 @@ The `supported_inputs` object uses the same [capability descriptor](#capability-
 | Modality | Constraint fields |
 |---|---|
 | `text` | `max_context_length`, `max_prompt_length` |
-| `image` | `sources`, `formats`, `detail_levels`, `references`, `role`, `max_content_size_bytes` |
+| `image` | `sources`, `formats`, `detail_levels`, `references`, `role`, `max_content_size_bytes`, `max_total_content_size_bytes`, `side_length` |
 | `video` | `sources`, `formats`, `max_duration_seconds`, `max_content_size_bytes` |
 | `audio` | `sources`, `formats`, `max_duration_seconds`, `max_content_size_bytes` |
 | `file` | `sources`, `formats`, `references`, `max_content_size_bytes` |
@@ -200,6 +200,9 @@ Common constraint fields:
 - `detail_levels` (image): `auto`, `low`, `high`, `original`
 - `role` (image), the role an image plays in the request: `reference`, `first_frame`, `last_frame`
 - `references` (image, file), an integer descriptor for how many reference items a request may include, e.g. `{ "type": "integer", "min": 0, "max": 10 }`
+- `max_content_size_bytes` (image, video, audio, file), the largest size of each decoded item
+- `max_total_content_size_bytes` (image), the largest combined size of all decoded images in one request
+- `side_length` (image), an integer descriptor for the accepted width and height of each image, e.g. `{ "type": "integer", "min": 300, "max": 6000, "unit": "pixel" }`
 - `max_context_length` (text), the total context window: input and output tokens combined
 - `max_prompt_length` (text), the maximum input length alone; declare it only when it differs from the context window
 
@@ -215,7 +218,7 @@ A declared `sources` list is exhaustive: each source it names is turned on for y
 
 Removing the `image` entry instead does not turn image input off: modality types are detection-only, and an endpoint with no `sources` declaration keeps accepting both sources. A `sources` change is applied when a new endpoint is staged and is held for review on an endpoint OpenRouter already serves (see [Field reference and compatibility](/guides/providers/schema-reference#field-reference-and-compatibility)).
 
-Single-value limits (`max_context_length`, `max_prompt_length`, output `max_length`, `max_duration_seconds`, `max_content_size_bytes`) are objects with a `value` and an optional `unit` (`second`, `pixel`, `byte`, `token`, `character`):
+Single-value limits (`max_context_length`, `max_prompt_length`, output `max_length`, `max_duration_seconds`, `max_content_size_bytes`, `max_total_content_size_bytes`) are objects with a `value` and an optional `unit` (`second`, `pixel`, `byte`, `token`, `character`):
 
 ```json lines
 { "max_context_length": { "value": 1000000, "unit": "token" } }
