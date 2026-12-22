@@ -270,7 +270,7 @@ Use `google/gemini-live-duplex-1` to share video while you and the model speak a
 - **Input and output:** audio (`audio/pcm`, 8 to 48 kHz) and video frames in. Replies in 24 kHz audio with output transcripts. No text or image turns.
 - **Thinking level:** `reasoning.effort` set to `low`, `medium` (default), or `high`.
 - **Turns:** the model takes turns itself and turn detection is always on.
-- **Function calling:** supported, with `tool_choice` `auto` or `none`. The model continues on its own after you return results.
+- **Function calling:** supported, with `tool_choice` `auto` or `none`. The model continues on its own after you return results. Calls are non-blocking, so keep them short: Google warns that a tool taking longer than about 20 seconds can cause filler speech or a made-up answer.
 - **Caller transcripts:** on by default; set `audio.input.transcription` to `null` to turn them off.
 - **Billing:** per minute of session time, at a higher rate while video is on, plus text input, cached input, and output tokens.
 
@@ -558,7 +558,7 @@ A voice model can hand slow or private work, such as a lookup or an agent run, t
 | Delegate | `session.delegation.created` with a delegation `id` | `openrouter.delegation.created` with a `delegation_id` | `response.function_call_arguments.done` with a `call_id`. Run the function only after that response's `response.done` ends `completed`. |
 | Result | `session.commentary.append` with the `delegation_id` | `conversation.item.create` with a `delegation_output` item | `conversation.item.create` with a `function_call_output` item |
 | Continue | The model speaks the result. | The model speaks the result. Don't send `response.create`. | Send one `response.create` after all of the response's results, unless the caller has started a new turn. Gemini Live and Gemini Live Duplex continue on their own. |
-| Cancel | No cancel event. Your app decides when to stop the work. | No cancel event. Your app decides when to stop the work. | Drop calls from a response that ends `cancelled`. On Gemini Live, also stop the calls listed in `openrouter.tool_call.cancelled`. |
+| Cancel | No cancel event. Your app decides when to stop the work. | No cancel event. Your app decides when to stop the work. | Drop calls from a response that ends `cancelled`. Gemini Live and Gemini Live Duplex calls are non-blocking, so an interruption doesn't cancel them: your app decides whether to finish the work. |
 
 The catalog lists native delegation in each endpoint's `delegation_modes`. `client` means the model asks your app; see [Discover capabilities with the API](#discover-capabilities-with-the-api). Delegation to a provider backend (`server`) isn't available yet.
 
@@ -607,7 +607,7 @@ Only `function` tools are accepted. Tools the provider would run and bill itself
 
 On Gemini Live, declare functions in the first `session.update`, before sending audio or starting a turn. It accepts up to 128 function tools and supports `tool_choice: "auto"` or `"none"` at session scope only. More than 128 session tools closes the socket with `client_frame_rejected`. Any `response.tools` field, even an empty array, refuses that `response.create` with `unsupported_option` and the session stays open. The exception is an out-of-band `response.create` (`conversation: "none"` or an explicit `input`) once the session has tools: it ends the session with `client_frame_rejected` before `response.tools` is checked. An unsupported session `tool_choice` returns `invalid_session`.
 
-Gemini Live sends `response.function_call_arguments.done` without argument deltas and continues automatically after you return the results. Do not send `response.create`. If you receive `openrouter.tool_call.cancelled`, stop the calls listed in `call_ids` or discard their results, even if the response already reported `completed`.
+Gemini Live sends `response.function_call_arguments.done` without argument deltas and continues automatically after you return the results. Do not send `response.create`. Calls are non-blocking: the model keeps talking while your function runs, and an interruption doesn't cancel a call, so your app decides whether to finish the work or drop its result.
 
 | Model | Function calling |
 | --- | --- |
