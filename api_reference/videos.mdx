@@ -382,6 +382,15 @@ Each URL in the response is absolute and points at the job's regional host; use 
 - **Use case**: Server-side processing, archival pipelines, or backend streaming proxies when `urls` is absent or expired.
 - **Streaming in web apps**: Browser `<video>` tags cannot attach custom `Authorization` headers. Use a server-side proxy that verifies the user session and job ownership, then selects the output from the job's returned `unsigned_urls`. Check that the URL matches the job's configured OpenRouter origin before fetching it with your server's API key. Disable redirects and stream the video response to the browser without exposing the key.
 
+## Idempotent retries and recovering a lost job ID
+
+There is no endpoint to list video jobs (`GET /api/v1/videos` is not supported). To recover a job ID if your client crashes or times out before saving the submit response, send an optional `Idempotency-Key` header (1–255 characters) on `POST /api/v1/videos`:
+
+- **Receipt replay (24 hours)**: Retrying the exact same request with the same `Idempotency-Key` within 24 hours of acceptance returns the original `202` receipt (`id`, `generation_id`, `polling_url`) without creating or billing a second job. It returns the original receipt rather than current job status; poll `GET /api/v1/videos/{jobId}` with the recovered ID.
+- **Scope**: Keys are scoped to the authenticated organization, workspace, data region, API key, and creator. A rotated API key starts a new scope. Idempotent submission requires a non-HIPAA workspace.
+- **Conflicts and unresolved submits**: If the first submission is still in progress, a retry with the same key returns `409` for up to 15 minutes; if the outcome remains unresolved after that, retries return `503` for up to 24 hours after that 15-minute window ends. To stay protected, stop retrying 24 hours after the original submission: if that submission was accepted, its receipt replays only until 24 hours after acceptance, and a later retry with the same key can create a second job. Reusing the same key with a different valid request returns `422` (`idempotency_key_reused`).
+- **Webhooks and Activity**: Configuring a [webhook](#webhooks-and-signature-verification) (`callback_url` or a workspace default webhook) also delivers the job's `id`, `status`, and `unsigned_urls` when the job reaches a terminal state. If you submitted without an `Idempotency-Key` or webhook, you cannot look up an in-flight job through the API; once the job settles, its `gen-vid-...` generation ID appears in [Activity](https://openrouter.ai/activity).
+
 ## Request parameters
 
 `POST /api/v1/videos` accepts the following parameters:
@@ -460,6 +469,8 @@ When a model accepts an input type (its `input_modalities` and `supported_frame_
 | `audio_url` | Every model that accepts audio input | Only `heygen/heygen-video-1`, `heygen/heygen-avatar-6` and `heygen/heygen-avatar-6-turbo` |
 
 A URL that uses `http://`, or a video or audio data URL sent to any other model, fails with `400` and `Invalid reference URL: input_references[0].audio_url.url: Only HTTPS URLs are allowed` (the field path names the failing entry). If that model accepts the input type, upload the file to storage that serves it over HTTPS, such as a signed URL from your bucket, and pass that URL. URLs that point at localhost or private addresses are also rejected with `400`, with their own message such as `Private IP addresses are not allowed`.
+
+Some providers download the URL themselves and follow the host's `robots.txt`. On Meta Muse Video 2, a URL whose host disallows the download fails with `400` and `failed to download media at reference_videos[0]: the site's robots.txt does not allow this download`. Link directly to the file on storage that allows it, such as a signed URL from your bucket, rather than to a page on a site that blocks crawlers.
 
 ## Model discovery
 
@@ -633,7 +644,7 @@ Errors returned by an endpoint use the standard OpenRouter error body, `{"error"
 
 ### Errors from `POST /api/v1/videos`
 
-These errors are returned before the job is created, so no job ID is issued and you are not charged.
+Most of these errors are returned before the job is created, so no job ID is issued and you are not charged. Two cases can still leave a billable job running: a `503` returned after dispatch, when the outcome is unknown, and a `409` or `503` on an `Idempotency-Key` retry, which applies only to that retry while the original submission may still complete. In both cases, recover the job ID as described in [Idempotent retries](#idempotent-retries-and-recovering-a-lost-job-id) before submitting again with a new key.
 
 | Status | Cause | How to fix |
 | --- | --- | --- |
@@ -643,16 +654,19 @@ These errors are returned before the job is created, so no job ID is issued and 
 | `400` | `previous_job_id` isn't supported by the model, or the referenced job can't be continued. | Continue only completed jobs on a model that supports continuation. |
 | `400` | The model slug doesn't exist. | Check the slug against `GET /api/v1/videos/models`. |
 | `400` | Your account or key enforces [ZDR](#zero-data-retention-zdr-policy). Account-level enforcement can instead return `404` when it filters out every endpoint. | Turn off ZDR enforcement for video requests. |
+| `400` | `Idempotency-Key` is empty or longer than 255 characters, or the request body couldn't be fingerprinted for an idempotent submission. | Send a key of 1–255 characters with a valid JSON body. |
 | `401` | The API key is missing or invalid. | Send `Authorization: Bearer <OPENROUTER_API_KEY>`. |
 | `402` | Your balance, key limit, or [in-flight spending budget](/api_reference/limits#in-flight-spending-budget) doesn't cover the estimated cost of the job. Holds for your other running requests (across text, image, and video, in both the API and web UI) count toward this. | If the response has `Retry-After`, pending requests are using the budget: wait and retry. Otherwise add credits or raise the key's limit. |
 | `403` | Your workspace is HIPAA-enabled. The Videos API isn't available to HIPAA workspaces. | Use a workspace without HIPAA enabled. Changing the prompt or provider doesn't help. |
+| `403` | You sent `Idempotency-Key`, but the request couldn't be attributed to a non-HIPAA workspace (`Idempotent video submission requires a non-HIPAA workspace.`). | Use a key from a non-HIPAA workspace, or omit `Idempotency-Key`. |
 | `403` | A key or guardrail spending limit is reached, counting billed usage and holds for running jobs, even when the account has enough credits. | Raise the limit or wait for running jobs to settle. |
 | `403` | The model requires moderation on the selected provider and your prompt was flagged. The message lists the flagged categories and says no credits were charged. | Rewrite the prompt, or choose a model or provider that doesn't require moderation. |
 | `404` | The model exists but no endpoint is available for it (including when your data policies, such as ZDR, filter out every endpoint), or the `previous_job_id` job wasn't found or its video isn't one you can download. For a continuation, the original job's endpoint or BYOK credential may no longer be available. | Check your data policy and provider settings. For a continuation, restore access to the original endpoint and credential, or start a new job. |
-| `409` | The `previous_job_id` job hasn't finished yet, or it failed, was cancelled, or expired. | If the previous job is still running, wait for it to complete and retry. If it failed, was cancelled, or expired, it can never be continued: start a new job or continue a different completed job. |
-| `413` | The text in the request exceeds the moderation budget for the endpoint. | Shorten the prompt. |
+| `409` | The `previous_job_id` job hasn't finished yet, or it failed, was cancelled, or expired; or another submission with the same `Idempotency-Key` is still in progress (returned for up to 15 minutes). | For `previous_job_id`, wait if the previous job is still running, or start a new job if it failed, was cancelled, or expired. For an in-progress `Idempotency-Key`, wait briefly and retry with the same key and request body. |
+| `413` | The text in the request exceeds the moderation budget for the endpoint, or the request body exceeds the byte limit for an `Idempotency-Key` submission. | Shorten the prompt or reduce inline payload size. |
+| `422` | `Idempotency-Key` was already used with a different valid request (`metadata.reason: "idempotency_key_reused"`). | Use a new `Idempotency-Key` for a new request, or retry with the exact original request body. |
 | `429` | You hit a rate limit. | Honor `Retry-After` when present. Otherwise wait until `X-RateLimit-Reset` or retry with exponential backoff. |
-| `503` | Moderation is temporarily unavailable, or a spending hold was lost before dispatch. A provider `503` after dispatch can also leave the outcome unknown. | Retry when the message says moderation or the spending hold failed. For other `503`s, the job may have started: don't blindly resubmit, because a retry can create a second paid job. |
+| `503` | Moderation is temporarily unavailable, a spending hold was lost before dispatch, or an `Idempotency-Key` submission's outcome is unresolved after the 15-minute in-progress window. A provider `503` after dispatch without an `Idempotency-Key` can also leave the outcome unknown. | Retry with the same `Idempotency-Key` when you sent one, within 24 hours of the original submission (see [Idempotent retries](#idempotent-retries-and-recovering-a-lost-job-id)). An accepted job's receipt replays only until 24 hours after acceptance, so after that a retry with the same key can start a second paid job: check your webhook or [Activity](https://openrouter.ai/activity) before resubmitting. Also retry when the message says moderation or the spending hold failed. For other `503`s without an `Idempotency-Key`, the job may have started: don't blindly resubmit, because a retry can create a second paid job. |
 
 ### Errors from `GET /api/v1/videos/{jobId}` and `/content`
 
