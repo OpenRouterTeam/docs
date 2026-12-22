@@ -551,6 +551,7 @@ Set `task` to `edit` or `extend` and pass the source clip as one `video_url` ent
 - On xAI, both tasks reject `resolution`, `aspect_ratio`, `size`, `seed`, `generate_audio` and `frame_images`; the output keeps the source's aspect ratio and resolution (up to 720p).
 - Gemini Omni requires `duration` when it edits or extends an uploaded `video_url` source, the opposite of xAI's edit rule.
 - Models that support continuation also accept `previous_job_id` as the source instead of a `video_url`. On Gemini Omni, a continuation always extends the previous video, so it accepts only `task: "extend"` (or no `task`).
+- On Meta Muse Video 2 (`meta/muse-video-2`), each `video_url` input must run at 24 fps, with every frame on the 24 fps grid, and be 1280x720, 720x1280, 960x720, 720x960, 720x720 or 1680x720. All input videos together, including a `previous_job_id` source, may run at most 30 seconds. Other clips fail with a 400 that names the input; convert or resize them before you send them.
 - The older provider options that select the same operation, `task` for Gemini Omni and `reference_task_type` for Alibaba HappyWan, still work. A request whose `task` disagrees with them fails with a 400.
 
 ### Provider routing
