@@ -371,6 +371,8 @@ For `POST /api/v1/decisions`, declare [Decisions capabilities](#decisions-capabi
 
 </CodeGroup>
 
+To have `strict: true` tool calls routed to your endpoint, add `"strict_tool_schemas": { "type": "boolean" }` to the `text` output's `supported_parameters`. The declaration is a request: OpenRouter sends test requests with tool choice left on auto and turns the capability on only when 16 tool calls all return arguments that match the tool's JSON schema. Replies that answer in text without calling the tool are skipped, up to 160 requests per test run. The endpoint needs `tools` enabled first, and the first endpoint to pass for a model is reviewed by OpenRouter before it's turned on, unless it is the only endpoint serving that model variant.
+
 Each output modality entry carries:
 
 | Field | Required | Description |

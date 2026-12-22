@@ -203,6 +203,76 @@ Batch requests are typically billed at 50% of the model's standard per-token pri
 
 Before OpenRouter accepts a batch, it estimates the cost. If the estimate is more than your balance, the submit returns `402`. With a [provider key (BYOK)](/guides/overview/auth/byok), the provider bills you for inference and OpenRouter charges only the BYOK fee.
 
+### Save more with explicit prompt caching
+
+When every request in a batch starts with the same long text, such as a policy, a rubric, or a set of examples, mark that text for [prompt caching](/guides/best-practices/prompt-caching). Requests that read it from the cache pay the batch cache-read price for it instead of the batch input price.
+
+This example classifies support tickets against one shared policy. Save the policy as `support-policy.md`. It must meet the model's [minimum cacheable length](/guides/best-practices/prompt-caching#minimum-token-requirements), which is 512 tokens for Claude Sonnet 5.6.
+
+```python title="Python" lines
+import os
+from pathlib import Path
+
+import requests
+
+policy = Path("support-policy.md").read_text()
+tickets = {
+    "ticket-1": "I was charged twice this month.",
+    "ticket-2": "The export button returns a 500 error.",
+    "ticket-3": "How do I add a teammate?",
+}
+
+# Identical in every request, so the batch can reuse it from the cache.
+shared_prefix = {
+    "role": "system",
+    "content": [
+        {
+            "type": "text",
+            "text": policy,
+            "cache_control": {"type": "ephemeral", "ttl": "1h"},
+        }
+    ],
+}
+
+response = requests.post(
+    "https://openrouter.ai/api/v1/batches",
+    headers={"Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"},
+    json={
+        "endpoint": "/v1/chat/completions",
+        "model": "anthropic/claude-sonnet-5.6",
+        "requests": [
+            {
+                "custom_id": ticket_id,
+                "body": {
+                    "max_tokens": 500,
+                    "messages": [
+                        shared_prefix,
+                        {"role": "user", "content": f"Classify this ticket: {ticket}"},
+                    ],
+                },
+            }
+            for ticket_id, ticket in tickets.items()
+        ],
+    },
+)
+response.raise_for_status()
+print(response.json()["id"])
+```
+
+- **Put the shared text first.** Keep it identical in every request, and put the text that changes after the `cache_control` block.
+- **Check that caching worked.** In each result, `usage.prompt_tokens_details` reports `cache_write_tokens` for a request that wrote the cache and `cached_tokens` for a request that read it.
+- **Use the marker for your model.** This example uses Anthropic's `cache_control`. For OpenAI GPT-5.6 and newer, use [`prompt_cache_breakpoint`](/guides/best-practices/prompt-caching#explicit-prompt-caching).
+
+In one test, 1,000 requests to Claude Sonnet 5.5 shared a prefix of about 9,200 tokens and used the default 5-minute cache lifetime. One request wrote the cache and 999 read it:
+
+| How the requests run | Total cost, input and output |
+|----------------------|------------------------------|
+| Sync API, no caching | $19.89 |
+| Batch API, no caching | $9.94 |
+| Batch API with explicit caching | $1.21 |
+
+Your savings depend on the length of the shared prefix, the number of output tokens, and how many requests read the cache. Requests in a batch can run at the same time and in any order, so cache reads are not guaranteed. A cache write costs more than regular input, so don't mark text that only one request uses. See [Caching in the Batch API](/guides/best-practices/prompt-caching#caching-in-the-batch-api) for cache lifetimes and reuse across batches.
+
 ## Limitations
 
 | Not supported | What to do instead |
