@@ -74,6 +74,40 @@ You only need to look this up for the **By generation ID** flow. The log row and
 The ID is returned in the API response under the `id` field (e.g. `gen-3bhGk...`). You can also find it on the Logs page: click a row to open its detail panel, where it's listed as **Generation ID**.
 </Note>
 
+## Send product feedback by API
+
+Use the Chatroom or Logs page to report a problem with a specific generation. For feedback about OpenRouter itself, such as a bug, a feature request, or a docs issue, send a `POST` request to `/api/v1/feedback`:
+
+```bash
+curl https://openrouter.ai/api/v1/feedback \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "feature",
+    "impact": "worked_around",
+    "summary": "Filter models by release date",
+    "details": "I sort the full list by hand today."
+  }'
+```
+
+All four fields are required:
+
+- **`type`**: `bug`, `friction`, `feature`, `docs`, `praise`, or `other`
+- **`impact`**: `blocked`, `worked_around`, `friction`, or `none`
+- **`summary`**: up to 300 characters
+- **`details`**: up to 2,180 characters
+
+You don't need an API key. To link the report to your account, add an `Authorization: Bearer` header with a personal API key. A shared organization key doesn't identify you.
+
+You can send 4 requests per minute and 20 per day. The limits apply per user, organization, or anonymous IP address.
+
+If you retry a report, send the same `submission_id` (a UUID you generate) each time. A `200` response means we received the report, not that it passed review or was delivered.
+
+<Warning>
+Don't include secrets, credentials, personal data, or patient information. HIPAA workspaces can't use this endpoint.
+</Warning>
+
+For optional fields and error responses, see [Submit product feedback](/api/api-reference/feedback/submit-product-feedback) in the API reference.
+
 ## What happens after you submit
 
 Your feedback is reviewed by our team to help improve:
