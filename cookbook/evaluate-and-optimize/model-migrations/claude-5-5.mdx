@@ -16,9 +16,7 @@ nofollow: false
 icon: arrow-right-arrow-left
 models:
   - anthropic/claude-opus-5.5
-  - anthropic/claude-opus-latest
   - anthropic/claude-sonnet-5.5
-  - anthropic/claude-sonnet-latest
   - anthropic/claude-haiku-5.5
   - anthropic/claude-haiku-latest
 ---
@@ -30,7 +28,7 @@ This guide covers the three Claude 5.5 models.
 | | Claude Opus 5.5 | Claude Sonnet 5.5 | Claude Haiku 5.5 |
 | --- | --- | --- | --- |
 | OpenRouter slug | [`anthropic/claude-opus-5.5`](https://openrouter.ai/anthropic/claude-opus-5.5) | [`anthropic/claude-sonnet-5.5`](https://openrouter.ai/anthropic/claude-sonnet-5.5) | [`anthropic/claude-haiku-5.5`](https://openrouter.ai/anthropic/claude-haiku-5.5) |
-| Latest alias | `~anthropic/claude-opus-latest` | `~anthropic/claude-sonnet-latest` | `~anthropic/claude-haiku-latest` |
+| Rolling alias that targets 5.5 | — | — | `~anthropic/claude-haiku-latest` |
 | Migrating from | Claude Opus 5 | Claude Sonnet 5 | Claude Haiku 4.5 |
 | Thinking | Adaptive, always on | Adaptive, always on through Chat Completions | Adaptive by default, can be turned off |
 | Default effort | `medium` | `high` | `medium` |
@@ -56,7 +54,7 @@ On Opus 5, reasoning was on by default but could be disabled, or given a fixed b
 
 How this surfaces through OpenRouter
 
-- **Disabling reasoning fails at OpenRouter, not upstream.** The model is registered as mandatory-reasoning, so `reasoning: {"enabled": false}`, `reasoning: {"effort": "none"}`, and Messages API `thinking: {"type": "disabled"}` return a 400 (`Reasoning is mandatory for this endpoint and cannot be disabled.`) before the request is routed. The exception is the `~anthropic/claude-opus-latest` alias, where OpenRouter coerces a disable request to the lowest supported effort instead. The `/models` entry reports `reasoning.mandatory: true` so client UIs can hide the disable control (see [Reasoning Tokens](/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options)).
+- **Disabling reasoning fails at OpenRouter, not upstream.** The model is registered as mandatory-reasoning, so `reasoning: {"enabled": false}`, `reasoning: {"effort": "none"}`, and Messages API `thinking: {"type": "disabled"}` return a 400 (`Reasoning is mandatory for this endpoint and cannot be disabled.`) before the request is routed. The `/models` entry reports `reasoning.mandatory: true` so client UIs can hide the disable control (see [Reasoning Tokens](/guides/best-practices/reasoning-tokens#discovering-per-model-reasoning-options)).
 - **Budgets are not forwarded.** `reasoning.max_tokens` and `thinking.budget_tokens` are accepted by OpenRouter but the request goes upstream as adaptive thinking with no budget, the same as [Sonnet 5](/cookbook/evaluate-and-optimize/model-migrations/sonnet-5#adaptive-only-thinking). Remove them and set an effort instead.
 - **Effort maps straight through.** Chat Completions `reasoning.effort` and Messages API `output_config.effort` both become Anthropic's `output_config.effort`. Requests that set no effort are sent without one and run at Anthropic's default of `medium` (Opus 5's default was `high`), so a request that never set effort gets a different setting than it did on Opus 5.
 - **Reasoning text is summarized by default.** OpenRouter sends `display: "summarized"` unless you set otherwise. Set `thinking.display` to `"omitted"`, or `reasoning.exclude: true` on Chat Completions, if you do not want it.
@@ -128,7 +126,7 @@ How this surfaces through OpenRouter
 - **No reasoning setting means adaptive thinking at `high`.** OpenRouter sends `thinking: {"type": "adaptive", "display": "summarized"}` with no effort, so Anthropic's default of `high` applies.
 - **Effort maps straight through.** Chat Completions `reasoning.effort` (or `verbosity`) and Messages API `output_config.effort` become Anthropic's `output_config.effort`.
 - **Budgets are not forwarded.** `reasoning.max_tokens` and `thinking.budget_tokens` go upstream as adaptive thinking with no budget. Set an effort instead.
-- **Reasoning can't be disabled on Chat Completions.** Sonnet 5 accepted `reasoning: {"enabled": false}`. On Sonnet 5.5, OpenRouter returns a 400 (`Reasoning is mandatory for this endpoint and cannot be disabled.`) for `enabled: false` or `effort: "none"`. The exception is the `~anthropic/claude-sonnet-latest` alias, where OpenRouter runs adaptive thinking instead of returning the 400 (`effort: "none"` becomes `low`).
+- **Reasoning can't be disabled on Chat Completions.** Sonnet 5 accepted `reasoning: {"enabled": false}`. On Sonnet 5.5, OpenRouter returns a 400 (`Reasoning is mandatory for this endpoint and cannot be disabled.`) for `enabled: false` or `effort: "none"`.
 - **Reasoning text is summarized by default.** Anthropic's default for Sonnet 5.5 is empty thinking blocks (`display: "omitted"`). OpenRouter sends `display: "summarized"` instead, so you get a reasoning summary.
 
 ### Turn Off Up-Front Thinking with `between_tools`
@@ -269,7 +267,7 @@ These Messages API controls work on all three models through OpenRouter's [Messa
 
 **Opus 5 → Opus 5.5**
 
-1. Swap the slug to `anthropic/claude-opus-5.5`, or use `~anthropic/claude-opus-latest`.
+1. Swap the slug to `anthropic/claude-opus-5.5`.
 2. Remove any `reasoning: {"enabled": false}`, `reasoning.effort: "none"`, `thinking: {"type": "disabled"}`, or thinking budget. Set an effort instead, starting at `medium`, and re-tune rather than carrying over your Opus 5 effort.
 3. Raise `max_tokens` so thinking and the reply both fit, and parse responses by block type.
 4. Replace forced tool use with `{"type": "auto"}` plus prompt instructions, or structured outputs for JSON extraction. Add a check-and-retry when a tool call is required.
@@ -278,7 +276,7 @@ These Messages API controls work on all three models through OpenRouter's [Messa
 
 **Sonnet 5 → Sonnet 5.5**
 
-1. Swap the slug to `anthropic/claude-sonnet-5.5`, or use `~anthropic/claude-sonnet-latest`.
+1. Swap the slug to `anthropic/claude-sonnet-5.5`.
 2. Remove `reasoning: {"enabled": false}` and `effort: "none"`. To skip up-front thinking, use Messages API `thinking: {"type": "between_tools"}` at effort `high` or below.
 3. Replace forced `tool_choice` with `auto` plus strict tools and a prompt instruction.
 4. Read text between tool calls from reasoning output.
@@ -301,7 +299,7 @@ These Messages API controls work on all three models through OpenRouter's [Messa
 
 | Behavior | Opus 5 | Opus 5.5 |
 | --- | --- | --- |
-| `thinking: {"type": "disabled"}` / `reasoning.enabled: false` / `effort: "none"` | Allowed (at effort `high` or lower) | 400, reasoning is mandatory (lowest effort through `~anthropic/claude-opus-latest`) |
+| `thinking: {"type": "disabled"}` / `reasoning.enabled: false` / `effort: "none"` | Allowed (at effort `high` or lower) | 400, reasoning is mandatory |
 | `thinking.budget_tokens` / `reasoning.max_tokens` | Sets a thinking budget | Not forwarded (adaptive used), rejected upstream if sent directly |
 | Default effort when none is set | `high` | `medium` |
 | Forced `tool_choice` (`required`, named, `any`, `tool`) | Accepted | 400 upstream |
@@ -313,7 +311,7 @@ These Messages API controls work on all three models through OpenRouter's [Messa
 
 | Behavior | Sonnet 5 | Sonnet 5.5 |
 | --- | --- | --- |
-| `reasoning.enabled: false` / `effort: "none"` (Chat Completions) | Thinking off | 400, reasoning is mandatory (adaptive thinking through `~anthropic/claude-sonnet-latest`) |
+| `reasoning.enabled: false` / `effort: "none"` (Chat Completions) | Thinking off | 400, reasoning is mandatory |
 | `thinking: {"type": "disabled"}` (Messages API) | Thinking off | 400, use `between_tools` |
 | Forced `tool_choice` (`required`, named, `any`, `tool`) | Accepted | 400 upstream |
 | Text between tool calls | Text blocks | Longer notes arrive as thinking blocks |
