@@ -411,6 +411,8 @@ The 1-hour TTL is useful for longer sessions where you want to maintain cached c
 
 `cache_control` breakpoints work on Anthropic `:batch` endpoints the same way as on the sync API, but the requests inside a single batch may process concurrently and in any order — a cache written by one line is not guaranteed to be visible to other lines in the same batch. To get reliable cache hits, use `"ttl": "1h"` breakpoints on a shared prefix and reuse that prefix across successive batches (or warm the cache with a sync request first): the first batch pays the cache-write price and later batches read from the cache for as long as it stays warm.
 
+OpenAI [explicit prompt caching](#explicit-prompt-caching) also works on OpenAI `:batch` endpoints for GPT-5.6 and newer. Mark the shared prefix with `prompt_cache_breakpoint`, and set `prompt_cache_options.mode` to `"explicit"` if you want only marked blocks cached. The same ordering caveat applies. Use `"ttl": "12h"` for a prefix you reuse across batches, because the default minimum lifetime is 30 minutes.
+
 ### Examples
 
 #### Automatic caching (recommended for multi-turn conversations)
