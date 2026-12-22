@@ -447,6 +447,7 @@ Transcribe live audio with `elevenlabs/scribe-v2-realtime` or `elevenlabs/scribe
 - **Protocol:** ElevenLabs Scribe (native). Speech-to-text only.
 - **Configuration:** ElevenLabs query parameters such as `audio_format`, `language_code`, and `commit_strategy`. `keyterms`, `transcript_edit`, `token`, and `enable_logging` are refused, and `update_keyterms` frames end the session.
 - **Input and output:** audio in as `input_audio_chunk` frames, transcripts out.
+- **Concurrency:** Both Scribe models use the default limit of 50 [concurrent sessions per account](#limits).
 - **Keepalive:** no `openrouter.keepalive` events.
 - **Billing:** per session-hour from connect, including time with no audio.
 
@@ -681,10 +682,10 @@ These are the current alpha defaults:
 | --- | --- |
 | Session length | 30 minutes |
 | Idle timeout (no frames either way) | 5 minutes |
-| Concurrent sessions per account | 20 by default; 30 when opening a session on a qualifying model with an OpenRouter provider key |
+| Concurrent sessions per account | 50 by default; 100 when opening a session on a qualifying model with an OpenRouter provider key |
 | New connections per API key | 20 per minute |
 
-Qualifying models include both Scribe realtime models, Grok Voice, GPT-Live 1 (not 1.2), Gemini 3.8 Live, Gemini Live 1, Meta Muse Realtime Voice 1.0, and Qwen Audio 3.1 Realtime Plus and Flash. All open realtime sessions count toward the same account total, even across different models or API keys. The higher limit does not apply when you bring your own provider key. Separate model or provider limits can still apply.
+The 100-session limit applies to `google/gemini-3.8-live`, `google/gemini-live-1`, `inworld/inworld-stt-1`, `inworld/inworld-stt-1.5-realtime`, `inworld/inworld-tts-2-realtime`, `inworld/inworld-tts-2-flash-realtime`, `meta/muse-realtime-voice-1.0`, and `openai/gpt-live-1`. All open realtime sessions count toward the same account total, even across different models or API keys. The 100-session limit does not apply when you bring your own provider key. Separate model or provider limits can still apply.
 
 Workspace `rate_limit` guardrails and account RPM/RPD caps are enforced when a WebSocket connection opens. Each connection counts as one request against RPM and RPD limits; token-reporting models also report cumulative token usage during checkpoints and at session close against workspace TPM guardrails, closing an active session with `1008` (`rate_limited`) at its next checkpoint if its TPM budget is exhausted. Connections past a workspace guardrail or account cap fail with HTTP 429 before the WebSocket upgrades (workspace RPM admission is eventually consistent across edge locations when a location's cache is cold), and guardrail denials include a `Retry-After` header. Session-priced models that do not report tokens count toward applicable request limits (RPM and RPD), not token limits.
 

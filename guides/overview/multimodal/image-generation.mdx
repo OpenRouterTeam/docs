@@ -813,6 +813,47 @@ To place text rather than images, Recraft V3 (`recraft/recraft-v3`) accepts `tex
 }
 ```
 
+#### Multi-Turn Editing
+
+Some providers return encrypted edit state alongside a generated image in `data[].image_edit_details`. Passing that state back unchanged on a follow-up image-to-image request lets the provider continue editing the previous generation with full turn context (OpenAI gpt-image `encrypted_edit_state` and Gemini image `thoughtSignature`).
+
+Each entry in `image_edit_details` has the following shape:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `type` | string | Yes | Always `"image_edit.encrypted"` |
+| `format` | string | Yes | Provider state format: `"openai-images-v1"` (OpenAI gpt-image `encrypted_edit_state`) or `"google-gemini-v1"` (Gemini `thoughtSignature`) |
+| `data` | string | Yes | Opaque provider state; pass it back unchanged |
+| `id` | string | No | Provider identifier of the generation the state belongs to, when returned |
+
+On the follow-up edit request, send the previous response's `data[].image_edit_details` (at most 1 entry) as top-level `image_edit_details`, together with that generated image in `input_references`:
+
+```json lines
+{
+  "model": "openai/gpt-image-2.6-sunburst",
+  "prompt": "change the hat to a red beanie",
+  "input_references": [
+    {
+      "type": "image_url",
+      "image_url": {
+        "url": "https://storage.googleapis.com/openrouter-generated-media-us/v1/..."
+      }
+    }
+  ],
+  "image_edit_details": [
+    {
+      "type": "image_edit.encrypted",
+      "format": "openai-images-v1",
+      "data": "gAAAAABo...",
+      "id": "6e9cd392-c86f-4fa9-92b4-b415e67cdb2a"
+    }
+  ]
+}
+```
+
+- **Provider isolation:** OpenRouter forwards an `image_edit_details` entry only to the provider named by its `format` and ignores entries in another provider's format.
+- **Gemini reference ordering:** When continuing an edit with a `google-gemini-v1` entry, put the generated image that owns `image_edit_details` first in `input_references`.
+
 ### Provider Routing
 
 When a model has multiple providers and you don't set a `provider` object, OpenRouter's default routing picks one for each request. It ranks each provider by the expected cost of one image request, end-to-end generation time, and reliability, and sends most requests to the top-performing endpoints. If a provider fails, OpenRouter retries the request on the next-best endpoint. See [Image generation models](/guides/routing/provider-selection#image-generation-models) for how each input is measured.
@@ -1291,6 +1332,7 @@ Paid Image API requests are subject to your account credit balance, per-key cred
 | `response_format` | string | No | `url` returns a signed [download URL](#response-format) that expires after 24 hours (recommended); `b64_json` (default when omitted) returns inline base64 bytes |
 | `stream` | boolean | No | Stream partial images via SSE |
 | `input_references` | array | No | Reference images for image-to-image generation |
+| `image_edit_details` | array | No | Encrypted provider edit state from a previous response (`data[].image_edit_details`, max 1 entry), passed back unchanged with that image in `input_references` to continue editing it. Forwarded only to the provider matching `format` (`openai-images-v1` or `google-gemini-v1`); for Gemini, put that image first in `input_references`. See [Multi-Turn Editing](#multi-turn-editing). |
 | `user` | string | No | Stable identifier for your end-user; folded into a hashed upstream identity and never sent raw (see [User Tracking](/cookbook/administration/user-tracking)) |
 | `session_id` | string | No | Unique identifier (max 256 characters) for grouping related requests in Broadcast and private logging; never sent to the provider. Overrides the `x-session-id` header if both are set. |
 | `trace` | object | No | Observability and tracing metadata forwarded to configured Broadcast destinations. Named fields (`trace_id`, `trace_name`, `span_name`, `generation_name`, `parent_span_id`) are optional strings; custom keys may hold other JSON value types |
