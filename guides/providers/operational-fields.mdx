@@ -124,11 +124,41 @@ The `service_tier` field in your feed is separate from the `service_tier` reques
 
 ## Batch endpoints
 
-If you serve a model through a batch API, declare its batch endpoint with a second document that repeats the standard document's `id` and sets `"variant": "batch"`. The batch document is a full, independent endpoint declaration: its own pricing, input and output modalities, supported input sources (for example whether image URLs are accepted), context and output limits, streaming, supported parameters, capacity, and the other fields on this page. Nothing is inherited from the standard document, so declare only what your batch API supports.
+To serve a model on the [Batch API](/guides/features/batch-api), enable batch integration with OpenRouter and publish a second document with the same `id` and `"variant": "batch"`. Nothing inherits from the standard document, and the two documents never overwrite each other.
 
-Once OpenRouter has enabled batch integration for your provider, publishing a batch document alongside the model's standard document automatically stages a hidden batch endpoint and runs automated baseline tests as a batch job (up to 6 hours per attempt, max 3 attempts). The batch endpoint unhides automatically once baseline tests pass and the model's standard endpoint is public and visible. Note that publishing a new batch document with `is_ready: false` still submits the initial baseline batch job and only prevents automatic unhide. If batch integration is not yet enabled for your provider, contact us to enable it first.
+### Enable batch integration
 
-The example below publishes a standard and a batch document for Kimi K3. The batch numbers are illustrative.
+Before OpenRouter stages batch endpoints from your feed, contact us with:
+
+- Your batch API docs and per-batch request limits
+- A test API key
+- Sample success and error responses
+
+Until OpenRouter enables batch for your provider, batch documents in your feed have no effect.
+
+Your batch integration follows these defaults:
+
+| Area | Requirement or behavior |
+| --- | --- |
+| API format | Provide OpenAI-style `/v1/files` and `/v1/batches` with JSONL, or an Anthropic-style inline `/v1/messages/batches` API, using the API key you issue us. |
+| Status and results | OpenRouter polls by batch ID, tracks in-progress states (`validating`, `in_progress`, `finalizing`, `cancelling`) until a terminal state (`completed`, `failed`, `expired`, `cancelled`), and downloads results when the job finishes. See [Batch status](/guides/features/batch-api#batch-status). Webhooks, cancel, and delete endpoints are optional. |
+| Request conversion | Support chat completions for OpenAI-style batches, or native Messages for Anthropic-style batches. OpenRouter converts customer batch requests to your API format for you. |
+| Size limits | OpenRouter accepts up to 200 MB per batch and enforces your per-batch request limit. Batches over your limit route to another eligible provider that can serve that size, so higher limits let you serve larger batches. |
+| Full queue | If your queue is full, return HTTP `429` before creating a batch. A clean `429` is not penalized and does not count against endpoint health. Avoid timeouts and `5xx` errors so OpenRouter can route elsewhere or fail fast. |
+| Failed requests | If one request fails in an otherwise successful batch, mark the batch completed and return an error row with `custom_id`, a status code, and a message. |
+| Expiration | The customer window, typically 24 hours, starts when OpenRouter accepts the batch. Keep finished results available after expiry when possible. An expired batch with no results returns nothing and earns no payout. |
+| Routing and privacy | Batch health, routing, and data policy are separate from real-time endpoints. Batch does not affect real-time Zero Data Retention status, and your GPUs do not need to be in the US. |
+| Pricing | A discount, typically 50% off standard, is strongly recommended because batch traffic is price sensitive. OpenRouter pays for each request that succeeds by token usage, or per image for per-image models, at your batch price. |
+
+### Publish a batch document
+
+Declare only the pricing, modalities, input sources, limits, parameters, capacity, and operational fields that your batch API supports. OpenRouter drops documents that break these rules and reports them in the **Schema validator** tab of your provider dashboard:
+
+- Publish a paid, default-tier standard document with the same `id`. OpenRouter drops a batch document paired only with a free or tiered document.
+- Do not combine `"variant": "batch"` with `is_free: true` or `service_tier`.
+- Publish one batch document per `id`. Omit `variant` for the standard endpoint.
+
+This example publishes a standard document and a batch document for Kimi K3 with illustrative batch values:
 
 ```json lines
 {
@@ -187,28 +217,23 @@ The example below publishes a standard and a batch document for Kimi K3. The bat
 }
 ```
 
-What the batch document declares differently:
+In this example, the batch document sets:
 
-- Text-only input: it declares no image modality, so OpenRouter turns off image input on the batch endpoint while the standard endpoint keeps accepting image URLs. Like any input-source change on an existing endpoint, this waits for review.
-- A 262,144-token context, a 65,536-token output limit, and `streaming: false`. OpenRouter does not apply `streaming` from your feed yet, and batch results are never streamed.
-- Its own supported parameters (`max_tokens` up to 65,536, and `tools`) and its own prompt and completion prices. Only plain sampling parameters apply from your feed: `tools` and the other capability-tested parameters stay off until OpenRouter's tests pass on the batch endpoint. You can start those tests yourself from the endpoint's capabilities in the provider dashboard. They run as one batch job sent to your batch API, so the result can take up to 6 hours, and they are limited to one run at a time per endpoint, 3 runs per endpoint and 20 per provider in any 24 hours.
+- **Text-only input.** Omitting `image` turns off image input on the batch endpoint while keeping image URLs on the standard endpoint. Input-source changes on existing endpoints wait for review.
+- **Separate limits and streaming.** The batch endpoint sets a 262,144-token context, a 65,536-token output limit, and `streaming: false`. OpenRouter does not apply `streaming` from your feed yet, and batch results never stream.
+- **Separate prices and parameters.** Only plain sampling parameters apply from your feed. Capability-tested parameters such as `tools` stay off until capability tests pass on the batch endpoint.
 
-Rules:
+### Test, sync, and hide endpoints
 
-- A batch document needs a standard document for the same `id`: the default-tier, paid one. A batch document beside only a free or tiered document is dropped.
-- A document cannot combine `"variant": "batch"` with `is_free: true` or with `service_tier`. Batch is its own variant, not a service tier.
-- Publish one batch document per `id`. An omitted `variant` means the standard endpoint.
-- A document that breaks these rules is invalid and dropped. The **Schema validator** tab of your provider dashboard reports it.
+- **Baseline tests.** Publishing a batch document alongside a standard document for the same `id`, tier, and data region stages a hidden batch endpoint and runs baseline tests as one batch job, up to 6 hours per attempt and 3 attempts max. The endpoint unhides automatically once baseline tests pass and the standard endpoint is public and visible.
+- **Capability tests.** Start capability tests from the endpoint's capabilities in your provider dashboard. Each run is one batch job taking up to 6 hours, capped at 1 active run per endpoint, 3 per endpoint per 24 hours, and 20 per provider per 24 hours.
+- **Pre-launch testing.** To hide only the batch endpoint, set `is_ready: false`. On a newly staged endpoint, this still submits the initial baseline job and blocks automatic unhiding only. Hidden endpoints cannot accept your own test batches, so contact us for private organization access to test before launch.
+- **Regular sync.** Prices and metadata refresh on each feed sync under the same review rules as standard endpoints. See [Field reference and compatibility](/guides/providers/schema-reference#field-reference-and-compatibility). If your feed has never published a batch document for an `id`, OpenRouter leaves that batch endpoint unchanged.
+- **Removal.** Once your feed updates a batch endpoint, removing its batch document from a valid feed hides it. A feed that fails to load never hides anything.
 
-Behavior:
+### Price batch in the legacy format
 
-- If batch integration is enabled for your provider, publishing a batch document alongside a standard document for the same model `id`, tier, and data region stages a hidden batch endpoint and runs automated baseline tests (up to 6 hours per attempt, max 3 attempts). It unhides automatically once baseline tests pass and the standard endpoint is public and visible. If batch integration is not enabled for your provider, a batch document changes nothing until OpenRouter enables it.
-- Prices and metadata from the batch document refresh with the regular feed sync, under the same review rules as the standard endpoint (see [Field reference and compatibility](/guides/providers/schema-reference#field-reference-and-compatibility)). The standard document never changes the batch endpoint, and the batch document never changes the standard endpoint.
-- If your feed has never published a batch document for an `id`, OpenRouter does not change that model's batch endpoint.
-- `is_ready: false` on the batch document hides only the batch endpoint (for a newly staged batch endpoint, it prevents automatic unhide but still submits the initial baseline batch job).
-- Once your feed has updated a batch endpoint, removing its batch document from an otherwise valid feed hides that batch endpoint. A feed that fails to load never hides anything.
-
-If you serve the [legacy OpenAI-compatible format](/guides/providers/integration-legacy), you can add an optional `batch` object inside `pricing` with `prompt`, `completion`, and `input_cache_read`. It prices the batch endpoint only: it never changes the batch endpoint's other fields, and `is_ready` never hides it. Once your feed has priced a batch endpoint, removing `pricing.batch` from an otherwise valid feed hides that endpoint, as removing a batch document does. If no model in your feed carries `pricing.batch` anymore, OpenRouter no longer hides batch endpoints that only your batch pricing ever updated, though one that a batch document updated before still follows the removal rule above; set `is_ready: false` on a current-format batch document to hide one on purpose. To declare different capabilities for the batch endpoint, publish current-format documents instead.
+If you use the [legacy OpenAI-compatible format](/guides/providers/integration-legacy), add an optional `batch` object inside `pricing` with `prompt`, `completion`, and `input_cache_read`:
 
 ```json lines
 {
@@ -221,6 +246,11 @@ If you serve the [legacy OpenAI-compatible format](/guides/providers/integration
   }
 }
 ```
+
+- `pricing.batch` updates batch pricing only. It leaves other fields unchanged, and `is_ready` never hides the endpoint.
+- To declare different batch capabilities, switch to current-format documents.
+- Once your feed prices a batch endpoint, removing `pricing.batch` from a valid feed hides it.
+- If no model in your feed carries `pricing.batch`, OpenRouter stops hiding endpoints that only `pricing.batch` updated. Endpoints previously updated by a current-format batch document still follow the removal rule above. To hide one on purpose, set `is_ready: false` on a current-format batch document.
 
 ## Discounts with `discount_to_user`
 
