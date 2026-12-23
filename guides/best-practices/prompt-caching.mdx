@@ -128,6 +128,8 @@ The key fields are:
 
 A cancelled stream usually does not get the cache discount. Most providers report cached tokens only at the end of the stream. OpenRouter stops the upstream stream as soon as the client cancels, so you are not billed for output you never receive, and the provider's final usage never arrives. Without the provider's cache counts, OpenRouter bills the prompt at the uncached input rate, since that is the best estimate available.
 
+Most Gemini models are an exception. Google keeps generating after you cancel, so OpenRouter waits up to 10 seconds in the background for Google's cached token count. If the count arrives and Google's stream does not end in an error or a safety block, those tokens are billed at the cache read rate. You are still billed only for output generated before you cancelled.
+
 ## OpenAI
 
 Caching price changes:
