@@ -751,6 +751,15 @@ The [schema field reference](/guides/providers/schema-reference) covers:
 
 For OpenRouter to use the provider we must be able to pay for inference automatically. This can be done via auto top up or invoicing.
 
+#### Invoicing and reconciliation
+
+OpenRouter reconciles what it owes you from the usage it records for each request, at your listed prices:
+
+- **Discounts come off your side too.** When an endpoint has a `discount_to_user`, the discount that lowers the user's price lowers what OpenRouter pays you for that discounted usage by the same fraction, so the promo is funded by you. For example, at `0.2`, $1.00 of token usage at your listed prices is priced to the user at $0.80 and reconciled at $0.80. See [Running a promo](/guides/providers/operational-fields#running-a-promo).
+- **BYOK usage is billed by you directly.** When a user brings their own key for your service, you bill their account for the usage, OpenRouter doesn't pay you for it, and the discount doesn't apply.
+
+Invoice timing and payment terms are set in your agreement with OpenRouter. Contact your OpenRouter representative to confirm them.
+
 ### 10. Uptime monitoring and traffic routing
 
 OpenRouter automatically monitors provider reliability and adjusts traffic routing based on uptime metrics. Your endpoint's uptime is calculated as: **successful requests ÷ total requests** (excluding user errors).
