@@ -117,7 +117,7 @@ Each model carries its inputs and its speech output parameters, merged across ev
 {
   "id": "elevenlabs/eleven-v3",
   "name": "ElevenLabs: Eleven v3",
-  "input_modalities": [{ "type": "text" }],
+  "input_modalities": [{ "type": "text", "max_characters": 5000 }],
   "output_modalities": [
     {
       "type": "speech",
@@ -131,7 +131,7 @@ Each model carries its inputs and its speech output parameters, merged across ev
     {
       "provider_name": "ElevenLabs",
       "provider_slug": "elevenlabs",
-      "input_modalities": [{ "type": "text" }],
+      "input_modalities": [{ "type": "text", "max_characters": 5000 }],
       "output_modalities": [{ "type": "speech", "supported_parameters": { "...": "..." } }]
     }
   ]
@@ -145,6 +145,8 @@ Each model carries its inputs and its speech output parameters, merged across ev
 | `speed` | Published playback speed range. When `speed` is missing, no range is published, which doesn't always mean the model ignores `speed`. |
 | `instructions` | Present when the model accepts free-text delivery instructions. |
 | `languages` | Sibling of `supported_parameters`: BCP 47 tags of the languages the provider documents, for example `["en", "hi", "pt-BR"]`. On the model, the union of its endpoints' lists; missing when any endpoint lists none. It isn't a request field: each model picks the language from the text, the voice, or a provider option. |
+
+The `text` entry in `input_modalities` carries `max_characters` when the provider has a confirmed limit on `input` length. A longer request isn't sent to that provider: OpenRouter tries another provider for the model, or returns a 400 when none accepts the length. ElevenLabs accepts up to 10% more than the limit it states, so OpenRouter sends that much too. On the model, `max_characters` is the highest endpoint limit, and it is missing when any endpoint publishes none. A missing value doesn't mean the input is unlimited: some models limit tokens instead.
 
 Endpoint values can be narrower than the model's merged values, and `endpoints` shows what each provider supports. To limit a request to providers that support your voice and format, set `provider.only` or exclude others with `provider.ignore`. `provider.order` only sets a preference, so fallback can still route to another provider.
 
