@@ -789,6 +789,7 @@ Deleting a batch does not refund it. Billing, generation, and audit records stay
 A batch runs on one provider. By default, OpenRouter picks the cheapest batch provider that your account settings allow.
 
 - **Fallback:** If the chosen provider is at capacity or OpenRouter verifies it could not connect, OpenRouter tries the next cheapest eligible provider within the fallback price cap. This applies to batches using OpenRouter-managed credentials when the request allows fallback and no earlier attempt might have created the batch. OpenRouter skips a provider whose `custom_id` rules the batch doesn't meet. You pay the price of the provider that runs the batch.
+- **Request limits:** Each provider limits the number of requests in a batch. If you send the requests in the body and the batch is over the limit of the chosen provider, OpenRouter moves the whole batch to the next cheapest eligible provider that accepts it. The fallback rules and price cap also apply to this move. The `202` response shows the new provider. If no eligible provider accepts the whole batch, OpenRouter returns `413`. Split the batch and submit it again. OpenRouter does not count the requests in an uploaded input file at submit, so it does not move that batch for its size.
 - **Long prompts:** If a model's price rises above a prompt-size threshold, each request over it is billed at the higher rate for all of its tokens. The upfront cost estimate doesn't include that increase.
 - **Pinning:** Set `provider` at the top level of the batch, next to `model`. A batch with a request `body` that sets `provider` or `preset` is rejected; set `provider` at the batch top level instead. Batch doesn't resolve presets, so `preset` and model references such as `<model>@preset/<slug>` are rejected too.
 - **BYOK:** OpenRouter uses your enabled [BYOK](#byok) key before platform providers.
@@ -796,7 +797,7 @@ A batch runs on one provider. By default, OpenRouter picks the cheapest batch pr
 | Option | Batch | What it does |
 |--------|-------|--------------|
 | `provider.only` | Supported | Use only these [provider slugs](/guides/routing/provider-selection), for example `["google-vertex"]`. |
-| `provider.allow_fallbacks` | Supported | Set to `false` to keep the batch on the provider chosen at submit. If that provider is unreachable, has no capacity, or cannot accept the batch's images or files, the batch fails. |
+| `provider.allow_fallbacks` | Supported | Set to `false` to keep the batch on the provider chosen at submit. If that provider is unreachable, has no capacity, or cannot accept the batch's images or files, the batch fails. If the requests in the body are over the request limit of that provider, OpenRouter returns `413`. |
 | `provider.order` | Rejected | Put the provider you want in `only`. |
 | `provider.sort` | Rejected | Batch always routes by price. |
 | Other sync preferences | Rejected | Remove them. |
