@@ -399,8 +399,10 @@ There is no endpoint to list video jobs (`GET /api/v1/videos` is not supported).
 | --- | --- | --- | --- |
 | `model` | string | Yes | Model slug (e.g. `google/veo-3.1`, `bytedance/seedance-2.0`, `minimax/hailuo-3`). |
 | `prompt` | string | Conditional | Description of the scene and motion. Required unless the selected model supports video generation from image inputs alone. |
+| `task` | string | No | What the request does: `generate` makes a new video and treats `video_url` inputs as references, `edit` transforms a source video passed as a `video_url` input reference, and `extend` continues a video (or `previous_job_id`), with `duration` setting the length of the added segment. Omit `task` to keep each model's default behavior. Only models that list the value in `supported_tasks` accept `edit` or `extend`. |
 | `duration` | integer | No | Length of the generated video in seconds (e.g., `4`, `6`, `8`). Must be one of the model's `supported_durations`. |
 | `resolution` | string | No | Resolution tier (e.g., `480p`, `720p`, `1080p`, `1K`, `2K`, `4K`). Must match the model's `supported_resolutions`. If you omit both `resolution` and `size`, the provider renders and bills at its default resolution, published as `default_resolution` on the Video Models endpoint, which can be higher than the cheapest tier shown as the model's starting price. An explicit `size` sets the resolution instead. |
+| `quality` | string | No | Rendering quality tier (`low` or `high`) for models that expose speed-versus-quality modes (for example, `black-forest-labs/flux-3-1-video`). Only accepted by models that advertise `supported_qualities`. |
 | `aspect_ratio` | string | No | Aspect ratio (e.g., `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `21:9`). Must match the model's `supported_aspect_ratios`. |
 | `size` | string | No | Exact pixel dimensions in `WIDTHxHEIGHT` format (e.g., `1280x720`). Interchangeable with `resolution` + `aspect_ratio`. |
 | `frame_images` | array | No | First and last frame images for image-to-video generation. Each item specifies `frame_type: "first_frame"` or `"last_frame"`. |
@@ -571,8 +573,10 @@ Use the model's entry in `GET /api/v1/videos/models` to choose parameter values 
 
 | Request parameter | Model field | Rule |
 | --- | --- | --- |
+| `task` | `supported_tasks` | Must be one of the listed values (`generate`, `edit`, `extend`). When `supported_tasks` is `null`, only `generate` is accepted; sending `edit` or `extend` returns `400`. |
 | `duration` | `supported_durations` | Must be one of the listed values. |
 | `resolution` | `supported_resolutions`, `default_resolution` | Must be one of the listed values. When you omit both `resolution` and `size`, the request uses `default_resolution` (omitted when the model doesn't publish one); an explicit `size` sets the resolution instead. Pass `resolution` explicitly to control the price tier. |
+| `quality` | `supported_qualities` | Must be one of the listed values (`low`, `high`). Sending `quality` to a model whose `supported_qualities` is `null` returns `400`. |
 | `aspect_ratio` | `supported_aspect_ratios` | Must be one of the listed values. |
 | `size` | `supported_sizes` | Must be one of the listed `WIDTHxHEIGHT` values. |
 | `frame_images[].frame_type` | `supported_frame_images` | Each frame type must be listed. Omit `frame_images` when the field is `null`. |
@@ -581,7 +585,7 @@ Use the model's entry in `GET /api/v1/videos/models` to choose parameter values 
 | `seed` | `seed` | Send only when the field is `true`. |
 | `provider.options.<provider>` | `allowed_passthrough_parameters` | Only listed keys are forwarded. See [provider-specific video options](/cookbook/video-generation/provider-specific-video-options). |
 
-A `null` field means the model does not advertise a list, so OpenRouter does not restrict that parameter, and the provider can still reject unsupported values. `upscale_factor` and `creativity` are stricter: sending either returns `400` unless an eligible endpoint advertises support. Another exception is `duration: -1` (automatic duration): it needs explicit endpoint support and can return `400` even when `supported_durations` is `null`. `previous_job_id` works only on models whose provider supports continuing a job, and the referenced job must be a completed job from your account.
+A `null` field means the model does not advertise a list, so OpenRouter does not restrict that parameter, and the provider can still reject unsupported values. `quality`, `upscale_factor`, and `creativity` are stricter: sending any of them returns `400` unless an eligible endpoint advertises support. Similarly, a `null` `supported_tasks` accepts only `generate`, and `duration: -1` (automatic duration) needs explicit endpoint support and can return `400` even when `supported_durations` is `null`. `previous_job_id` works only on models whose provider supports continuing a job, and the referenced job must be a completed job from your account.
 
 To list what every model supports:
 

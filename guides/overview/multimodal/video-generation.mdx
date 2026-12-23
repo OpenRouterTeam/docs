@@ -158,6 +158,7 @@ The response returns a `data` array where each model includes:
 | `created` | Model creation timestamp in Unix seconds |
 | `supported_durations` | List of supported output durations in seconds |
 | `supported_resolutions` | List of supported output resolutions (e.g., `720p`, `1080p`) |
+| `supported_qualities` | List of supported rendering quality tiers (`low`, `high`), or `null` if the model does not expose a quality tier |
 | `supported_aspect_ratios` | List of supported aspect ratios (e.g., `16:9`, `9:16`) |
 | `supported_sizes` | List of supported pixel dimensions (e.g., `1280x720`) |
 | `supported_frame_images` | Frame positions advertised for `frame_images` (`first_frame`, `last_frame`), or `null` if none are advertised |
@@ -170,7 +171,7 @@ The response returns a `data` array where each model includes:
 | `allowed_passthrough_parameters` | Provider-specific parameters that can be passed through via the `provider` option |
 | `required_input_modalities` | Baseline input modalities required by the model (e.g., `["text", "image"]` for `tbc/mischief-1`, `["video"]` for `runway/aleph-2`, `["image", "audio"]` for `heygen/avatar-iv` unless a text script + `provider.options.heygen.voice_id` is supplied), or `[]` if none are declared |
 | `input_modalities` | Optional typed Models V2 input descriptors (`text`, `image` with `supported_inputs.role` values sent as `frame_images[].frame_type`, `video`, `audio`) |
-| `output_modalities` | Optional typed Models V2 `video` output descriptor with request-keyed `supported_parameters` (`task`, `resolution`, `aspect_ratio`, `size`, `duration`, `creativity`, `upscale_factor`, `generate_audio`, `seed`) |
+| `output_modalities` | Optional typed Models V2 `video` output descriptor with request-keyed `supported_parameters` (`task`, `resolution`, `quality`, `aspect_ratio`, `size`, `duration`, `creativity`, `upscale_factor`, `generate_audio`, `seed`) |
 
 The catalog reports current capabilities and prices from one selected provider endpoint per model variant. If you explicitly route to a different provider, its capabilities and prices may differ. The example above shows the response format, not a fixed price or capability guarantee.
 
@@ -448,6 +449,7 @@ Send this JSON body to `POST /api/v1/videos`, replacing the example URL with you
 | `task` | string | No | What the request does: `generate` makes a new video and treats video inputs as references, `edit` transforms a source video, `extend` continues one. Omit it to keep each model's earlier behavior: Gemini Omni, for example, treats a lone `video_url` as the source to edit. See [Editing and Extending Videos](#editing-and-extending-videos) |
 | `duration` | integer | No | Duration of the generated video in seconds. With `task: "extend"`, the length of the added segment |
 | `resolution` | string | No | Resolution of the output video (e.g., `720p`, `1080p`) |
+| `quality` | string | No | Rendering quality tier (`low` or `high`) for models that advertise `supported_qualities` (e.g., `black-forest-labs/flux-3-1-video`). Returns `400` on models that do not advertise `supported_qualities` |
 | `aspect_ratio` | string | No | Aspect ratio of the output video (e.g., `16:9`, `9:16`, `3:2`) |
 | `size` | string | No | Exact pixel dimensions in `WIDTHxHEIGHT` format (e.g., `1280x720`). Interchangeable with `resolution` + `aspect_ratio` |
 | `frame_images` | array | No | Images for first/last frames (image-to-video). Each `url` is a public `https://` URL or a base64 data URL |
