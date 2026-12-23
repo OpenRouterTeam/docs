@@ -24,7 +24,9 @@ Before you start, you need:
 
 - An [OpenRouter API key](https://openrouter.ai/settings/keys).
 - Credits for the estimated cost. OpenRouter checks the estimate against your balance before it accepts the batch. Batches on your own provider key (BYOK) and invoiced accounts skip this check.
-- A model from the [batch models list](https://openrouter.ai/models?variant=batch). Use its normal slug, for example `anthropic/claude-haiku-5.5`. A model with no batch variant returns `400`.
+- A model from the [batch models list](https://openrouter.ai/models?variant=batch). Use its normal slug, for example `anthropic/claude-haiku-5.5`. A model with no batch variant returns `400`. Some models require your own provider key and return `404` without one.
+
+Batch does not support Zero Data Retention or regional hostnames.
 
 ---
 
@@ -33,6 +35,8 @@ Before you start, you need:
 A batch has one model, one endpoint, and a list of requests. Each request `body` is the same body you send to the sync endpoint.
 
 For text generation, the cost estimate uses the output limit for the request format: `max_completion_tokens` (or the older `max_tokens`) for Chat Completions, `max_output_tokens` for Responses, and `max_tokens` for Messages, clamped to the selected endpoint's `max_completion_tokens` when known. If you omit an optional output limit, the estimate uses 1,024 completion tokens per request. For image generation, the estimate includes prompt tokens and reserves output cost for every requested image (`n`, default 1) using the selected provider's image pricing.
+
+If every request starts with the same long text, [mark it for prompt caching](/guides/features/batch-api#save-more-with-explicit-prompt-caching) to lower the cost. Cache hits are not guaranteed.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -506,15 +510,18 @@ Batches are listed newest first. Every API key in a workspace sees the same batc
 
 ## Read the results
 
-When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. A `cancelled` batch can also have `results`. See [Cancel the batch](#cancel-the-batch). For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
+When the status is `completed`, `GET /api/v1/batches/{id}` includes `results` inline with one entry per request. A `cancelled` batch can also have `results`. See [Cancel the batch](#cancel-the-batch). An `expired` OpenAI batch can also have `results`. You pay the batch price for the requests that finished, and requests that did not run have an `error`.
+
+For large outputs or batches submitted with a caller-owned `input` file or table, [paginate results](#paginating-large-batch-results) with `GET /api/v1/batches/{id}/results` instead of downloading the full inline array. Each entry has either a `response` or an `error`. Results are not in input order, so match them on `custom_id`.
 
 For smaller inline batches, read `batch.results` directly from `GET /api/v1/batches/{id}`:
 
 ```typescript title="Read the results" lines
 const batch = await waitForBatch(batchId);
-// A cancelled batch has results when the provider kept the requests that finished.
+// A cancelled or expired OpenAI batch can have results for finished requests.
 const isReadable =
-  batch.status === 'completed' || (batch.status === 'cancelled' && batch.results !== null);
+  batch.status === 'completed' ||
+  (['cancelled', 'expired'].includes(batch.status) && batch.results !== null);
 if (!isReadable) {
   throw new Error(batch.error?.message ?? `Batch ended as ${batch.status}`);
 }
@@ -541,7 +548,7 @@ for (const result of batch.results) {
   }
   save(result.custom_id, text);
 }
-// A cancelled batch can have no entry for a request. Retry those too.
+// A cancelled or expired batch can have no entry for a request. Retry those too.
 const returned = new Set(batch.results.map((result: { custom_id: string }) => result.custom_id));
 for (const review of reviews) {
   if (!returned.has(review.id)) retry.push(review.id);
@@ -862,15 +869,12 @@ Set `endpoint` to choose the request shape for every `body` in the batch. To mix
 ```json title="Embeddings" lines
 {
   "endpoint": "/v1/embeddings",
-  "model": "openai/text-embedding-3-small",
+  "model": "google/gemini-embedding-2",
   "requests": [
     {
       "custom_id": "emb-1",
       "body": {
-        "input": [
-          "The quick brown fox jumped over the lazy dog.",
-          "Pack my box with five dozen liquor jugs."
-        ]
+        "input": "The quick brown fox jumped over the lazy dog."
       }
     }
   ]
@@ -879,25 +883,24 @@ Set `endpoint` to choose the request shape for every `body` in the batch. To mix
 
 </CodeGroup>
 
-For embeddings, `input` is a string, an array of strings, a token array, or an array of token arrays. Multimodal input, `input_type`, and `provider` are not supported on embeddings batches.
+For embeddings, `input` is a string, an array of strings, a token array, or an array of token arrays. Google Vertex embeddings accept one string per request and do not support multi-string arrays, token arrays, or `encoding_format: "base64"`. Multimodal input, `input_type`, and `provider` are not supported on embeddings batches.
 
-Each result `body` is a standard embeddings response, with one embedding per input string, ordered by `index`:
+Each result `body` is a standard embeddings response, with one embedding per input string, ordered by `index`. The example below shows the response shape with shortened illustrative values:
 
-```json title="Embeddings result" lines
+```json title="Embeddings result (illustrative)" lines
 {
-  "id": "batch_req_emb_1",
+  "id": "vertex-batch-emb-1",
   "custom_id": "emb-1",
   "response": {
     "status_code": 200,
-    "request_id": "request_456",
+    "request_id": null,
     "body": {
       "object": "list",
       "data": [
-        { "object": "embedding", "embedding": [0.0023064255, -0.009327292, 0.015797347], "index": 0 },
-        { "object": "embedding", "embedding": [-0.012282, 0.0034567, -0.0089123], "index": 1 }
+        { "object": "embedding", "embedding": [0.0023, -0.0093, 0.0158], "index": 0 }
       ],
-      "model": "openai/text-embedding-3-small",
-      "usage": { "prompt_tokens": 18, "total_tokens": 18 }
+      "model": "google/gemini-embedding-2",
+      "usage": { "prompt_tokens": 10, "total_tokens": 10 }
     }
   },
   "error": null
@@ -906,12 +909,14 @@ Each result `body` is a standard embeddings response, with one embedding per inp
 
 ### Audio transcriptions
 
-Set `endpoint` to `/v1/audio/transcriptions` and pick a transcription model from the [batch models list](https://openrouter.ai/models?variant=batch). Each request `body` must pass a public HTTP(S) audio URL in `input_audio.url` (inline base64 audio via `input_audio.data` is rejected; use the synchronous `/api/v1/audio/transcriptions` endpoint for inline uploads). Optional parameters include `language`, `prompt` (honored by Together; ignored by Mistral), `temperature`, `response_format`, and `timestamp_granularities`. Sync-only options such as `stream`, `provider`, `diarize`, `keyterms`, `user`, `session_id`, and `trace` are rejected with `400`.
+Set `endpoint` to `/v1/audio/transcriptions` and pick a transcription model from the [batch models list](https://openrouter.ai/models?variant=batch). Each request `body` must pass a public HTTP(S) audio URL in `input_audio.url`. Inline base64 audio in `input_audio.data` is not supported, so use the synchronous `/api/v1/audio/transcriptions` endpoint for inline uploads.
+
+Optional parameters include `language`, `prompt` (honored by Together and ignored by Mistral), `temperature`, `response_format`, and `timestamp_granularities`. Batch does not support sync-only options such as `stream`, `provider`, `diarize`, `keyterms`, `user`, `session_id`, and `trace`. If a request includes one, the submit still returns `202`, then the batch moves to `failed` and `error.message` names the field.
 
 ```json title="Audio transcriptions" lines
 {
   "endpoint": "/v1/audio/transcriptions",
-  "model": "mistralai/voxtral-mini-2602",
+  "model": "mistralai/voxtral-mini-transcribe-3-1",
   "requests": [
     {
       "custom_id": "clip-1",
@@ -924,6 +929,29 @@ Set `endpoint` to `/v1/audio/transcriptions` and pick a transcription model from
       }
     }
   ]
+}
+```
+
+Read the transcript from `response.body.text`:
+
+```json title="Audio transcription result" lines
+{
+  "id": "batch-bacbde76-fcebfb5e-0",
+  "custom_id": "clip-1",
+  "response": {
+    "status_code": 200,
+    "request_id": null,
+    "body": {
+      "text": "How old is the Brooklyn Bridge?",
+      "usage": {
+        "seconds": 1,
+        "total_tokens": 388,
+        "input_tokens": 5,
+        "output_tokens": 8
+      }
+    }
+  },
+  "error": null
 }
 ```
 
@@ -954,6 +982,8 @@ For enabled accounts, set `endpoint` to `/v1/audio/speech` and pick a `:batch` T
 - `voice` (top-level or per turn) accepts prebuilt voice names only; custom and cloned voice IDs (`voice_`, `voicekey_`) are rejected.
 - `speed` is not supported (omit it or pass `1`).
 - Sync-only fields (`stream`, `input_references`, `provider`, and any other fields outside the list above) fail asynchronous request validation after `POST /batches` returns `202`, marking the batch `failed` with the reason in `error.message`; use the synchronous [Text-to-Speech API](/guides/overview/multimodal/tts) instead.
+
+Read base64 PCM audio from `response.body.audio.data`. Use `GET /api/v1/batches/{id}` to read speech results. The paginated `/results` endpoint returns `400` for speech.
 
 ---
 
