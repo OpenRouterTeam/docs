@@ -290,11 +290,11 @@ Your savings depend on the length of the shared prefix, the number of output tok
 
 ## Limits
 
-The number of requests in a batch is limited by the provider that runs it, and by the 200 MB request body. Many providers accept up to 50,000 requests per batch, and every provider has a count limit. OpenRouter sets no request count limit of its own by default, and can set a lower one for all accounts or for one. Image generation batches are limited to 100 generated images by default, and OpenRouter can change that limit for all accounts or for one. The other limits change over time and can differ between accounts, so this page does not list fixed numbers. When a submit hits a limit, `error.message` states the current value.
+The number of requests in a batch is limited by the provider that runs it, and by the 200 MB request body. Many providers accept up to 50,000 requests per batch, and every provider has a count limit. If you send the requests in the body and the batch is over the limit of the chosen provider, OpenRouter moves the whole batch to the next cheapest eligible provider that accepts it. The new provider must be within the [fallback price cap](/batch-quickstart#choose-a-provider). OpenRouter does not split a batch across providers. OpenRouter sets no request count limit of its own by default, and can set a lower one for all accounts or for one. Image generation batches are limited to 100 generated images by default, and OpenRouter can change that limit for all accounts or for one. The other limits change over time and can differ between accounts, so this page does not list fixed numbers. When a submit hits a limit, `error.message` states the current value.
 
 | Limit | Status when exceeded |
 |-------|----------------------|
-| Requests per batch (the provider's cap, or a lower OpenRouter limit when one is set) | `413` |
+| Requests per batch (no eligible provider accepts the whole batch, or the batch is over an OpenRouter limit) | `413` |
 | Images per batch on `/v1/images/generations`, counted as the sum of `n` across requests (100 by default) | `413` |
 | Request body size (200 MB) | `413` |
 | Batches in progress per account | `429` |
@@ -307,7 +307,7 @@ For a `413`, split the batch. For a `429`, wait for running batches to finish if
 
 <AccordionGroup>
   <Accordion title="Which provider runs my batch?">
-    OpenRouter picks the cheapest provider that serves the model in batch mode. If that provider has no capacity, OpenRouter moves the batch to the next one at a similar price. The `provider` field on the batch shows which provider ran it. See [Choose a provider](/batch-quickstart#choose-a-provider).
+    OpenRouter picks the cheapest provider that serves the model in batch mode. OpenRouter moves the batch if that provider has no capacity, or if the requests in the body are over its request limit. The batch then goes to the next cheapest eligible provider within the fallback price cap. The `provider` field on the batch shows which provider ran it. See [Choose a provider](/batch-quickstart#choose-a-provider).
   </Accordion>
   <Accordion title="Are results in the same order as my requests?">
     No. Match each result to its request with `custom_id`.
