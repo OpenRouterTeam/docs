@@ -305,6 +305,8 @@ Images outside the model's `supported_inputs` limits (byte size, dimensions, or 
 
 Poll the `polling_url` returned by submission (or `GET /api/alpha/3d/{id}`) with the same API key until `status` reaches a terminal state (`completed`, `failed`, or `expired`). Do not resubmit the job to check progress.
 
+Generation usually takes 4 to 8 minutes. When the provider is busy, a job can stay `queued` (`queued_at_provider`) for several minutes before generation starts. Poll every 5 to 10 seconds. Generation has a 30-minute deadline, after which an unfinished job moves to `failed` and is not charged. A job that finished generating just before the deadline can stay `in_progress` (`finalizing`) a little longer and still complete, so wait for a terminal status before you retry.
+
 ```bash title="cURL"
 # POLL_URL is the polling_url value returned by POST /api/alpha/3d
 curl -fsS "$POLL_URL" \
