@@ -1,0 +1,503 @@
+---
+publish: true
+title: Rerank
+description: Sort documents by relevance to a query with OpenRouter's unified Rerank API across Cohere, MongoDB, Qwen, NVIDIA, and Amazon
+seoTitle: 'Rerank API | OpenRouter Documentation'
+og:site_name: OpenRouter Documentation
+og:title: 'Rerank API - OpenRouter Documentation'
+og:description: 'Score and sort documents by relevance to a query through one Rerank API, with model discovery, provider routing, and cost on every response.'
+og:image: https://openrouter.ai/dynamic-og?title=OpenRouter%20Rerank&description=Sort%20documents%20by%20relevance%20to%20a%20query%20through%20the%20OpenRouter%20API.
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: arrow-down-wide-short
+---
+
+OpenRouter supports reranking via a dedicated `/api/v1/rerank` endpoint. Send a query and a list of documents, and receive the documents sorted by how relevant each one is to the query, with a score for each.
+
+Reranking is most often the second step of search: a fast method such as [embeddings](/api_reference/embeddings) or keyword search finds a few dozen candidates, then a rerank model reads each candidate against the query and puts the best ones first. For a full pipeline, see [RAG with Embeddings & Rerank](/cookbook/evaluate-and-optimize/rag).
+
+## Model Discovery
+
+You can find rerank models in several ways:
+
+### Via the Rerank Models API
+
+The dedicated rerank models endpoint lists every public rerank model with its inputs, context length, and pricing:
+
+<CodeGroup>
+
+```bash title="cURL" lines
+curl "https://openrouter.ai/api/v1/rerank/models"
+```
+
+```typescript title="TypeScript" lines
+const response = await fetch('https://openrouter.ai/api/v1/rerank/models');
+const { data } = await response.json();
+
+for (const model of data) {
+  console.log(model.id, model.context_length, model.pricing);
+}
+```
+
+```python title="Python" lines
+import requests
+
+response = requests.get("https://openrouter.ai/api/v1/rerank/models")
+
+for model in response.json()["data"]:
+    print(model["id"], model["context_length"], model["pricing"])
+```
+
+```go title="Go" lines
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func main() {
+	resp, err := http.Get("https://openrouter.ai/api/v1/rerank/models")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	var models struct {
+		Data []struct {
+			ID            string            `json:"id"`
+			ContextLength int               `json:"context_length"`
+			Pricing       map[string]string `json:"pricing"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&models); err != nil {
+		log.Fatal(err)
+	}
+	for _, model := range models.Data {
+		fmt.Println(model.ID, model.ContextLength, model.Pricing)
+	}
+}
+```
+
+</CodeGroup>
+
+Each entry looks like this. The example leaves out fields that are not specific to rerank:
+
+```json lines
+{
+  "id": "cohere/rerank-v3.5",
+  "name": "Cohere: Rerank v3.5",
+  "context_length": 4096,
+  "pricing": { "prompt": "0", "completion": "0", "request": "0.002" },
+  "input_modalities": [
+    {
+      "type": "text",
+      "supported_inputs": { "max_context_length": { "value": 4096, "unit": "token" } }
+    }
+  ],
+  "output_modalities": [
+    { "type": "rerank", "supported_parameters": { "top_n": { "type": "integer", "min": 1 } } }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `context_length` | Most tokens the model reads at once. See [Long Documents](#long-documents) |
+| `pricing` | `prompt` is USD per input token. `request` is USD per search unit. See [Pricing](#pricing) |
+| `input_modalities` | What a document can contain. A model accepts [images](#image-documents) only when this list has an entry with `"type": "image"` |
+
+### Via the Models API
+
+You can also use the `output_modalities` query parameter on the [Models API](/api_reference/models):
+
+```bash lines
+curl "https://openrouter.ai/api/v1/models?output_modalities=rerank"
+```
+
+### On the Models Page
+
+Visit the [Models page](https://openrouter.ai/models?output_modalities=rerank) filtered to rerank models, or browse the [Rerank collection](https://openrouter.ai/collections/rerank-models).
+
+## API Usage
+
+Send a `POST` request to `/api/v1/rerank` with a model, a query, and the documents to sort. For the full schema, see the [API reference](/api/api-reference/rerank/submit-a-rerank-request).
+
+### Basic Example
+
+<CodeGroup>
+
+```typescript title="TypeScript SDK" lines
+import { OpenRouter } from '@openrouter/sdk';
+
+const openRouter = new OpenRouter({
+  apiKey: '<OPENROUTER_API_KEY>',
+});
+
+const response = await openRouter.rerank.rerank({
+  requestBody: {
+    model: 'cohere/rerank-v3.5',
+    query: 'How do I reset my password?',
+    documents: [
+      'Invoices are emailed on the first day of each month.',
+      'To choose a new password, open Settings and select Security.',
+      'Our office is closed on public holidays.',
+    ],
+    topN: 2,
+  },
+});
+
+if (typeof response === 'string') {
+  throw new Error(`Unexpected response: ${response}`);
+}
+
+for (const result of response.results) {
+  console.log(result.relevanceScore.toFixed(3), result.document.text);
+}
+```
+
+```python title="Python" expandable lines
+import requests
+
+response = requests.post(
+    "https://openrouter.ai/api/v1/rerank",
+    headers={"Authorization": "Bearer <OPENROUTER_API_KEY>"},
+    json={
+        "model": "cohere/rerank-v3.5",
+        "query": "How do I reset my password?",
+        "documents": [
+            "Invoices are emailed on the first day of each month.",
+            "To choose a new password, open Settings and select Security.",
+            "Our office is closed on public holidays.",
+        ],
+        "top_n": 2,
+    },
+)
+response.raise_for_status()
+
+for result in response.json()["results"]:
+    print(f"{result['relevance_score']:.3f}", result["document"]["text"])
+```
+
+```typescript title="TypeScript (fetch)" expandable lines
+const response = await fetch('https://openrouter.ai/api/v1/rerank', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer <OPENROUTER_API_KEY>',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    model: 'cohere/rerank-v3.5',
+    query: 'How do I reset my password?',
+    documents: [
+      'Invoices are emailed on the first day of each month.',
+      'To choose a new password, open Settings and select Security.',
+      'Our office is closed on public holidays.',
+    ],
+    top_n: 2,
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`${response.status}: ${await response.text()}`);
+}
+
+const { results } = await response.json();
+for (const result of results) {
+  console.log(result.relevance_score.toFixed(3), result.document.text);
+}
+```
+
+```bash title="cURL" lines
+curl -sS --fail-with-body https://openrouter.ai/api/v1/rerank \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "cohere/rerank-v3.5",
+    "query": "How do I reset my password?",
+    "documents": [
+      "Invoices are emailed on the first day of each month.",
+      "To choose a new password, open Settings and select Security.",
+      "Our office is closed on public holidays."
+    ],
+    "top_n": 2
+  }' | jq -r '.results[] | "\(.relevance_score * 1000 | round / 1000) \(.document.text)"'
+```
+
+```go title="Go" expandable lines
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+)
+
+func main() {
+	body, err := json.Marshal(map[string]any{
+		"model": "cohere/rerank-v3.5",
+		"query": "How do I reset my password?",
+		"documents": []string{
+			"Invoices are emailed on the first day of each month.",
+			"To choose a new password, open Settings and select Security.",
+			"Our office is closed on public holidays.",
+		},
+		"top_n": 2,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req, err := http.NewRequest("POST", "https://openrouter.ai/api/v1/rerank", bytes.NewReader(body))
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("OPENROUTER_API_KEY"))
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Fatalf("API error: %s", resp.Status)
+	}
+
+	var response struct {
+		Results []struct {
+			RelevanceScore float64 `json:"relevance_score"`
+			Document       struct {
+				Text string `json:"text"`
+			} `json:"document"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		log.Fatal(err)
+	}
+	for _, result := range response.Results {
+		fmt.Printf("%.3f %s\n", result.RelevanceScore, result.Document.Text)
+	}
+}
+```
+
+</CodeGroup>
+
+```text title="Output"
+0.617 To choose a new password, open Settings and select Security.
+0.030 Our office is closed on public holidays.
+```
+
+### Request Parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `model` | string | Yes | The rerank model to use (e.g., `cohere/rerank-v3.5`) |
+| `query` | string | Yes | The text to compare every document against |
+| `documents` | array | Yes | The documents to sort, at least one. Each is a string, or an object with `text`, `image`, or both. See [Image Documents](#image-documents) |
+| `top_n` | integer | No | Return only the highest-scoring documents, at least 1. Every document is returned when this is omitted or larger than the list. It does not lower the cost, because every document is still scored |
+| `provider` | object | No | [Provider routing](/guides/routing/provider-selection) preferences. See [Provider Routing](#provider-routing) |
+| `user` | string | No | Stable identifier for your end-user (max 256 characters), forwarded to Broadcast and private logging; never sent to the provider |
+| `session_id` | string | No | Identifier (max 256 characters) for grouping related requests in Broadcast and private logging; never sent to the provider. Overrides the `x-session-id` header if both are set |
+| `trace` | object | No | Tracing metadata forwarded to configured [Broadcast](/guides/features/broadcast) destinations |
+
+Rerank does not stream. The response arrives as one JSON object.
+
+### Matching Results to Your Records
+
+Each result has an `index`, the position of that document in the list you sent. Use it to get back to your own record instead of comparing text:
+
+<CodeGroup>
+
+```typescript title="TypeScript" lines
+const articles = [
+  { id: 'kb-101', body: 'Invoices are emailed on the first day of each month.' },
+  { id: 'kb-102', body: 'To choose a new password, open Settings and select Security.' },
+  { id: 'kb-103', body: 'Our office is closed on public holidays.' },
+];
+
+const response = await fetch('https://openrouter.ai/api/v1/rerank', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer <OPENROUTER_API_KEY>',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    model: 'cohere/rerank-v3.5',
+    query: 'How do I reset my password?',
+    documents: articles.map((article) => article.body),
+    top_n: 1,
+  }),
+});
+
+if (!response.ok) {
+  throw new Error(`${response.status}: ${await response.text()}`);
+}
+
+const { results } = await response.json();
+console.log(articles[results[0].index].id);
+```
+
+```python title="Python" lines
+import requests
+
+articles = [
+    {"id": "kb-101", "body": "Invoices are emailed on the first day of each month."},
+    {"id": "kb-102", "body": "To choose a new password, open Settings and select Security."},
+    {"id": "kb-103", "body": "Our office is closed on public holidays."},
+]
+
+response = requests.post(
+    "https://openrouter.ai/api/v1/rerank",
+    headers={"Authorization": "Bearer <OPENROUTER_API_KEY>"},
+    json={
+        "model": "cohere/rerank-v3.5",
+        "query": "How do I reset my password?",
+        "documents": [article["body"] for article in articles],
+        "top_n": 1,
+    },
+)
+response.raise_for_status()
+
+best = response.json()["results"][0]
+print(articles[best["index"]]["id"])
+```
+
+</CodeGroup>
+
+```text title="Output"
+kb-102
+```
+
+### Image Documents
+
+Some rerank models score images as well as text. For these, send a document as an object with `text`, `image`, or both. `image` is an `http` or `https` URL, or a base64 data URI. You can mix objects with plain strings in one request:
+
+```json title="documents" lines
+[
+  "Quarterly revenue table",
+  { "image": "https://example.com/boardwalk.jpg" },
+  { "text": "A bowl of fruit", "image": "https://example.com/fruit.jpg" }
+]
+```
+
+Before you send images, check that the model's top-level `input_modalities` has an entry with `"type": "image"`. Most rerank models are text-only. A text-only provider returns a 400 for a document that has only an image. For a document with both, it scores the text and ignores the image.
+
+### Provider Routing
+
+Several rerank models are served by more than one provider. OpenRouter picks one and falls back to another if it fails, the same way it does for other models. Use `provider` to control the choice. This request only uses [Zero Data Retention](/guides/features/zdr) endpoints and tries Cohere first:
+
+```bash title="cURL" lines
+curl -sS --fail-with-body https://openrouter.ai/api/v1/rerank \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "cohere/rerank-v3.5",
+    "query": "What is the capital of France?",
+    "documents": ["Berlin is the capital of Germany.", "Paris is the capital of France."],
+    "provider": { "zdr": true, "order": ["cohere"] }
+  }'
+```
+
+See [Provider Routing](/guides/routing/provider-selection) for every preference.
+
+## Response Format
+
+```json lines
+{
+  "id": "gen-rerank-1797995457-eKaacaTn7KhY92PXdCDT",
+  "model": "rerank-v3.5",
+  "results": [
+    {
+      "index": 1,
+      "relevance_score": 0.6172364,
+      "document": {
+        "text": "To choose a new password, open Settings and select Security."
+      }
+    },
+    {
+      "index": 2,
+      "relevance_score": 0.030447299,
+      "document": {
+        "text": "Our office is closed on public holidays."
+      }
+    }
+  ],
+  "usage": {
+    "search_units": 1,
+    "cost": 0.001
+  },
+  "provider": "Cohere"
+}
+```
+
+### Response Fields
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Unique ID of the request, also returned in the `X-Generation-Id` header |
+| `model` | string | The provider's own name for the model, which can differ from the ID you sent |
+| `provider` | string | The provider that served the request |
+| `results` | array | Documents sorted from most to least relevant |
+| `results[].index` | integer | Position of the document in your `documents` list, starting at 0 |
+| `results[].relevance_score` | number | How relevant the document is to the query. Higher is more relevant |
+| `results[].document` | object | The document you sent, as `text`, `image`, or both |
+| `usage.cost` | number | Cost of the request in USD |
+| `usage.search_units` | integer | Search units billed. Present for models priced per search unit |
+| `usage.total_tokens` | integer | Tokens billed. Present for models priced per token |
+
+### Reading Relevance Scores
+
+Scores are only comparable within one model. For the same query and an unrelated document, one model can return 0.35 and another 0.00001. If you drop results below a minimum score, choose that minimum by testing with your own data, and choose it again when you change models.
+
+## Long Documents
+
+What happens to a document longer than the model's `context_length` depends on the provider. Some cut the document at the limit and score only the start, without an error. Others return a 400. To avoid both, split long documents into passages before you send them, and rerank the passages.
+
+## Pricing
+
+Rerank models are priced in one of two ways:
+
+- **Per token**: `pricing.prompt` is the USD price of one input token. Tokens in the query and all documents count.
+- **Per search unit**: `pricing.request` is the USD price of one search unit. On Cohere, one search unit covers one query with up to 100 documents, so 101 short documents cost two units. A long document can count as more than one. Other providers can count differently.
+
+A model with `pricing.prompt` of `"0"` and a non-zero `pricing.request` is priced per search unit. It is not free. When a model has several providers, their prices can differ. `usage.cost` in the response is what you were charged.
+
+## BYOK (Bring Your Own Key)
+
+Rerank supports [BYOK](/guides/overview/auth/byok), so you can use your own provider API keys.
+
+## Best Practices
+
+- **Send more candidates than you need**: Retrieve 20 to 50 documents with a fast search, rerank them, and keep the top few with `top_n`
+- **Send only what matters**: Remove navigation, boilerplate, and markup from documents. On token-priced models you pay for every token
+- **Keep the original order as a fallback**: If the rerank request fails, you can still show the results of your first search
+
+## Troubleshooting
+
+**400 with a message about `documents` or `top_n`?**
+- `documents` needs at least one entry, and each object needs `text` or `image`
+- `top_n` must be 1 or more
+
+**400 saying a document has no text?**
+- The provider that served the request does not accept images. Choose a model whose `input_modalities` includes `image`
+
+**400 saying the model does not exist?**
+- Use a model from `GET /api/v1/rerank/models`. Chat and embedding models do not work on this endpoint
+
+**404 saying no endpoints are available?**
+- Your `provider` preferences, guardrails, or privacy settings exclude every provider for the model. The error lists the reason for each one
+
+**401?**
+- Check that you are sending an API key from [your OpenRouter dashboard](https://openrouter.ai/settings/keys)
+
+For other status codes, see [Errors](/api_reference/errors-and-debugging).
