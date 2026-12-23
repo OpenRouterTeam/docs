@@ -1,0 +1,377 @@
+---
+publish: true
+title: 3D Generation (Alpha)
+sidebarTitle: 3D Generation (Alpha)
+description: Alpha. Generate 3D GLB assets asynchronously from text prompts or reference images with OpenRouter's unified 3D Generation API.
+icon: cube
+---
+
+Generate 3D assets asynchronously from text prompts or reference images through OpenRouter's 3D Generation API at `https://openrouter.ai/api/alpha/3d`. Submit a job, poll until completion, and download the resulting `.glb` asset through a short-lived signed URL.
+
+<Warning>
+3D Generation is an alpha API served under `/api/alpha/3d`. Endpoint paths, request and response schemas, supported models, parameters, pricing, and rate limits can change without notice before general availability. The 3D API runs only in the Global data region, so keys restricted to another region receive HTTP `403`.
+</Warning>
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="#quickstart">
+    Submit a 3D job, poll for completion, and download a GLB file.
+  </Card>
+  <Card title="Supported models" icon="cube" href="#supported-3d-models">
+    Compare inputs, formats, and controls across available 3D models.
+  </Card>
+</CardGroup>
+
+## Supported 3D models
+
+Use [model discovery](#model-discovery) (`GET /api/alpha/3d/models`) for the live list of models, current pricing, image limits, and typed `supported_parameters` available to your API key.
+
+| Model | Slug | Text-to-3D | Image-to-3D | Multi-view roles | Output formats | Controls |
+| --- | --- | :---: | :---: | --- | --- | --- |
+| Tencent Hunyuan3D 3.6 | `tencent/hy-3d-3.6` | **✓** | **✓** | `back_view`, `left_view`, `right_view` | `glb` | `enable_pbr`, `face_count` (3,000–1,500,000) |
+
+### Tencent Hunyuan3D 3.6
+
+- **Text-to-3D:** Accepts prompts up to 1,024 characters.
+- **Image-to-3D:** Accepts a still PNG or JPEG via public HTTPS URL or base64 data URI (up to 4 MB per image, 128–5,000 px on each side).
+- **Multi-view:** Optionally pass up to three extra viewpoints (`back_view`, `left_view`, `right_view`) alongside `image_url`.
+- **Output & materials:** Returns `.glb` by default. Set `enable_pbr: true` to generate PBR materials, and optionally set `face_count` between `3000` and `1500000`.
+
+## Quickstart
+
+Set `OPENROUTER_API_KEY` and run an end-to-end text-to-3D generation with `tencent/hy-3d-3.6`. Each example submits a job, polls until `completed`, and downloads `model.glb` without forwarding your API key to the signed redirect URL.
+
+<CodeGroup>
+
+```bash title="cURL" lines
+JOB=$(curl -fsS -X POST https://openrouter.ai/api/alpha/3d \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "tencent/hy-3d-3.6",
+    "prompt": "A low-poly ceramic teacup on a wooden saucer",
+    "output_format": "glb"
+  }') || exit 1
+
+POLL_URL=$(echo "$JOB" | jq -er '.polling_url') || { echo "$JOB"; exit 1; }
+
+while true; do
+  RES=$(curl -fsS "$POLL_URL" -H "Authorization: Bearer $OPENROUTER_API_KEY") || exit 1
+  STATUS=$(echo "$RES" | jq -r '.status')
+  echo "status: $STATUS"
+  if [ "$STATUS" = "completed" ]; then
+    CONTENT_URL=$(echo "$RES" | jq -er '.unsigned_urls[0]') || { echo "$RES"; exit 1; }
+    break
+  elif [ "$STATUS" = "failed" ] || [ "$STATUS" = "expired" ]; then
+    echo "$RES"
+    exit 1
+  fi
+  sleep 5
+done
+
+LOCATION=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  "$CONTENT_URL") || exit 1
+
+curl -fsS -o model.glb "$LOCATION"
+```
+
+```typescript title="TypeScript" lines
+const apiKey = process.env.OPENROUTER_API_KEY;
+if (!apiKey) throw new Error('Missing OPENROUTER_API_KEY');
+
+const headers = {
+  Authorization: `Bearer ${apiKey}`,
+  'Content-Type': 'application/json',
+};
+
+const submitRes = await fetch('https://openrouter.ai/api/alpha/3d', {
+  method: 'POST',
+  headers,
+  body: JSON.stringify({
+    model: 'tencent/hy-3d-3.6',
+    prompt: 'A low-poly ceramic teacup on a wooden saucer',
+    output_format: 'glb',
+  }),
+});
+if (!submitRes.ok) throw new Error(await submitRes.text());
+
+const { polling_url } = (await submitRes.json()) as { polling_url: string };
+
+let contentUrl: string | undefined;
+while (!contentUrl) {
+  await new Promise((r) => setTimeout(r, 5000));
+  const pollRes = await fetch(polling_url, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  });
+  const job = (await pollRes.json()) as {
+    status: string;
+    unsigned_urls?: string[];
+    error?: string;
+  };
+  if (job.status === 'completed') {
+    contentUrl = job.unsigned_urls?.[0];
+    if (!contentUrl) throw new Error('Job completed without a downloadable URL');
+  } else if (job.status === 'failed' || job.status === 'expired') {
+    throw new Error(job.error ?? `Job ${job.status}`);
+  }
+}
+
+const redirectRes = await fetch(contentUrl, {
+  headers: { Authorization: `Bearer ${apiKey}` },
+  redirect: 'manual',
+});
+const signedUrl = redirectRes.headers.get('location');
+if (!signedUrl) throw new Error('Missing signed download redirect');
+
+const fileRes = await fetch(signedUrl);
+await Bun.write('model.glb', await fileRes.arrayBuffer());
+```
+
+```python title="Python" lines
+import os
+import time
+import requests
+
+api_key = os.environ["OPENROUTER_API_KEY"]
+auth_headers = {"Authorization": f"Bearer {api_key}"}
+
+submit_res = requests.post(
+    "https://openrouter.ai/api/alpha/3d",
+    headers={**auth_headers, "Content-Type": "application/json"},
+    json={
+        "model": "tencent/hy-3d-3.6",
+        "prompt": "A low-poly ceramic teacup on a wooden saucer",
+        "output_format": "glb",
+    },
+    timeout=30,
+)
+submit_res.raise_for_status()
+polling_url = submit_res.json()["polling_url"]
+
+while True:
+    time.sleep(5)
+    poll_res = requests.get(polling_url, headers=auth_headers, timeout=30)
+    poll_res.raise_for_status()
+    job = poll_res.json()
+    if job["status"] == "completed":
+        content_url = job["unsigned_urls"][0]
+        break
+    if job["status"] in ("failed", "expired"):
+        raise RuntimeError(job.get("error", f"Job {job['status']}"))
+
+redirect_res = requests.get(
+    content_url, headers=auth_headers, allow_redirects=False, timeout=30
+)
+signed_url = redirect_res.headers["Location"]
+
+file_res = requests.get(signed_url, timeout=120)
+file_res.raise_for_status()
+with open("model.glb", "wb") as f:
+    f.write(file_res.content)
+```
+
+</CodeGroup>
+
+## Agent-friendly setup guide
+
+Send an unauthenticated `GET` request to `https://openrouter.ai/api/alpha/3d` or `https://openrouter.ai/api/alpha/3d/setup` to fetch a live Markdown guide with the current JSON Schemas for model discovery, submission, polling, and download. `400` and `401` responses also include a `Link: </api/alpha/3d/setup>; rel="help"` header pointing to the guide.
+
+## Authentication
+
+Send your OpenRouter inference API key in the `Authorization` header on every authenticated request (model discovery, job submission, status polling, and the initial artifact download request):
+
+```text
+Authorization: Bearer <OPENROUTER_API_KEY>
+```
+
+Do **not** send your `Authorization` header when following the `302` signed download `Location` URL.
+
+## Model discovery
+
+List the 3D models available to your account, along with their supported input modalities, image limits, prompt character limits, base pricing, and typed `supported_parameters` descriptors:
+
+```bash title="cURL"
+curl https://openrouter.ai/api/alpha/3d/models \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY"
+```
+
+```json title="200 OK"
+{
+  "data": [
+    {
+      "id": "tencent/hy-3d-3.6",
+      "canonical_slug": "tencent/hy-3d-3.6-20261127",
+      "hugging_face_id": null,
+      "name": "Tencent: HY 3D 3.6",
+      "created": 1797818299,
+      "description": "HY 3D 3.6 from Tencent generates textured meshes with a default target of two million faces and 4K textures.",
+      "input_modalities": [
+        { "type": "text" },
+        {
+          "type": "image",
+          "supported_inputs": {
+            "formats": { "type": "enum", "values": ["image/jpeg", "image/png"] },
+            "max_content_size_bytes": { "value": 4194304, "unit": "byte" },
+            "max_total_content_size_bytes": { "value": 18874368, "unit": "byte" },
+            "side_length": { "type": "integer", "min": 128, "max": 5000, "unit": "pixel" }
+          }
+        }
+      ],
+      "output_modalities": [
+        { "type": "3d", "format": "obj" },
+        { "type": "3d", "format": "glb" }
+      ],
+      "max_prompt_characters": 1024,
+      "pricing": {
+        "request": "1.4",
+        "image_request": "1.3"
+      },
+      "supported_parameters": {
+        "output_format": { "type": "enum", "values": ["glb"], "default": "glb" },
+        "face_count": { "type": "range", "min": 3000, "max": 1500000 },
+        "enable_pbr": { "type": "boolean" },
+        "images": { "type": "boolean" }
+      },
+      "allowed_passthrough_parameters": []
+    }
+  ]
+}
+```
+
+`pricing.request` is the base USD price for the default text route (or image route for image-only models), and `pricing.image_request` is the base USD price for the default image route before option surcharges such as extra viewpoints. Submission still validates credits and rate limits against the selected route.
+
+## Submitting a job
+
+Send `POST /api/alpha/3d` with `model` and **exactly one** of `prompt` (text-to-3D) or `image_url` (image-to-3D).
+
+### Text-to-3D
+
+```bash title="cURL"
+curl -X POST https://openrouter.ai/api/alpha/3d \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "tencent/hy-3d-3.6",
+    "prompt": "A low-poly ceramic teacup on a wooden saucer",
+    "enable_pbr": true,
+    "face_count": 50000
+  }'
+```
+
+### Image-to-3D and multi-view
+
+Pass a public HTTPS URL or a base64 `data:image/<format>;base64,...` URI in `image_url`. On models that list `images` in `supported_parameters`, you can also supply additional viewpoint images with unique `role` values:
+
+```bash title="cURL"
+curl -X POST https://openrouter.ai/api/alpha/3d \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "tencent/hy-3d-3.6",
+    "image_url": "https://example.com/product-front.png",
+    "images": [
+      { "role": "back_view", "url": "https://example.com/product-back.png" },
+      { "role": "left_view", "url": "https://example.com/product-left.png" }
+    ],
+    "enable_pbr": true
+  }'
+```
+
+Images outside the model's `supported_inputs` limits (byte size, dimensions, or format) return `400` or `413` and no job is created.
+
+```json title="202 Accepted"
+{
+  "id": "3d-01234567-89ab-cdef-0123-456789abcdef",
+  "generation_id": "3d-01234567-89ab-cdef-0123-456789abcdef",
+  "polling_url": "https://openrouter.ai/api/alpha/3d/3d-01234567-89ab-cdef-0123-456789abcdef"
+}
+```
+
+### Request parameters
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `model` | string | Yes | Model slug from `GET /api/alpha/3d/models`. |
+| `prompt` | string | Conditional | Non-empty text prompt describing the 3D object. Send either `prompt` or `image_url`, not both. |
+| `image_url` | string | Conditional | Primary reference image as a public `https://` URL or base64 image data URI. Send either `image_url` or `prompt`, not both. |
+| `images` | array | No | Additional viewpoint images for image-to-3D jobs (up to 5 objects of `{ "url": string, "role": string }`). Allowed roles (`back_view`, `left_view`, `right_view`, `top_view`, `bottom_view`) depend on the model's `supported_parameters`. |
+| `output_format` | string | No | Mesh format (`glb`, `obj`, `fbx`, `usdz`, `stl`, `usd`, `3mf`). Omit to use the endpoint default; set explicitly only if listed in `supported_parameters.output_format`. |
+| `enable_pbr` | boolean | No | Generate physically based rendering (PBR) materials where supported. |
+| `face_count` | integer | No | Target polygon count within the range listed in `supported_parameters.face_count`. |
+| `seed` | integer | No | Non-negative random seed where supported by the model. |
+| `provider` | object | No | Optional provider routing preferences (`only`, `ignore`, `order`, `allow_fallbacks`, `data_collection`, `zdr`, `options`). Pass endpoint-specific keys listed in `allowed_passthrough_parameters` under `provider.options` keyed by endpoint slug. Submits are never retried at another endpoint after dispatch. |
+
+## Polling job status
+
+Poll the `polling_url` returned by submission (or `GET /api/alpha/3d/{id}`) with the same API key until `status` reaches a terminal state (`completed`, `failed`, or `expired`). Do not resubmit the job to check progress.
+
+```bash title="cURL"
+# POLL_URL is the polling_url value returned by POST /api/alpha/3d
+curl -fsS "$POLL_URL" \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY"
+```
+
+| `status` | `status_detail` | Meaning |
+| --- | --- | --- |
+| `queued` | `submitting`, `queued_at_provider` | Accepted by OpenRouter and awaiting or queued at the upstream provider. |
+| `in_progress` | `generating`, `finalizing` | Upstream generation is running or the artifact is being stored. |
+| `completed` | — | Artifact is ready. Response includes `unsigned_urls`, `expires_at`, `expires_at_unix`, and `usage`. |
+| `failed` | — | Terminal failure. Response includes a safe `error` message. |
+| `expired` | — | Artifact retention window has elapsed and the file is no longer downloadable. |
+
+```json title="200 OK (completed)"
+{
+  "id": "3d-01234567-89ab-cdef-0123-456789abcdef",
+  "generation_id": "3d-01234567-89ab-cdef-0123-456789abcdef",
+  "polling_url": "https://openrouter.ai/api/alpha/3d/3d-01234567-89ab-cdef-0123-456789abcdef",
+  "model": "tencent/hy-3d-3.6",
+  "status": "completed",
+  "expires_at": "2026-12-23T10:00:00.000Z",
+  "expires_at_unix": 1798020000,
+  "usage": {
+    "cost": 1.4,
+    "is_byok": false
+  },
+  "unsigned_urls": [
+    "https://openrouter.ai/api/alpha/3d/3d-01234567-89ab-cdef-0123-456789abcdef/content"
+  ]
+}
+```
+
+When `usage` is present on a completed job, `usage.cost` is the committed charge in USD and `usage.is_byok` is `false`. If `unsigned_urls` is absent on a completed job, the caller can read its status but cannot download its file, and requesting `/content` returns `403`.
+
+## Downloading the 3D asset
+
+Once `status` is `completed`, request the URL in `unsigned_urls` (`GET /api/alpha/3d/{id}/content`) with your OpenRouter API key. OpenRouter responds with `302 Found` and a short-lived signed download URL in the `Location` header. Fetch that `Location` URL **without** your OpenRouter `Authorization` header to download the file.
+
+```bash title="cURL"
+# CONTENT_URL is the unsigned_urls[0] value returned once status is "completed"
+LOCATION=$(curl -fsS -o /dev/null -w '%{redirect_url}' \
+  -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+  "$CONTENT_URL") || exit 1
+
+curl -fsS -o model.glb "$LOCATION"
+```
+
+- `expires_at` and `expires_at_unix` describe artifact retention on OpenRouter, not the lifetime of an individual signed `Location` URL.
+- `404` means the artifact is not available to the caller; `410` means the artifact has expired.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid request or unsupported parameter for the selected model. Validation failures include structured `errors` with JSON paths and a `Link` header pointing to `/api/alpha/3d/setup`. |
+| `401` | Missing or invalid OpenRouter inference API key. |
+| `402` | Insufficient credits or spend limit reached. |
+| `403` | Key is restricted to a non-Global data region, lacks permission to access the model or artifact, or was refused by workspace policy. |
+| `404` | Job or artifact not found (or not accessible to this key). |
+| `410` | Artifact has expired. |
+| `413` | Request body or input image exceeds the maximum allowed size. |
+| `429` | Rate limit exceeded. |
+
+## Alpha limitations
+
+- **Breaking changes:** Endpoint paths, schemas, parameters, models, and pricing may change without notice while in `/api/alpha/3d`.
+- **Region:** Global data region only.
+- **Polling only:** Use `GET /api/alpha/3d/{id}` to poll job status during alpha.
+- **Enterprise features:** BYOK, Zero Data Retention (ZDR), HIPAA, and credit pools are not yet supported during alpha.
