@@ -235,6 +235,7 @@ Whether a <code>429</code> includes `Retry-After` depends on which [rate limit](
 
 | Limit you hit | `Retry-After` | `X-RateLimit-Reset` |
 | --- | --- | --- |
+| Org-configured [capacity limits](/guides/features/guardrails/capacity-limits) (`limit_source: "openrouter_guardrail_rate_limit"`) | Yes, unless the request exceeds the token limit (`X-Should-Retry: false`) | Uses `X-Ratelimit-Reset-Tokens` / `X-Ratelimit-Reset-Requests` (duration until full, such as `58s` or `1m30s`) |
 | Per-IP burst limits, such as analytics and key management | Yes | Yes |
 | Free-model and daily key-management limits | No | Yes |
 | New-account limits | No | No |
@@ -242,9 +243,10 @@ Whether a <code>429</code> includes `Retry-After` depends on which [rate limit](
 
 To decide how long to wait before retrying a <code>429</code>:
 
-1. If the response includes `Retry-After`, wait at least that many seconds.
-2. Otherwise, if it includes `X-RateLimit-Reset`, wait until that time, given in milliseconds since the Unix epoch.
-3. Otherwise, retry with exponential backoff.
+1. If `X-Should-Retry` is `false` (a request larger than a [capacity limit](/guides/features/guardrails/capacity-limits)), do not retry without shortening the request or raising the limit.
+2. If the response includes `Retry-After`, wait at least that many seconds.
+3. Otherwise, if it includes `X-RateLimit-Reset`, wait until that time, given in milliseconds since the Unix epoch.
+4. Otherwise, retry with exponential backoff.
 
 In each case, add random jitter so that many clients don't retry at the same moment.
 
@@ -461,7 +463,7 @@ When a guardrail budget, a workspace budget, or the key's own limit is spent, th
 
 | Field          | Meaning                                                                                                                                                   |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limit_source` | `openrouter_guardrail_budget`, `openrouter_workspace_budget`, or `openrouter_key_limit`                                                                    |
+| `limit_source` | `openrouter_guardrail_budget`, `openrouter_workspace_budget`, or `openrouter_key_limit` (for `429` guardrail capacity limits, `limit_source` is `openrouter_guardrail_rate_limit`) |
 | `scope`        | Which layer blocked: `workspace_default_member`, `workspace_default_key`, `member`, `api_key`, `workspace`, or `key_limit`, as listed by `GET /api/v1/key` |
 | `limit_usd`    | The budget's limit in USD                                                                                                                                 |
 | `spend_usd`    | The spend counted against it in the current window                                                                                                        |
@@ -472,7 +474,7 @@ When a guardrail budget, a workspace budget, or the key's own limit is spent, th
 
 ## Guardrail errors
 
-On inference endpoints (`/chat/completions`, `/responses`, `/messages`), a request can be blocked before it reaches a provider — for example by a content filter or prompt-injection detector configured via [guardrails](/guides/features/guardrails). When this happens, the response is a `403` with a message describing the block reason. The OpenRouter-shaped body below applies to `/chat/completions` and `/responses`; on `/messages` the block is returned as an Anthropic `permission_error` envelope (see [Anthropic Messages](#anthropic-messages-apiv1messages) below), with `openrouter_metadata` still carried at the top level when opted in:
+On inference endpoints (`/chat/completions`, `/responses`, `/messages`), a request can be blocked before it reaches a provider — for example by a content filter or prompt-injection detector configured via [guardrails](/guides/features/guardrails). When this happens, the response is a `403` with a message describing the block reason (org-configured [capacity limits](/guides/features/guardrails/capacity-limits#the-429-response) return `429` with `error.metadata.limit_source: "openrouter_guardrail_rate_limit"` and `X-Ratelimit-*-Tokens` / `X-Ratelimit-*-Requests` headers instead). The OpenRouter-shaped body below applies to `/chat/completions` and `/responses`; on `/messages` the block is returned as an Anthropic `permission_error` envelope (see [Anthropic Messages](#anthropic-messages-apiv1messages) below), with `openrouter_metadata` still carried at the top level when opted in:
 
 ```json lines
 {

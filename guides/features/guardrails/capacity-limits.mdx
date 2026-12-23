@@ -1,0 +1,244 @@
+---
+publish: true
+title: Capacity Limits
+description: Cap tokens per minute (TPM) and requests per minute (RPM) for each member, API key, and model with capacity policies
+seoTitle: 'Capacity Limits (TPM and RPM) | OpenRouter Organization Controls'
+og:site_name: OpenRouter Documentation
+og:title: 'Capacity Limits - Tokens and Requests per Minute'
+og:description: 'Set per-minute token and request limits for members and API keys on each model with OpenRouter capacity policies, and learn exactly how the limits are counted and enforced.'
+og:image: https://openrouter.ai/dynamic-og?title=Capacity%20Limits&description=Tokens%20and%20requests%20per%20minute
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: gauge
+sidebarTitle: Capacity Limits
+---
+
+Capacity limits cap how many tokens per minute (TPM) and requests per minute (RPM) a member or API key can send to each model. You set them in a capacity policy, a [guardrail policy](/guides/features/guardrails/policies) type that sits alongside budget, model & provider access, and content moderation policies. In the API a capacity policy has `policy_type: "rate_limit"`.
+
+Use capacity limits to share a provider quota fairly across a team, to keep one runaway script from starving everyone else, or to give a production key more headroom than a developer's laptop.
+
+<Note>
+Capacity limits are an Enterprise feature. Contact your OpenRouter account team to enable them for your organization. Until they are enabled, the dashboard doesn't show capacity limits and the capacity policy routes return `403`.
+</Note>
+
+## How limits are counted
+
+### Token buckets
+
+Every limit is a token bucket. The `limit` value is both the size of the bucket and how much it refills per minute:
+
+- The bucket refills continuously at `limit` per minute, never above `limit`. A 60 RPM limit gets one request back every second; it does not reset on the minute.
+- A full bucket can be spent at once, so a 100,000 TPM limit allows a burst of 100,000 tokens and then 100,000 more spread over the next minute.
+- A token limit counts input and output tokens together. A request limit counts 1 per request.
+- Every request counts, whether it runs on [BYOK](/guides/overview/auth/byok) keys, a [private endpoint](/guides/routing/private-endpoints), or OpenRouter credits.
+
+### What each bucket covers
+
+Each model gets its own bucket. A limit on **All models** (`"models": "all"`) sets the same limit on every model separately; it is not a total shared across models. With a 100,000 TPM **All models** limit, a member can send 100,000 tokens per minute to one model and another 100,000 to a second model.
+
+`bucket_by` decides who shares a bucket. It lists the dimensions that make up each bucket, must include `member` or `api_key`, and must end with `model`:
+
+| `bucket_by` | One bucket for each |
+| --- | --- |
+| `["member", "model"]` | Member and model, shared across all the member's API keys and providers. Policies created in the dashboard use this. |
+| `["api_key", "model"]` | API key and model |
+| `["workspace", "member", "model"]` | Member and model within each workspace |
+
+An API key that isn't tied to a member gets its own bucket under a `member` policy, as if `bucket_by` used `api_key`. A policy whose `bucket_by` includes `workspace` doesn't limit requests that don't resolve to a workspace.
+
+Each policy has its own buckets. Assigning a member a different capacity policy moves them to that policy's buckets. A bucket starts full the first time it's used. Moving a member back to a policy they used recently resumes its buckets where they left off, refilled for the time since, so the member can still get a `429` until those buckets refill.
+
+### Reserving and settling
+
+A request is checked before it is routed, so OpenRouter has to estimate how many tokens it will use. It reserves that estimate when the request starts and corrects it when the request finishes:
+
+1. **Reserve.** OpenRouter counts the request's input tokens and adds an output estimate: the member's recent average output on that model, or your organization's average when the member has none, or otherwise a conservative default bounded for small limits. Set `max_tokens` (or `max_completion_tokens` or `max_output_tokens`) to cap the output estimate and control reservation size. The request is admitted when the bucket holds at least the reservation, or the whole limit when the reservation is larger. The output part of the reservation is capped at the limit minus the input tokens, so the output estimate alone never takes a full bucket below zero. One request is taken from the request bucket. For example, with a full 10,000 TPM bucket, a request with 2,000 input tokens and a 12,000-token output estimate is admitted and charged 10,000 tokens (2,000 input plus 8,000 output), leaving the bucket at zero until it settles.
+2. **Stream.** If a streamed response passes its output estimate, the charge grows as the output arrives.
+3. **Settle.** When the provider reports usage, the charge is replaced with the actual input and output tokens. Unused reservation goes back into the bucket, and output beyond the reservation is charged.
+
+For example, with a 100,000 TPM limit and an output estimate of at least 4,000 tokens, a request with 2,000 input tokens and `max_tokens: 4000` reserves 6,000 tokens. If the response uses 1,000 output tokens, settlement charges 3,000 and returns the other 3,000 to the bucket.
+
+### Going below zero
+
+Admission reads a recent copy of the bucket at the edge location that serves the request, not a single global counter. Requests that arrive at the same moment can all be admitted before any of them is charged, and settlement can charge more than was reserved. Either way, the bucket can go below zero:
+
+- A bucket never drops below −4 × `limit`. Usage the floor kept from being charged is not refunded later.
+- While a bucket is below what a request needs, that model is blocked until the bucket refills. A bucket at the floor takes 4 minutes to climb back to zero and 5 minutes to refill completely.
+
+For example, 20 requests of 10,000 tokens each that start together against a full 100,000 TPM bucket can all be admitted. After they settle the bucket is at −100,000, so that member waits about a minute before the next request to that model fits.
+
+Request limits work the same way. 10 requests sent together against a full 3 RPM bucket can all be admitted, leaving the bucket at −7, so the next request to that model waits about 2 to 3 minutes. Capacity limits are therefore approximate for bursts of parallel requests and for traffic spread across edge locations: a short burst can go over the limit, and the overage is paid back as a longer wait afterwards.
+
+### Requests per minute and fallbacks
+
+A request takes 1 from the request bucket of each model it is attempted on. Retrying the same model on another provider doesn't count again. Falling back to a different model counts against that model's bucket.
+
+## Combining capacity policies
+
+A member or API key holds at most one capacity policy in a workspace, like any other policy type, and policies can be assigned at several layers. Capacity is the exception to [stricter wins](/guides/features/guardrails/policies#how-policies-combine). For each model and each unit (tokens or requests), the most specific layer that sets a limit decides it, even when that limit is higher:
+
+1. The API key's own capacity policy
+2. The member's capacity policy. An API key follows the member who created it. A member's policy can come from a direct assignment or from a [SCIM group mapping](/guides/features/scim-mappings).
+3. The workspace's default capacity policy
+
+A layer that doesn't limit a model or unit falls through to the next one. Within one policy, a limit that lists the model replaces the **All models** limit, even when it is higher. If two limits in a policy list the same model for the same unit, the lower one applies.
+
+For example, the workspace default sets 200,000 TPM and 60 RPM on **All models**, and Alice's own policy sets 500,000 TPM on `openai/gpt-4o`. Alice gets 500,000 TPM and 60 RPM on `openai/gpt-4o`, and 200,000 TPM and 60 RPM on every other model.
+
+<Warning>
+A policy that sets no **All models** limit leaves every model it doesn't list unlimited for the members and API keys it covers, unless the next less-specific layer limits them.
+</Warning>
+
+## When a limit is reached
+
+### Skipped models and 429s
+
+The check runs once, before routing, against every model the request can use, such as the [`models` fallback list](/guides/routing/model-fallbacks). Models whose buckets can't take the request are skipped, and the request routes to the models that can. A request is rejected with `429` only when every candidate model is blocked. The error names the model that frees up first.
+
+A request whose input alone is larger than a model's token limit never fits that model, so the model is always skipped. When no candidate model would fit even after waiting, the `429` says retrying won't help and carries `X-Should-Retry: false` and no `Retry-After`. Shorten the prompt or raise the limit.
+
+### The 429 response
+
+```json lines
+{
+  "error": {
+    "code": 429,
+    "message": "Rate limit exceeded: openai/gpt-4o is over its 100,000 tokens per minute limit. Retry after 12 s, or ask your org admin to raise the limit.",
+    "metadata": {
+      "limit_source": "openrouter_guardrail_rate_limit",
+      "model": "openai/gpt-4o",
+      "limit_unit": "tokens",
+      "limit": 100000,
+      "remedy_hint": "Retry after the reset (see Retry-After), or ask your org admin to raise the guardrail rate limit.",
+      "input_tokens": 2000,
+      "max_tokens": 4000,
+      "retry_after_seconds": 12,
+      "headers": {
+        "X-Ratelimit-Limit-Tokens": "100000",
+        "X-Ratelimit-Remaining-Tokens": "0",
+        "X-Ratelimit-Reset-Tokens": "1m9s",
+        "Retry-After": "12",
+        "X-Should-Retry": "true"
+      }
+    }
+  }
+}
+```
+
+`limit_source: "openrouter_guardrail_rate_limit"` tells a capacity limit apart from a provider's rate limit. `metadata.headers` repeats the response headers. `retry_after_seconds` is `null` for a request larger than the limit.
+
+### Response headers
+
+Responses from Chat Completions, Completions, Responses, and Messages carry these headers when a capacity limit applies to the model. Image generation, video generation, 3D generation, text-to-speech, and speech-to-text responses carry the `Requests` headers when an RPM limit applies:
+
+| Header | Value |
+| --- | --- |
+| `X-Ratelimit-Limit-Tokens`, `X-Ratelimit-Limit-Requests` | The limit of the bucket shown |
+| `X-Ratelimit-Remaining-Tokens`, `X-Ratelimit-Remaining-Requests` | What that bucket has left after this request's reservation, in whole tokens or requests. On a `429`, what it has before the request. |
+| `X-Ratelimit-Reset-Tokens`, `X-Ratelimit-Reset-Requests` | Time until that bucket is full again, such as `58s` or `1m30s`, from the same balance as Remaining |
+| `Retry-After` | On a `429`: whole seconds until the request fits |
+| `X-Should-Retry` | On a `429`: `true` when waiting helps, `false` when the request is larger than the limit |
+
+For each unit, the headers describe the bucket that denied the request, or else the one with the least left. Remaining counts the reservation, not the final usage. A request rejected with `429` is not charged, so on a `429` every unit's Remaining and Reset show the balance before the request, including a unit that had room, such as tokens when the request limit denied it. A `429` for a request whose input alone is larger than a token limit carries only `X-Ratelimit-Limit-Tokens` and `X-Should-Retry: false`, with no Remaining, Reset, or `Retry-After`. A response can omit the headers when the bucket state was not available in time.
+
+## Setting up capacity limits in the dashboard
+
+Capacity policies live on the workspace's **Guardrails** page (for the default workspace, [Workspaces > Default > Guardrails](https://openrouter.ai/workspaces/default/guardrails)), under **Capacity limits**.
+
+<Steps>
+  <Step title="Create a capacity limits guardrail">
+    Create a guardrail and pick **Capacity limits**. Optionally choose a model & provider access guardrail; the model picker then only offers the models it allows.
+  </Step>
+  <Step title="Set limits">
+    Fill in **Tokens per minute**, **Requests per minute**, or both on the **All models** row. Leave a cell blank for no limit of that unit.
+  </Step>
+  <Step title="Add per-model overrides">
+    Use **Add models** to give individual models their own limits, up to 99 models. A model's own limit replaces the **All models** limit, even when it's higher, and a blank cell uses the **All models** value.
+  </Step>
+  <Step title="Assign it">
+    Make it the workspace default, or assign it to members and API keys. On the workspace's **Assignments** tab, pick a capacity policy for each member and API key, or select **SCIM groups** to attach it to a mapped group.
+  </Step>
+</Steps>
+
+Policies created in the dashboard use `bucket_by: ["member", "model"]`. Use the API for other bucketing. Changes take effect within a few minutes.
+
+<Tip>
+In an organization, organization admins can create, edit, and assign capacity policies in every workspace. Workspace admins can do the same in the workspaces they administer. Only organization admins can attach capacity policies to SCIM groups.
+</Tip>
+
+## Managing capacity policies with the API
+
+Capacity policies use the same request shapes as other [workspace policies](/guides/features/guardrails/policies#managing-policies-with-the-api), with three differences:
+
+- A workspace-scoped [Management API key](/guides/overview/auth/management-api-keys) can manage only the capacity policies of its own workspace. For any other `workspace_id` it gets `403`.
+- `workspace_id` is always required.
+- They are workspace policies only. The workspace-wide `/account` routes don't take `rate_limit`.
+
+All routes live under `https://openrouter.ai/api/v1/guardrails/policies`:
+
+| Route | Purpose |
+| --- | --- |
+| `GET`, `POST` `/capacity` | [List](/api/api-reference/guardrail-policies/list-capacity-policies) (`?workspace_id=`) or [create](/api/api-reference/guardrail-policies/create-a-capacity-policy) capacity policies |
+| `GET`, `PUT`, `DELETE` `/capacity/{id}` | [Read](/api/api-reference/guardrail-policies/get-a-capacity-policy), [update](/api/api-reference/guardrail-policies/update-a-capacity-policy), or [delete](/api/api-reference/guardrail-policies/delete-a-capacity-policy) a capacity policy |
+| `GET`, `PUT` `/assignments/members/{member_id}` | Read or change one member's capacity policy, with `policy_type=rate_limit` |
+| `GET`, `PUT` `/assignments/api-keys/{key_hash}` | Read or change one API key's capacity policy, with `policy_type=rate_limit` |
+
+### Create a capacity policy
+
+This creates the workspace default capacity policy, with 200,000 TPM and 60 RPM on every model and a higher token limit on one model:
+
+```bash lines
+curl -X POST https://openrouter.ai/api/v1/guardrails/policies/capacity \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Engineering capacity",
+    "policy_type": "rate_limit",
+    "workspace_id": "YOUR_WORKSPACE_ID",
+    "is_workspace_default": true,
+    "config": {
+      "bucket_by": ["member", "model"],
+      "limits": [
+        { "unit": "tokens", "limit": 200000, "models": "all" },
+        { "unit": "requests", "limit": 60, "models": "all" },
+        { "unit": "tokens", "limit": 1000000, "models": ["openai/gpt-4o-mini"] }
+      ]
+    }
+  }'
+```
+
+Each entry in `limits` has a `unit` (`tokens` or `requests`), a whole-number `limit` of at least 1, and `models`: `"all"` or a list of exact model slugs. Wildcards such as `openai/*` are not supported. A policy can have up to 200 limits and 200 model entries in total; a model listed under both tokens and requests counts twice.
+
+To assign the policy when you create it, add `member_ids` and `api_key_hashes`. `PUT` replaces `name` and `config`, so send the full `config` every time, and send both assignment lists or neither, as for [other policies](/guides/features/guardrails/policies#updating-a-policy).
+
+### Assign a capacity policy to one member or API key
+
+Use the single-subject assignment routes with `policy_type` set to `rate_limit` and an explicit `workspace_id`. See [Changing one member or API key](/guides/features/guardrails/policies#changing-one-member-or-api-key) for the read-then-write flow.
+
+### Attach a capacity policy to a SCIM group
+
+Set `rate_limit` to the policy's ID with [Update a SCIM group policy assignment](/api/api-reference/guardrail-policies/update-a-scim-group-policy-assignment), or `null` to remove it. This route requires [SCIM Group Mappings](/guides/features/scim-mappings) and SCIM group guardrail policies enabled for your organization; see the API reference for required permissions and error responses.
+
+```bash lines
+curl -X PATCH https://openrouter.ai/api/v1/guardrails/policies/assignments/scim-groups/YOUR_MAPPING_ID \
+  -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "rate_limit": "CAPACITY_POLICY_ID" }'
+```
+
+## Scope and limitations
+
+Capacity limits are enforced on:
+
+- **Tokens and requests per minute (TPM and RPM):** Chat Completions, Completions, Responses, the Anthropic Messages and Gemini-compatible APIs, and Realtime.
+- **Requests per minute (RPM) only:** Image generation, video generation, 3D generation, text-to-speech, and speech-to-text. Token limits do not charge against requests on these surfaces.
+
+A Realtime session that is already connected is checked again at each usage checkpoint. When its token usage exhausts a matching TPM limit, the server sends an `error` event with code `rate_limited` and closes the WebSocket with code `1008` and reason `rate_limited`. The `429` responses above apply only when a session is first rejected.
+
+Capacity limits are not enforced in production yet on Embeddings, Rerank, Decisions, or Extractions, nor on the Batch API, the Files API, or direct tool calls. Requests on those surfaces don't count toward any bucket.
+
+Capacity limits fail open. If the limiter is unavailable, slow to answer, or can't estimate a request's tokens, the request is admitted rather than rejected, and its usage may not be counted. A request larger than a token limit is still rejected.

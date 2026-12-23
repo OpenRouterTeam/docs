@@ -26,7 +26,7 @@ OpenRouter enforces three kinds of limits:
 | --------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
 | [Credit limits](#credit-limits)   | How much you can spend (account balance, per-key credit caps, and the in-flight spending budget) | <code>402</code>  | `GET /api/v1/credits` (account balance); `GET /api/v1/key` → `limit_remaining` (per-key cap); `error.metadata.limit_source` on the error response |
 | [Budget limits](#budget-limits)   | Spend caps an org admin configured: guardrail budgets, workspace budgets, and the key's own limit once it is spent | <code>403</code>  | `GET /api/v1/key` → `budgets` and `effective_budget`; `error.metadata` on the error response |
-| [Rate limits](#rate-limits)       | How many requests you can make (free-model request caps, key-management caps, per-IP burst limits, and DDoS protection) | <code>429</code> | `X-RateLimit-*` headers on free-model and key-management errors |
+| [Rate limits](#rate-limits)       | How many requests or tokens you can send (org-configured [capacity limits](/guides/features/guardrails/capacity-limits), free-model request caps, key-management caps, per-IP burst limits, new-account limits, and DDoS protection) | <code>429</code> | `X-Ratelimit-*-Tokens` / `X-Ratelimit-*-Requests` headers when a capacity limit applies; `X-RateLimit-*` headers on free-model, key-management, and per-IP errors |
 
 ## Checking your limits
 
@@ -492,6 +492,8 @@ The `free_model_daily_requests` field in the `GET /api/v1/key` response above re
 
 5. **DDoS protection**: Cloudflare's DDoS protection will block requests that dramatically exceed reasonable usage.
 
+6. **Capacity limits (Enterprise)**: Organization and workspace admins can configure per-member, per-API-key, and per-model tokens-per-minute (TPM) and requests-per-minute (RPM) limits with guardrail capacity policies. When a capacity limit applies, inference responses carry `X-Ratelimit-Limit-*`, `X-Ratelimit-Remaining-*`, and `X-Ratelimit-Reset-*` headers (for `Tokens` and/or `Requests`), and rejections return <code>429</code> with `error.metadata.limit_source: "openrouter_guardrail_rate_limit"`, `X-Should-Retry`, and (when waiting helps) `Retry-After`. See [Capacity Limits](/guides/features/guardrails/capacity-limits).
+
 ### Handling 429 errors
 
 Requests rejected with <code>429</code> fail with a standard [error response](/api_reference/errors-and-debugging):
@@ -510,16 +512,16 @@ Requests rejected with <code>429</code> fail with a standard [error response](/a
 
 A <code>429</code> error can come from two places:
 
-1. **OpenRouter**, when you hit one of the platform limits above (free-model requests per minute or per day, key-management requests per day, per-IP burst limits, new-account limits, or DDoS protection).
+1. **OpenRouter**, when you hit one of the limits above (an org-configured [capacity limit](/guides/features/guardrails/capacity-limits) with `error.metadata.limit_source: "openrouter_guardrail_rate_limit"`, free-model requests per minute or per day, key-management requests per day, per-IP burst limits, new-account limits, or DDoS protection).
 2. **The upstream provider**, when the provider serving your request is rate limiting or at capacity. In this case `error.metadata.provider_code` carries the provider's original error code when available, and [fallback routing](/guides/routing/provider-selection) retries other providers for the same model automatically before the error reaches you. You can also specify [fallback models](/guides/routing/model-fallbacks) to try a different model when all providers for the first are exhausted.
 
 <Note>
-  Successful inference responses do not include `X-RateLimit-*` headers. When OpenRouter itself returns a <code>429</code> error for a free-model or key-management limit, the error response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers describing the limit that was hit. Per-IP burst limits also send `Retry-After`. When every attempted provider returned a retry hint, the error response also carries a `Retry-After` header. To monitor your remaining free-model daily quota before hitting a limit, call `GET /api/v1/key` as shown above. It doesn't report the key-management limit.
+  Successful inference responses only include rate-limit headers when an org-configured [capacity limit](/guides/features/guardrails/capacity-limits) applies to the model — in that case, responses carry `X-Ratelimit-Limit-Tokens` / `X-Ratelimit-Remaining-Tokens` / `X-Ratelimit-Reset-Tokens` and/or the `-Requests` equivalents, and `429` responses also carry `X-Should-Retry` and (when waiting helps) `Retry-After`. Platform limits do not send headers on successful responses; when OpenRouter returns a <code>429</code> error for a free-model, key-management, or per-IP limit, the error response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers (and `Retry-After` for per-IP limits). When every attempted provider returned a retry hint, the error response also carries a `Retry-After` header. To monitor your remaining free-model daily quota before hitting a limit, call `GET /api/v1/key` as shown above. It doesn't report key-management or capacity limits.
 </Note>
 
 To resolve <code>429</code> errors:
 
-- **Retry with exponential backoff.** Rate limits are transient; wait and retry rather than immediately re-sending. Honor the `Retry-After` header when present.
+- **Retry with exponential backoff.** Rate limits are transient; wait and retry rather than immediately re-sending. Honor the `Retry-After` header when present. If a capacity-limit `429` sets `X-Should-Retry: false`, the request itself exceeds the token limit — shorten the prompt or raise the limit instead of retrying.
 - **On free variants**, purchase at least 10 credits to raise your daily limit, or switch to the paid variant of the model, which has no platform-level request cap.
 - **For provider-side limits**, add [fallback models](/guides/routing/model-fallbacks) or relax [provider routing preferences](/guides/routing/provider-selection) so more providers are eligible to serve the request.
 
