@@ -19,7 +19,7 @@ Auto Exacto uses three classes of signals, all derived from real traffic and eva
 
 - **Throughput** -- real-time tokens-per-second measured from actual requests routed through your endpoint (visible on the [Performance tab](https://openrouter.ai/models) of any model page).
 - **Tool-calling success rate** -- how reliably your endpoint completes tool calls without errors (also visible on the Performance tab).
-- **Benchmark data** -- results from internal evaluations we run against provider endpoints. We are actively collecting this data and will make it available in your provider dashboard soon so you can review and run the same benchmarks on your end.
+- **Benchmark data** -- results from [OpenRouter's benchmark harness](https://github.com/OpenRouterTeam/benchmark-harness), which runs Tool Call Schema Fuzz (TCF) and GPQA Diamond (Unsaturated) against eligible provider endpoints (see [What the benchmark harness runs](/guides/routing/auto-exacto#what-the-benchmark-harness-runs)). Scores, derank reasons, and rerun controls are available in the **Benchmarks** tab of your provider dashboard.
 
 These are the same metrics available in your provider dashboard. Once onboarded, our team can give you access to it.
 
@@ -36,3 +36,24 @@ To maximize the tool-calling traffic routed to your endpoints:
 - **Maintain high tool-call reliability** -- ensure your endpoint returns well-formed tool call responses consistently.
 - **Optimize throughput** -- minimize queueing and stream tokens as soon as they are available (see [Performance Metrics](/guides/providers/integration#11-performance-metrics) above).
 - **Return early 429s under load** -- rather than queueing and degrading throughput, return rate limit errors so we can retry with another provider and your metrics stay healthy. If the load is one abusive account, [report it](/guides/providers/provider-api#abuse-reports) rather than only rate limiting it.
+
+## Run benchmarks locally before requesting a rerun
+
+Each endpoint is limited to 1 dashboard rerun per 24 hours and 3 per 7 days. Before using a rerun, verify your fix locally with the open-source [benchmark harness CLI](https://github.com/OpenRouterTeam/benchmark-harness) so you can iterate without exhausting your quota.
+
+```sh
+git clone https://github.com/OpenRouterTeam/benchmark-harness.git
+cd benchmark-harness
+bun install
+
+# Run Tool Call Schema Fuzz pinned to your endpoint with no fallbacks
+OPENROUTER_API_KEY=... bun run bench --benchmark toolcall_schema_fuzz \
+  --model <model-id> \
+  --solver-config '{"providerOnly":["<your-endpoint-slug>"],"allowFallbacks":false}' \
+  --concurrency 32
+
+# Print per-construct failure totals from the result file
+bun src/benchmarks/toolcall-schema-fuzz/cli/report.ts bench-results/<run>.parquet
+```
+
+If you serve multiple endpoints for the same model (for example variants, quantizations, or regions), pass the full endpoint slug (such as `provider/fp8` or `provider/us-east5`) rather than your base provider slug so routing isolates the endpoint you are debugging (see [Targeting Specific Provider Endpoints](/guides/routing/provider-selection#targeting-specific-provider-endpoints)). Pass `--limit 20` (or another small sample count) while iterating on a fix, and use `--benchmark gpqa_diamond` with the same `--solver-config` pin to test GPQA Diamond locally. Local runs do not update your dashboard score -- once your local run passes, request a rerun from the **Benchmarks** tab in your provider dashboard.
