@@ -125,6 +125,33 @@ A model covered by an exclusive key (`is_exclusive`) runs only on a covering exc
 
     Google reads the file as a service agent of your project, not as the service account in your key. Grant both `service-PROJECT_NUMBER@gcp-sa-aiplatform.iam.gserviceaccount.com` and the batch prediction agent `service-PROJECT_NUMBER@gcp-sa-vertex-bp.iam.gserviceaccount.com` `roles/storage.objectViewer` on the file's bucket and keep the grants until the batch finishes, or the rows that reference the file fail. If a grant fails because the agent does not exist yet, [create your project's Vertex AI service agents](https://cloud.google.com/iam/docs/create-service-agents) first.
   </Accordion>
+  <Accordion title="Google AI Studio">
+    A request can name a [Gemini cache](https://ai.google.dev/gemini-api/docs/caching) that you created with your own Google AI Studio key. Set `cached_content` (or `cachedContent`) in the request `body`, and pin the batch to the provider:
+
+    ```json title="Batch that reuses your own Gemini cache"
+    {
+      "endpoint": "/v1/chat/completions",
+      "model": "google/gemini-3.1-flash-lite",
+      "provider": { "only": ["google-ai-studio"] },
+      "requests": [
+        {
+          "custom_id": "question-1",
+          "body": {
+            "cached_content": "cachedContents/your-cache-id",
+            "messages": [{ "role": "user", "content": "What is the return policy?" }]
+          }
+        }
+      ]
+    }
+    ```
+
+    - The cache must belong to the Google project of the provider key that runs the batch. OpenRouter refuses cache names on its own key, and on every other provider.
+    - Create the cache for the same model as the batch. Google does not offer explicit caching on Gemini 4 models. OpenRouter refuses cache names on models whose batch endpoint doesn't support native web search, such as Gemini 2.5, because the cache could hold a search tool.
+    - Keep the cache until the batch ends. Google can take 24 hours or more, so set a long `ttl`, such as 48 hours. If the cache is gone, or your key can't read it, each request that names it fails with `The caller does not have permission` and is not billed. OpenRouter does not retry it without the cache.
+    - Put the system prompt and tools in the cache when you create it. A request that names a cache can't also set them, or a `tool_choice` other than `auto`.
+    - Google bills you for creating and storing the cache. OpenRouter does not create, extend, or delete it. Cached tokens are reported in `usage.prompt_tokens_details.cached_tokens` and priced at the cache read rate.
+    - OpenRouter can't read what is in the cache. Requests that name one are refused for accounts whose input must be moderated or whose images must be screened, for accounts that can't send images, and in workspaces that disable or restrict server tools.
+  </Accordion>
   <Accordion title="Anthropic">
     An Anthropic key declared for the US [data region](/guides/overview/auth/byok) sends `inference_geo: "us"` on Claude 4.6 and later models, the same as sync requests.
   </Accordion>
