@@ -31,6 +31,8 @@ There are three kinds of policy:
 | **Model & provider access** | Which models and providers can be used, [Zero Data Retention](/guides/features/zdr#per-model-group-zdr-enforcement) per model group, model training and publication choices, and which [data regions](/guides/features/in-region-routing#enforcing-in-region-routing-with-guardrails) requests may arrive through. |
 | **Content moderation** | [Prompt injection protection](/guides/features/guardrails/prompt-injection), [sensitive info detection](/guides/features/guardrails/sensitive-info), and [custom content filters](/guides/features/guardrails#custom-content-filters). |
 
+Enterprise organizations can also create **capacity** policies, which cap tokens and requests per minute for each member, API key, and model. See [Capacity Limits](/guides/features/guardrails/capacity-limits).
+
 Each setting works the same way it does in a [guardrail](/guides/features/guardrails#guardrail-settings). The difference is that each type can be assigned on its own. For example, a team can share one model access policy while each person gets a different budget.
 
 ## Where policies apply
@@ -66,13 +68,14 @@ You don't have to set a default at either level. Without one, workspaces, member
 
 ## How policies combine
 
-When more than one level applies to a request, the stricter rule always wins:
+When more than one level applies to a request, the stricter rule wins:
 
 - **Models and providers**: only those allowed by every applicable policy are available.
 - **Zero Data Retention**: enforced for a model group if any applicable policy enforces it.
 - **Data regions**: only regions allowed by every policy that sets them. A policy that leaves regions unrestricted doesn't change the result.
 - **Sensitive info and content filters**: filters from every applicable policy are combined. If the same filter has different actions, block wins over redact.
 - **Budgets**: each budget is checked on its own. A request is blocked when any one of them is used up.
+- **Capacity limits**: the exception. The most specific layer that limits a model sets its limit, even when it is higher. See [Combining capacity policies](/guides/features/guardrails/capacity-limits#combining-capacity-policies).
 
 Account-wide privacy and provider settings under [Settings > Privacy](https://openrouter.ai/settings/privacy) always apply on top of every policy, and individual [API key credit limits](/api_reference/limits) still apply too.
 
