@@ -277,6 +277,21 @@ Behavior:
 
 Send `discount_to_user` as a number, not a string. Unlike the `cost_usd` fields, it isn't quoted.
 
+### Running a promo
+
+Your feed owns `discount_to_user`, so you start and end a promo by changing it there:
+
+1. **Start:** publish `discount_to_user` with the promo value, for example `0.5` for 50% off.
+2. **End:** set `discount_to_user` back to `0`.
+
+OpenRouter polls your `/v1/models` every 5 minutes. A discount change is picked up on the next poll, and the routing catalog is rebuilt in the same cycle, so the new price usually takes effect within a few minutes of your feed changing.
+
+The feed has no start or end time for a discount, so publish each change when you want the promo to start or end. Most changes apply within about 5 minutes, but some feed changes wait for review by OpenRouter first, so check the price on your model page before treating the promo as started or ended.
+
+Each request is priced with the discount in effect when it's routed. Requests already in progress when the discount changes keep that price; every new request, including the next turn of an existing conversation, uses the new price.
+
+The discount also applies to what OpenRouter pays you. See [Invoicing and reconciliation](/guides/providers/integration#invoicing-and-reconciliation).
+
 ## Automatic hiding of endpoints
 
 The following conditions may trigger automatic hiding of endpoints:
