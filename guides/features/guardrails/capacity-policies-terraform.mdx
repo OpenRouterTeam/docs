@@ -1,0 +1,260 @@
+---
+publish: true
+title: Managing Capacity Policies with Terraform
+description: Create capacity policies with the OpenRouter Terraform provider and assign them to API keys, members, and SCIM groups
+seoTitle: 'Capacity Policies with Terraform | OpenRouter Organization Controls'
+og:site_name: OpenRouter Documentation
+og:title: 'Managing Capacity Policies with Terraform'
+og:description: 'Manage OpenRouter TPM and RPM capacity policies as code with openrouter_guardrail_policy_capacity, and assign them to API keys, members, and SCIM groups.'
+og:image: https://openrouter.ai/dynamic-og?title=Capacity%20Policies%20with%20Terraform&description=TPM%20and%20RPM%20limits%20as%20code
+og:image:width: 1200
+og:image:height: 630
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: cubes
+sidebarTitle: Capacity Policies with Terraform
+---
+
+This guide shows how to manage [capacity limits](/guides/features/guardrails/capacity-limits) with the [OpenRouter Terraform provider](/guides/overview/terraform): create a capacity policy with `openrouter_guardrail_policy_capacity`, then assign it to API keys, organization members, and SCIM groups. For how the limits are counted and enforced, read [Capacity Limits](/guides/features/guardrails/capacity-limits) first.
+
+The primary reference for the resource is [`openrouter_guardrail_policy_capacity`](https://registry.terraform.io/providers/OpenRouterTeam/openrouter/latest/docs/resources/guardrail_policy_capacity) on the Terraform Registry (also mirrored on [GitHub](https://github.com/OpenRouterTeam/terraform-provider-openrouter/blob/main/docs/resources/guardrail_policy_capacity.md)).
+
+## Before you start
+
+- Capacity limits must be enabled for your organization. They are an Enterprise feature; contact your OpenRouter account team. Until they are enabled, every capacity policy call fails with `403`.
+- The provider must authenticate with a [Management API key](/guides/overview/auth/management-api-keys). An organization-scoped key can manage capacity policies in every workspace. A workspace-scoped key can manage only its own workspace's capacity policies and API key and member assignments, and can't assign policies to SCIM groups.
+- Use provider version 0.3.402 or later, the first release with `openrouter_guardrail_policy_capacity`:
+
+```hcl
+terraform {
+  required_providers {
+    openrouter = {
+      source  = "OpenRouterTeam/openrouter"
+      version = "~> 0.3.402"
+    }
+  }
+}
+```
+
+If you're upgrading an existing configuration, its `.terraform.lock.hcl` can still pin an older provider, and `terraform init` rejects it after you change the constraint. Run `terraform init -upgrade` once to move the lock file to a matching version.
+
+## Create a capacity policy
+
+This policy is the workspace default. It gives every member 200,000 tokens and 60 requests per minute on each model, and 1,000,000 tokens per minute on `openai/gpt-4o-mini`:
+
+```hcl
+variable "workspace_id" {
+  type        = string
+  description = "UUID of the workspace the capacity policies belong to"
+}
+
+resource "openrouter_guardrail_policy_capacity" "engineering" {
+  name                 = "Engineering capacity"
+  policy_type          = "rate_limit"
+  workspace_id         = var.workspace_id
+  is_workspace_default = true
+
+  config = {
+    bucket_by = ["member", "model"]
+    limits = [
+      { unit = "tokens", limit = 200000, models = { models_enum = "all" } },
+      { unit = "requests", limit = 60, models = { models_enum = "all" } },
+      { unit = "tokens", limit = 1000000, models = { array_of_str = ["openai/gpt-4o-mini"] } },
+    ]
+  }
+}
+```
+
+The attributes map one to one onto the [capacity policy API](/guides/features/guardrails/capacity-limits#managing-capacity-policies-with-the-api):
+
+| Attribute | Notes |
+| --- | --- |
+| `name` | Required. |
+| `policy_type` | Required. Always `"rate_limit"`. Changing it replaces the resource. |
+| `workspace_id` | Required. A workspace UUID. A policy can't move between workspaces, so changing it replaces the policy. |
+| `config.bucket_by` | Required. Who shares a bucket: must include `"member"` or `"api_key"` and end with `"model"`. See [What each bucket covers](/guides/features/guardrails/capacity-limits#what-each-bucket-covers). |
+| `config.limits` | Required. Each entry sets `unit` (`"tokens"` or `"requests"`), `limit` (the bucket size and per-minute refill), and `models`. |
+| `config.limits[].models` | Either `{ models_enum = "all" }` for every model, or `{ array_of_str = [...] }` with exact model slugs. |
+| `is_workspace_default` | Optional. Omit it to keep the stored status; `false` unsets the policy as the workspace default. Only one capacity policy per workspace can be the default, so setting it on a second policy unsets the first. |
+| `member_ids`, `api_key_hashes` | Optional. The policy's direct assignments. See [Assign on the policy](#assign-on-the-policy). |
+| `opted_out_member_ids`, `opted_out_api_key_hashes` | Optional. Members and API keys that don't inherit the policy while it's the workspace default. |
+| `move_existing_assignments` | Optional. When creating a new workspace default, also move the replaced default's direct assignments onto this policy. Changing it replaces the resource. |
+
+The provider sends `config` whole on every update, so the configuration is the complete list of limits. `id`, `updated_at`, `reference`, `overridden_member_ids`, and `overridden_api_key_hashes` are read-only.
+
+## Assign a capacity policy
+
+A capacity policy that isn't the workspace default limits no one until it's assigned. There are three ways to assign one, and each policy should use only one of the first two:
+
+- **On the policy**, with `member_ids` and `api_key_hashes`.
+- **With assignment resources**, one resource per member or API key.
+- **On a SCIM group mapping**, with `openrouter_guardrail_policy_scim_group_assignment`.
+
+<Warning>
+Do not use assignment resources for a policy whose configuration sets `member_ids` or `api_key_hashes`. When a policy's configuration sets those lists, every update replaces all stored assignments on that policy and drops any subject added by an assignment resource, not only subjects listed in both places.
+</Warning>
+
+A member or API key holds at most one capacity policy per workspace, so assigning a second capacity policy to the same subject replaces the first. Which limit applies when several layers have a capacity policy is covered in [Combining capacity policies](/guides/features/guardrails/capacity-limits#combining-capacity-policies).
+
+### Assign on the policy
+
+List the subjects on the policy itself. Name both lists whenever you name either: set both to replace the assignments, both to `[]` to clear them, or neither to leave them as they are.
+
+```hcl
+resource "openrouter_guardrail_policy_capacity" "contractors" {
+  name         = "Contractor capacity"
+  policy_type  = "rate_limit"
+  workspace_id = var.workspace_id
+
+  config = {
+    bucket_by = ["member", "model"]
+    limits = [
+      { unit = "tokens", limit = 50000, models = { models_enum = "all" } },
+      { unit = "requests", limit = 20, models = { models_enum = "all" } },
+    ]
+  }
+
+  member_ids     = ["user_2abcDEFghiJKLmnoPQRstu"]
+  api_key_hashes = []
+}
+```
+
+### Assign to an API key
+
+`openrouter_guardrail_policy_api_key_assignment` attaches a policy to one API key by its hash. This gives a production key its own 2,000,000 tokens per minute on every model, bucketed by key. The key's requests limit isn't set here, so it falls through to the member or workspace default policy if one sets a requests limit; otherwise requests are unlimited:
+
+```hcl
+resource "openrouter_api_key" "production" {
+  name         = "production-backend"
+  workspace_id = var.workspace_id
+}
+
+resource "openrouter_guardrail_policy_capacity" "production_key" {
+  name         = "Production key capacity"
+  policy_type  = "rate_limit"
+  workspace_id = var.workspace_id
+
+  config = {
+    bucket_by = ["api_key", "model"]
+    limits = [
+      { unit = "tokens", limit = 2000000, models = { models_enum = "all" } },
+    ]
+  }
+}
+
+resource "openrouter_guardrail_policy_api_key_assignment" "production" {
+  key_hash     = openrouter_api_key.production.hash
+  policy_id    = openrouter_guardrail_policy_capacity.production_key.id
+  policy_type  = openrouter_guardrail_policy_capacity.production_key.policy_type
+  workspace_id = openrouter_guardrail_policy_capacity.production_key.workspace_id
+}
+```
+
+Always set `workspace_id` on an assignment for a capacity policy. An organization-scoped Management API key has no default workspace to fall back to. A workspace-scoped key can make this assignment in its own workspace. Changing `key_hash`, `policy_id`, `policy_type`, or `workspace_id` replaces the assignment. See [`openrouter_guardrail_policy_api_key_assignment`](https://registry.terraform.io/providers/OpenRouterTeam/openrouter/latest/docs/resources/guardrail_policy_api_key_assignment).
+
+### Assign to an organization member
+
+`openrouter_guardrail_policy_member_assignment` attaches a policy to one member by user ID. Look the member up by email with the `openrouter_organization_members` data source rather than by list position:
+
+```hcl
+data "openrouter_organization_members" "all" {}
+
+locals {
+  research_lead = one([
+    for member in data.openrouter_organization_members.all.data :
+    member.id if member.email == "lead@example.com"
+  ])
+}
+
+resource "openrouter_guardrail_policy_capacity" "research" {
+  name         = "Research lead capacity"
+  policy_type  = "rate_limit"
+  workspace_id = var.workspace_id
+
+  config = {
+    bucket_by = ["member", "model"]
+    limits = [
+      { unit = "tokens", limit = 500000, models = { array_of_str = ["openai/gpt-4o"] } },
+    ]
+  }
+}
+
+resource "openrouter_guardrail_policy_member_assignment" "research_lead" {
+  member_id    = local.research_lead
+  policy_id    = openrouter_guardrail_policy_capacity.research.id
+  policy_type  = openrouter_guardrail_policy_capacity.research.policy_type
+  workspace_id = openrouter_guardrail_policy_capacity.research.workspace_id
+}
+```
+
+This policy only limits `openai/gpt-4o`, so the lead's other models fall through to the workspace default if the workspace has one; otherwise they are unlimited. See [`openrouter_guardrail_policy_member_assignment`](https://registry.terraform.io/providers/OpenRouterTeam/openrouter/latest/docs/resources/guardrail_policy_member_assignment).
+
+Both assignment resources read before they write and retry once on a `409`, so an assignment changed outside Terraform is reconciled rather than fought over. Destroying one removes the assignment, whoever created it.
+
+### Assign to a SCIM group
+
+`openrouter_guardrail_policy_scim_group_assignment` attaches policies to a [SCIM group mapping](/guides/features/scim-mappings), so members of the mapped group get them in the mapping's workspace. Capacity limits and a SCIM group mapping aren't enough on their own: SCIM group guardrail policies must also be enabled for your organization, or the resource fails with `403`. Contact your account team to enable them. See [Attach a capacity policy to a SCIM group](/guides/features/guardrails/capacity-limits#attach-a-capacity-policy-to-a-scim-group) for the full requirements.
+
+<Warning>
+`openrouter_guardrail_policy_scim_group_assignment` is authoritative for `budget`, `model_availability`, and `moderation` on its mapping: any of those three attributes you omit clears that policy type on the group. Always include your existing `budget`, `model_availability`, and `moderation` policy IDs in the resource. `rate_limit` is opt-in: it is only managed when you set it, so a resource without `rate_limit` leaves the group's capacity policy alone. Removing a `rate_limit` you set, or destroying the resource, clears it.
+</Warning>
+
+Set `rate_limit` to the ID of a capacity policy in that workspace, and pass `mapping_id` from `openrouter_scim_group_mapping.<name>.id` (or a variable holding the mapping ID):
+
+```hcl
+variable "data_science_scim_mapping_id" {
+  type        = string
+  description = "ID of the SCIM group mapping (for example, openrouter_scim_group_mapping.<name>.id)"
+}
+
+resource "openrouter_guardrail_policy_capacity" "data_science" {
+  name         = "Data science capacity"
+  policy_type  = "rate_limit"
+  workspace_id = var.workspace_id
+
+  config = {
+    bucket_by = ["member", "model"]
+    limits = [
+      { unit = "tokens", limit = 400000, models = { models_enum = "all" } },
+      { unit = "requests", limit = 120, models = { models_enum = "all" } },
+    ]
+  }
+}
+
+resource "openrouter_guardrail_policy_scim_group_assignment" "data_science" {
+  mapping_id = var.data_science_scim_mapping_id
+  rate_limit = openrouter_guardrail_policy_capacity.data_science.id
+
+  # Authoritative for the other three policy types on this mapping:
+  # uncomment and set any policies already attached to this group, or
+  # applying this resource clears them.
+  # budget             = openrouter_guardrail_policy_budget.data_science.id
+  # model_availability = openrouter_guardrail_policy_model_availability.data_science.id
+  # moderation         = openrouter_guardrail_policy_moderation.data_science.id
+}
+```
+
+A member's direct assignment wins over their group's policy. Changing `mapping_id` replaces the resource. See [`openrouter_guardrail_policy_scim_group_assignment`](https://registry.terraform.io/providers/OpenRouterTeam/openrouter/latest/docs/resources/guardrail_policy_scim_group_assignment).
+
+## Import an existing capacity policy
+
+A policy created in the dashboard or the API can be brought under Terraform. The import ID is `<workspace_id>/<policy_id>`, using an `import` block (Terraform 1.5 or later) or `terraform import`:
+
+```hcl
+import {
+  to = openrouter_guardrail_policy_capacity.engineering
+  id = "3f7c2a4e-9b1d-4c6e-8a2f-5d0e1b7c9a31/550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+To import existing subject assignments under an organization management key, use the 4-part IDs `<workspace_id>/<key_hash>/rate_limit/<policy_id>` for `openrouter_guardrail_policy_api_key_assignment` and `<workspace_id>/<member_id>/rate_limit/<policy_id>` for `openrouter_guardrail_policy_member_assignment`, or `<mapping_id>` for `openrouter_guardrail_policy_scim_group_assignment`.
+
+To read a policy without managing it, use the [`openrouter_guardrail_policy_capacity`](https://registry.terraform.io/providers/OpenRouterTeam/openrouter/latest/docs/data-sources/guardrail_policy_capacity) data source with `id` and `workspace_id`.
+
+## Keeping Terraform the source of truth
+
+- Don't edit a Terraform-managed capacity policy in the dashboard. The next plan shows the difference and applying it puts the configuration back.
+- Manage each policy's assignments in one place: on the policy, with assignment resources, or in the dashboard.
+- Keep one capacity policy with `is_workspace_default = true` per workspace. Two would take the default from each other on every apply.

@@ -137,8 +137,10 @@ The OpenRouter Terraform provider manages guardrails, and those resources keep w
 | `openrouter_workspace_default_guardrail` | The workspace-wide policy, and the workspace defaults created from the workspace default |
 | `openrouter_guardrail_member_assignment` and `openrouter_guardrail_key_assignment` | One legacy guardrail assigned to a member or an API key |
 | `openrouter_guardrail_policy_budget`, `openrouter_guardrail_policy_model_availability` and `openrouter_guardrail_policy_moderation` | One typed workspace policy each |
+| `openrouter_guardrail_policy_capacity` | One workspace [capacity policy](/guides/features/guardrails/capacity-policies-terraform) (TPM/RPM limits, Enterprise) |
 | `openrouter_guardrail_policy_account_budget`, `openrouter_guardrail_policy_account_model_availability` and `openrouter_guardrail_policy_account_moderation` | One typed account-wide policy each |
 | `openrouter_guardrail_policy_member_assignment` and `openrouter_guardrail_policy_api_key_assignment` | One typed policy assigned to one member or one API key |
+| `openrouter_guardrail_policy_scim_group_assignment` | Typed policies attached to a [SCIM group mapping](/guides/features/scim-mappings) (`budget`, `model_availability`, `moderation`, and optionally `rate_limit`) |
 
 A workspace policy has two ways to name who it applies to, and one policy wants one method. The workspace policy resources take the subjects in `member_ids` and `api_key_hashes`, and the assignment resources attach a single subject to the same policy. Account-wide policies work differently: they cover workspaces rather than people, so the account resources take `workspace_ids` and the subject attributes and assignment resources do not apply to them. A policy update sends both lists in full, so a policy whose lists the configuration names replaces the stored assignments with what it was handed: a subject an assignment resource added to that policy is dropped by the next update, not only a subject declared twice. Pick one method per policy.
 
