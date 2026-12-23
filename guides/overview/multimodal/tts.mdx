@@ -777,7 +777,7 @@ By default (`output_delivery` omitted or set to `stream`), the TTS endpoint retu
 
 | Header | Description |
 |---|---|
-| `Content-Type` | `audio/mpeg`, `audio/pcm`, or `audio/wav` for raw audio; `application/json` for signed download URLs, buffered timestamps, or separated tracks; `text/event-stream` when `stream_format` is `sse` |
+| `Content-Type` | `audio/mpeg`, `audio/pcm`, `audio/wav`, `audio/ogg`, or `audio/flac` for raw audio; `application/json` for signed download URLs, buffered timestamps, or separated tracks; `text/event-stream` when `stream_format` is `sse` |
 | `X-Generation-Id` | The unique generation ID for the request, useful for tracking and debugging |
 
 ### Output Formats
@@ -787,10 +787,12 @@ By default (`output_delivery` omitted or set to `stream`), the TTS endpoint retu
 | `mp3` | `audio/mpeg` | Compressed audio, smaller file size. Good for storage and playback |
 | `pcm` | `audio/pcm` | Uncompressed raw audio. Lower latency, suitable for real-time streaming pipelines |
 | `wav` | `audio/wav` | Uncompressed audio with a WAV header, playable as a file. Supported by Gemini TTS, Seed TTS 3.0, Inworld TTS-2 / TTS-2 Flash, Qwen-Audio 3.1 TTS Next, and StepFun StepAudio 3 TTS |
+| `opus` | `audio/ogg` | Ogg Opus compressed audio, low bitrate for streaming and storage. Supported by Inworld TTS-2 and TTS-2 Flash |
+| `flac` | `audio/flac` | Lossless compressed audio. Supported by Inworld TTS-2 and TTS-2 Flash |
 
 ### Signed URL Output
 
-Set `output_delivery` to `url` to store the generated audio and receive a JSON response with a signed download URL instead of raw audio bytes. `response_format` still selects the audio codec (`mp3`, `pcm`, or `wav`).
+Set `output_delivery` to `url` to store the generated audio and receive a JSON response with a signed download URL instead of raw audio bytes. `response_format` still selects the audio codec (`mp3`, `pcm`, `wav`, `opus`, or `flac`).
 
 URLs expire after 24 hours, with the expiry timestamp reported in `expires_at`. Treat the URL as a bearer link: anyone holding it can download the audio until it expires, and the stored copy is deleted within the following day. When zero-data-retention applies (account settings, guardrails, `provider.zdr: true`, or a ZDR endpoint) or the request has no workspace, OpenRouter does not store the audio and falls back to streaming raw audio bytes (see [Signed URLs for Generated Media](/guides/features/zdr#signed-urls-for-generated-media)), so check the response `Content-Type` header before parsing the body as JSON. If OpenRouter can't store the audio or create the signed URL, audio up to 10 MiB (10,485,760 bytes) comes back as raw bytes instead; larger audio returns a 502 error.
 
