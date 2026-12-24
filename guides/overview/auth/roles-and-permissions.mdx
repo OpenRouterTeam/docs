@@ -124,9 +124,13 @@ The organization must keep at least one active **Organization Admin** at all tim
 
 - Role changes take effect on the next request.
 - Changing an **Organization Admin** to **Organization Viewer** preserves any manual **Workspace Admin** or **Workspace Member** assignments they already hold. To restrict them to read-only access across the organization, also review and remove all workspace write grants (or replace them with **Workspace Viewer** where appropriate).
-- Removing a member from the organization ends all organization and workspace access immediately.
+- When you remove a member from your organization, the API keys they created in the organization stay active. Before you remove a member, review their keys in each workspace. For shared workloads, create a [workspace-owned key](/guides/best-practices/capping-shared-agent-keys) (a system key) by selecting **Workspace** under **Owner**, then switch each workload to it. After that, disable or delete the member's old keys. OpenRouter disables the keys they created in your organization automatically when you deactivate a member through SCIM, or when your organization has HIPAA enabled.
 - Removing a member from a workspace removes only that workspace assignment without affecting their other workspaces; any access inherited from an organization role (such as **Organization Viewer** or **Organization Admin**) remains until you change their organization role or remove them from the organization. Before removing someone from a workspace, delete any API keys they created in that workspace. The **Default workspace** does not support membership removal.
 - Members whose access is provisioned by [SCIM group mappings](/guides/features/scim-mappings) cannot have their SCIM-managed roles edited manually in the dashboard; update their group membership in your identity provider instead.
+
+<Card title="Set up workspaces" icon="graduation-cap" href="https://learn.openrouter.ai/courses/openrouter-for-admins/set-up-workspaces">
+  Learn how organization roles, workspace membership, and SCIM group mappings determine access to each workspace.
+</Card>
 
 ## Frequently Asked Questions
 

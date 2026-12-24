@@ -238,7 +238,7 @@ Whether a <code>429</code> includes `Retry-After` depends on which [rate limit](
 | Org-configured [capacity limits](/guides/features/guardrails/capacity-limits) (`limit_source: "openrouter_guardrail_rate_limit"`) | Yes, unless the request exceeds the token limit (`X-Should-Retry: false`) | Uses `X-Ratelimit-Reset-Tokens` / `X-Ratelimit-Reset-Requests` (duration until full, such as `58s` or `1m30s`) |
 | Per-IP burst limits, such as analytics and key management | Yes | Yes |
 | Free-model and daily key-management limits | No | Yes |
-| New-account limits | No | No |
+| New-account limits (`limit_source: "openrouter_new_account"`) | No | Yes |
 | Provider rate limits on inference | Only when every provider tried sent one | No |
 
 To decide how long to wait before retrying a <code>429</code>:
@@ -426,6 +426,10 @@ jq . body.json
   "background": false,
   "previous_response_id": null,
 ```
+
+<Card title="When a request fails" icon="graduation-cap" href="https://learn.openrouter.ai/courses/first-request/when-a-request-fails">
+  Learn to read 401, 402, and 429 responses, tell key problems from credit issues and rate limits, and choose a fix. Takes 9 minutes.
+</Card>
 
 ## Moderation errors
 

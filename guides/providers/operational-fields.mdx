@@ -296,7 +296,7 @@ The discount also applies to what OpenRouter pays you. See [Invoicing and reconc
 
 The following conditions may trigger automatic hiding of endpoints:
 
-- **Model id missing from your feed.** On each poll of your `/v1/models`, a live endpoint whose `id` is no longer present is hidden. Video, text-to-speech, embedding, transcription, and decision models are currently exempt.
+- **Model id missing from your feed.** On each poll of your `/v1/models`, a live endpoint whose `id` is no longer present is hidden. Realtime endpoints and video, 3D, text-to-speech, embedding, transcription, and decision models are currently exempt.
 - **`is_ready: false`** on a live endpoint. See [Controlling launch with `is_ready`](#controlling-launch-with-is_ready).
 - **`is_free: false`** on a model we only served as free: the free endpoint is hidden and a paid endpoint is staged. See [Free model variants with `is_free`](#free-model-variants-with-is_free).
 - **Batch document removed.** Dropping the batch document or `pricing.batch` from an otherwise valid feed hides the batch endpoint. See [Batch endpoints](#batch-endpoints).
@@ -306,4 +306,28 @@ The following conditions may trigger automatic hiding of endpoints:
 - **No successful requests for a week.** An endpoint that received a meaningful amount of traffic for seven days without a single successful completion and without any rate-limit (429) responses.
 - **Error surge.** A sudden spike of authentication, payment or not-found errors triggers a health check; the endpoint is hidden only if that check fails deterministically.
 
-An endpoint that stays hidden for 30 days is deleted. Unhiding from the provider dashboard re-runs the baseline tests; a hide caused by your feed (`is_ready`, a missing id) is applied again on the next poll unless the feed changes.
+For what happens next, how to undo a hide, and why a dashboard unhide can be undone, see [Retiring or removing a model](#retiring-or-removing-a-model).
+
+## Retiring or removing a model
+
+Pick the option that matches what you want users to see. All three are driven by your `/v1/models` feed, so the feed stays the source of truth.
+
+| Goal | What to publish | What happens | How to undo |
+| --- | --- | --- | --- |
+| Take a model offline for now | Keep the entry and set `is_ready: false` | The live endpoint is hidden on the next poll | Set `is_ready: true` or drop the field. OpenRouter re-runs the baseline tests and unhides the endpoint when they pass |
+| Retire a model on a known date | Keep the entry and add `deprecation_date` | Once the date is within 90 days, users see deprecation warnings. At or after that time, the endpoint is hidden | Before the date, change it in your feed or contact us. After the hide, contact us: a deprecation hide is never retested or unhidden automatically |
+| Stop serving a model now | Remove the entry's `id` from the feed | The live endpoint is hidden on the next poll. Realtime endpoints and video, 3D, text-to-speech, embedding, transcription, and decision models are exempt | Publish the `id` again. OpenRouter re-runs the baseline tests and unhides the endpoint when they pass |
+
+OpenRouter ignores a `deprecation_date` more than 90 days out, so publish it within that window. To retire a model with notice, add `deprecation_date` first and remove the entry from your feed after that date.
+
+Passing the retest does not always unhide an endpoint: model types that OpenRouter does not unhide automatically, such as the exempt types above, need a manual unhide. Unhide them from the provider dashboard once they are eligible, or contact us if the dashboard blocks it.
+
+An endpoint becomes eligible for deletion after 30 days hidden; it can stay longer, for example while its model is hidden. Once it is deleted, publishing its `id` again stages a new endpoint, which goes through the baseline tests like any new model. Clear or update an expired `deprecation_date` first: an entry whose date has passed is not staged. If a provider owner hid the endpoint from the provider dashboard and is still an owner when it is deleted, OpenRouter also ignores its `id`, so publishing it again does nothing; contact us instead.
+
+### Why a manual unhide does not stick
+
+Unhiding from the provider dashboard re-runs the baseline tests, but it changes the endpoint, not your feed. The unhide is blocked outright while your feed says `is_ready: false` for the entry or the `deprecation_date` stored on the endpoint has passed, so the endpoint stays hidden. Changing an expired date in your feed may not update the stored date, so contact us if the unhide stays blocked. If your feed omits the `id`, the unhide can succeed, but the next poll hides the endpoint again. For an `is_ready: false` or missing-`id` hide, fix the feed first, then let the automatic retest unhide the endpoint or unhide it from the dashboard. For a deprecation hide, contact us.
+
+### `feed_is_updating`
+
+Provider API responses built from your feed report whether a newer read of it is still being saved: `feed.is_updating` on the feed status route and `sources.feed_is_updating` on notifications. While it is `true`, findings from that newer read, including ones caused by a change you just published, may be missing from the response. It clears within about 5 minutes, or when that read finishes. Retry then. It does not mean your feed failed or that any endpoint was hidden.
