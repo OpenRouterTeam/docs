@@ -24,7 +24,7 @@ Stream microphone audio over a WebSocket for a spoken conversation or live trans
 | --- | --- |
 | Read a script aloud (TTS) | [Inworld Realtime TTS-2 or TTS-2 Flash](#inworld-realtime-tts-2-and-tts-2-flash) over WebSocket, or [ElevenLabs Eleven v3](/guides/overview/multimodal/tts#elevenlabs-eleven-v3) over HTTP |
 | Send text and get a spoken reply | [Realtime v1 Mini](#elevenlabs-realtime-v1-mini), [Grok Voice](#xai-grok-voice), or [GPT-Realtime 2.1](#openai-gpt-realtime-2-1) |
-| Transcribe live speech without a reply | [ElevenLabs Scribe](#elevenlabs-scribe), [Inworld STT](#inworld-realtime-stt-1-and-stt-1-5), or [AssemblyAI STT-3.7](#assemblyai-stt-3-7-realtime-and-realtime-agent) |
+| Transcribe live speech without a reply | [ElevenLabs Scribe](#elevenlabs-scribe), [Inworld STT](#inworld-realtime-stt-1-and-stt-1-5), [AssemblyAI STT-3.7](#assemblyai-stt-3-7-realtime-and-realtime-agent), or [Mistral Voxtral Mini Transcribe Realtime 3 and 3.1](#mistral-voxtral-mini-transcribe-realtime-3-and-3-1) |
 | Share camera or screen frames | [Gemini 3.8 Live or Live 1](#google-gemini-live), or [Gemini Live Duplex 1](#google-gemini-live-duplex-1) |
 | Talk over the model while sharing video | [Gemini Live Duplex 1](#google-gemini-live-duplex-1) listens while it speaks (full duplex) |
 | Add function calls to a voice agent | [GPT-Realtime 2.1](#openai-gpt-realtime-2-1) and the [tool example](#tools-and-function-calling) |
@@ -54,6 +54,7 @@ Select a model to see its settings and examples. **STT** streams live transcript
 | [Meta Muse Realtime Voice 1.0](#meta-muse-realtime-voice-1-0) | — | — | **✓** | — | — | — | Client, server |
 | [Microsoft Azure Realtime](#microsoft-azure-realtime-and-realtime-flash-1) | — | — | **✓** | — | — | **✓** | — |
 | [Microsoft Realtime Flash 1](#microsoft-azure-realtime-and-realtime-flash-1) | — | — | **✓** | — | — | **✓** | — |
+| [Mistral Voxtral Mini Transcribe Realtime 3 and 3.1](#mistral-voxtral-mini-transcribe-realtime-3-and-3-1) | — | **✓** | — | — | — | — | — |
 | [OpenAI GPT-Realtime 2.1](#openai-gpt-realtime-2-1) | — | — | **✓** | — | — | **✓** | — |
 | [OpenAI GPT-Realtime 2.1 Mini](#openai-gpt-realtime-2-1) | — | — | **✓** | — | — | **✓** | — |
 | [OpenAI GPT-Live 1 and 1.2](#openai-gpt-live-1-and-1-2) | — | — | **✓** | — | **✓** | — | Client, server |
@@ -65,7 +66,7 @@ Select a model to see its settings and examples. **STT** streams live transcript
 
 For a model that listens while it speaks and accepts camera or screen frames, look for checks in both **Duplex** and **Video**. **Shared function calling** means you can declare functions in `session.update`. **Delegation** uses model-specific events: with client delegation your app does the work; with server delegation a backend model does the work and can call your app's tools.
 
-Most voice conversation models use the [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) event schema. For a compatible client, set the WebSocket URL to `wss://openrouter.ai/api/alpha/realtime` and use your OpenRouter API key. GPT-Live, Scribe, AssemblyAI, and Inworld use native protocols; select a client that speaks the endpoint's `event_schema`.
+Most voice conversation models use the [OpenAI Realtime](https://platform.openai.com/docs/guides/realtime) event schema. For a compatible client, set the WebSocket URL to `wss://openrouter.ai/api/alpha/realtime` and use your OpenRouter API key. GPT-Live, Scribe, AssemblyAI, Inworld, and Mistral use native protocols; select a client that speaks the endpoint's `event_schema`.
 
 ## Quickstart
 
@@ -135,7 +136,7 @@ asyncio.run(main())
     - [Gemini 3.8 Live and Live 1](#google-gemini-live) accept `audio.input.transcription: {}` in the first `session.update`. [Gemini Live Duplex 1](#google-gemini-live-duplex-1) transcribes the caller by default.
     - [Muse](#meta-muse-realtime-voice-1-0) accepts `audio.input.transcription: {}` in the first `session.update`.
     - [Grok Voice](#xai-grok-voice) and [Realtime v1 Mini](#elevenlabs-realtime-v1-mini) accept GA `audio.input.transcription: {}` without a `model`, not the beta `input_audio_transcription` field.
-    - [Scribe](#elevenlabs-scribe), [Inworld STT](#inworld-realtime-stt-1-and-stt-1-5), and [AssemblyAI STT-3.7](#assemblyai-stt-3-7-realtime-and-realtime-agent) return transcripts only.
+    - [Scribe](#elevenlabs-scribe), [Inworld STT](#inworld-realtime-stt-1-and-stt-1-5), [AssemblyAI STT-3.7](#assemblyai-stt-3-7-realtime-and-realtime-agent), and [Mistral Voxtral](#mistral-voxtral-mini-transcribe-realtime-3-and-3-1) return transcripts only.
 
     A caller transcript records what the user says. An output transcript records the model's spoken reply.
   </Accordion>
@@ -158,7 +159,7 @@ asyncio.run(main())
   <Accordion title="How do models charge for a session?">
     - **Per session minute** — Grok Voice, Muse, and GPT-Live. Muse and GPT-Live also bill backend tokens when you use server delegation.
     - **Per session hour** — Scribe, Fish Audio Realtime-1 Mini, and AssemblyAI STT-3.7.
-    - **Per transcribed audio duration** — Inworld STT.
+    - **Per transcribed audio duration** — Inworld STT and Mistral Voxtral.
     - **Per synthesized character** — Inworld TTS.
     - **Per token** — GPT-Realtime 2.1, Qwen, Gemini 3.8 Live, Gemini Live 1, and both Microsoft models.
     - **Per minute plus tokens** — ElevenLabs Realtime v1 Mini and Gemini Live Duplex 1. The Duplex minute rate increases while video is on.
@@ -605,6 +606,27 @@ Use `assemblyai/assemblyai-stt-3-7-realtime` or `assemblyai/assemblyai-stt-3-7-r
 - **Events:** wait for `Begin`, stream audio as binary frames, and read `Turn` events for transcripts. Send `{"type": "Terminate"}` and wait for `Termination` to end the stream and receive the provider's final duration.
 - **Billing:** per session-hour from connect. No OpenRouter keepalives.
 
+### Mistral Voxtral Mini Transcribe Realtime 3 and 3.1
+
+Use `mistralai/voxtral-mini-transcribe-realtime-3` or `mistralai/voxtral-mini-transcribe-realtime-3-1` for live transcription. Both use the same protocol, options and events described below. Check the [realtime catalog](#discover-capabilities-with-the-api) for availability to your key.
+
+- **Protocol:** native Mistral realtime transcription (`mistral_stt`). Speech-to-text only. The URL takes no provider query parameters; configure the session with `session.update`. Not available on zero data retention (ZDR) endpoints.
+- **Audio:** mono 16-bit PCM (`pcm_s16le`), 8,000–48,000 Hz (16,000 Hz by default). Send base64 audio in `input_audio.append` events or raw binary frames. OpenRouter declares the audio format to Mistral before your first chunk, so Mistral never guesses it.
+- **Options:** `session.update` accepts `audio_format` (`encoding` and `sample_rate`), `language`, `context_bias` (up to 100 terms of up to 200 characters), and `target_streaming_delay_ms` (a multiple of 80 from 80 to 1,200, or 2,400). Diarization and speaker references are not supported. Without a `session.update`, audio is read and billed as 16,000 Hz, so set `audio_format.sample_rate` before sending audio at any other rate. Send one `session.update` at a time and wait for `session.updated` before the next. The sample rate can't change once audio has started, and audio sent while a sample-rate change is pending is dropped with an `error`.
+- **Events:** send `input_audio.flush` to transcribe buffered audio now, or `input_audio.end` to finish the stream. Read `transcription.text.delta` for partial text, `transcription.segment` and `transcription.language` as they arrive, and `transcription.done` for the final `text`. `transcription.done` may include `usage.prompt_audio_seconds`, so check that `usage` exists before reading it. Errors arrive as `error` events whose `error.code` and `error.message` are both optional; `error.message` can be a string or an object.
+- **Billing:** per transcribed audio duration, measured from the audio you send and rounded up to whole seconds. No OpenRouter keepalives.
+
+```json
+{
+  "type": "session.update",
+  "session": {
+    "audio_format": { "encoding": "pcm_s16le", "sample_rate": 16000 },
+    "language": "en",
+    "target_streaming_delay_ms": 480
+  }
+}
+```
+
 ## Discover capabilities with the API
 
 Use `GET /api/alpha/realtime/models` to list the realtime models available to your key, or `GET /api/alpha/realtime/models/{author}/{slug}` to look up one. The response follows the [Models API](/guides/overview/models) V2 shape. Check `input_modalities` for image and video input, and each endpoint's `event_schema` and `delegation_modes` to choose the right events.
@@ -661,13 +683,13 @@ For general API use, connect from your server. Browser client secrets aren't gen
 3. **Converse.** Stream audio, create conversation items, and request responses. OpenRouter relays provider events back to you.
 4. **Close.** Either side can close. OpenRouter bills the session and releases the hold.
 
-A quiet session on GPT-Realtime, xAI, ElevenLabs Realtime v1 Mini, Fish Audio, Qwen, Azure Voice Live, either Gemini Live family, or Meta receives `openrouter.keepalive` every 30 seconds by default. Keepalives don't count as activity. GPT-Live, Scribe, AssemblyAI, and Inworld don't receive keepalives.
+A quiet session on GPT-Realtime, xAI, ElevenLabs Realtime v1 Mini, Fish Audio, Qwen, Azure Voice Live, either Gemini Live family, or Meta receives `openrouter.keepalive` every 30 seconds by default. Keepalives don't count as activity. GPT-Live, Scribe, AssemblyAI, Inworld, and Mistral don't receive keepalives.
 
 Protocols that receive keepalives also receive OpenRouter extension events. On other protocols, opt in by including `openrouter-events` in the WebSocket subprotocols. At relay start, `openrouter.session.started` carries `session_id`. As the running cost changes, `openrouter.session.cost` carries the estimated cumulative `cost_dollars` and billable `duration_ms`. These events are separate from provider lifecycle events.
 
 ## Session schema
 
-Use the OpenAI Realtime GA `session.update` schema below for GPT-Realtime, xAI, ElevenLabs Realtime v1 Mini, Fish Audio, Qwen, Azure Voice Live, Gemini Live, and Meta. The translators only apply the fields listed in the model notes. GPT-Live, Scribe, AssemblyAI, and Inworld use native events instead; their model sections describe how to configure and stream without `session.update`.
+Use the OpenAI Realtime GA `session.update` schema below for GPT-Realtime, xAI, ElevenLabs Realtime v1 Mini, Fish Audio, Qwen, Azure Voice Live, Gemini Live, and Meta. The translators only apply the fields listed in the model notes. GPT-Live, Scribe, AssemblyAI, and Inworld use native events instead; their model sections describe how to configure and stream without `session.update`. Mistral uses its own native `session.update` schema, described in its model section; set the sample rate there before sending audio.
 
 The schema below is shared. For how each model differs, see [Capabilities by model](#capabilities-by-model).
 
@@ -807,7 +829,7 @@ Before the WebSocket upgrades, a refusal returns an HTTP response with `error.me
 | 429 | `rate_limited` | A connection rate limit or request guardrail was reached. Honor `Retry-After` when present and reconnect with backoff. |
 | 503 | `provider_unavailable` | The model's or provider's shared capacity is full. Retry with backoff or choose another model or provider. |
 
-After upgrade, errors OpenRouter generates on OpenAI-shaped protocols arrive as `error` events with a stable `error.code`. The `retryable` flag indicates whether retrying unchanged can succeed. A native protocol can use a different error shape: Scribe uses `message_type`, while AssemblyAI and Inworld relay native provider messages. Forwarded provider errors can carry the provider's own code or none.
+After upgrade, errors OpenRouter generates on OpenAI-shaped protocols arrive as `error` events with a stable `error.code`. The `retryable` flag indicates whether retrying unchanged can succeed. A native protocol can use a different error shape: Scribe uses `message_type`, while AssemblyAI, Inworld, and Mistral relay native provider messages. Forwarded provider errors can carry the provider's own code or none.
 
 Non-fatal errors leave the session open: keep reading events after one. `error.param` names the field an option error is about, and `error.event_id` echoes the `event_id` of the client event that caused it, when you sent one. Malformed JSON and a client that sends faster than the provider accepts still end the session.
 
@@ -867,7 +889,7 @@ The following non-blocking workspace features are also not supported on realtime
 
 ## Billing
 
-Each session is billed at the endpoint's published rates. Token pricing can include audio, text, image or video, and cached inputs. Duration pricing can be based on session minutes or hours, or on transcribed audio duration for Inworld STT. Inworld TTS bills synthesized characters. The [billing comparison by feature](#capabilities-by-feature) lists models by unit. Long sessions are billed at checkpoints. If a provider doesn't report a session's duration, OpenRouter uses its own measurement. For GPT-Live that starts at the provider's `session.started`; for Fish Audio it starts at `session.created`. Each session appears in your activity with the model and provider.
+Each session is billed at the endpoint's published rates. Token pricing can include audio, text, image or video, and cached inputs. Duration pricing can be based on session minutes or hours, or on transcribed audio duration for Inworld STT and Mistral Voxtral. Inworld TTS bills synthesized characters. The [billing comparison by feature](#capabilities-by-feature) lists models by unit. Long sessions are billed at checkpoints. If a provider doesn't report a session's duration, OpenRouter uses its own measurement. For GPT-Live that starts at the provider's `session.started`; for Fish Audio it starts at `session.created`. Each session appears in your activity with the model and provider.
 
 On Gemini Live, usage is Google's own count. `google/gemini-3.8-live` reports 222 audio input tokens per turn even when you send no audio, and those tokens are billed as audio input. Video frames are counted as image input tokens, and Google samples video at up to one frame per second, so frames sent faster than that may not be counted or seen by the model. Send frames at most once per second. Image token counts also differ by model: in our tests, the same small image cost about 266 image input tokens on `google/gemini-3.8-live` and about 1,064 on `google/gemini-live-1`. OpenRouter bills the counts Google reports and does not adjust them.
 
