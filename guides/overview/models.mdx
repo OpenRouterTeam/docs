@@ -654,6 +654,10 @@ Some endpoints charge different rates under certain conditions. Examples include
   // Condition: applies when total prompt tokens are strictly greater than this threshold
   "min_prompt_tokens": 200000,
 
+  // Condition: prices only the tokens from this position on, counted from 0.
+  // Never combined with the other conditions.
+  "min_unit_index": 200000,
+
   // Condition: applies when current UTC time is within this daily window
   "utc_start": 1630,  // Inclusive start as HHMM clock (16:30 UTC)
   "utc_end": 30,      // Exclusive end as HHMM clock (00:30 UTC). A window whose end is not
@@ -673,7 +677,11 @@ Some endpoints charge different rates under certain conditions. Examples include
 }
 ```
 
-An entry applies when all of its condition fields match the request. When multiple entries apply, entries without `min_prompt_tokens` apply in order, then only the applicable entry with the highest `min_prompt_tokens` applies. Price keys absent from an entry inherit the base price. The top-level pricing keys always reflect the price that applies to a request under default conditions; `overrides` carries the conditional exceptions.
+An entry applies when all of its condition fields match the request. When multiple entries apply, entries without `min_prompt_tokens` apply in order, then only the applicable entry with the highest `min_prompt_tokens` applies. Price keys absent from an entry inherit the base price. Skip an entry that has a condition field you don't recognize, because its prices don't apply to every request.
+
+An entry with `min_unit_index` reprices part of a request instead of all of it. With `"min_unit_index": 200000`, the first 200,000 prompt tokens bill at the base `prompt` price and only the later ones bill at the entry's `prompt` price. Cached tokens count as the first tokens of the prompt. Only models that take text input alone have these entries.
+
+The top-level pricing keys always reflect the price that applies to a request under default conditions; `overrides` carries the conditional exceptions.
 
 For example, a model that charges \$2.50/M input tokens normally and \$5/M beyond 200K prompt tokens:
 
