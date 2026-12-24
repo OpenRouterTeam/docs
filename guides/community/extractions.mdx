@@ -20,8 +20,7 @@ models:
   - inception/mercury-decide
   - inference-net/schematron-v2-small
   - inference-net/schematron-v2-turbo
-  - liquid/d1.2
-  - liquid/d1.2-ultra
+  - liquid/d1.2$
   - perplexity/pplx-decider-v1.3
   - perplexity/pplx-decider-flash-v1.3
   - scaledown/extract
@@ -44,13 +43,15 @@ Value questions on `POST /api/v1/decisions` ask an extraction model for typed fi
 | [`cloudflare/clairic`](https://openrouter.ai/cloudflare/clairic) | Text and up to 4 PNG, JPEG, or WebP images | Every type in the table below (no `null_threshold` on `list`, `estimate`, or `forecast`) | `include_quantiles`, `return_state_text` under `provider.options.cloudflare` |
 | [`inception/mercury-decide`](https://openrouter.ai/inception/mercury-decide) | Text only | `text`, and `multi_extract_text` | `snap_to_words`, `threshold`, `group_fields` under `provider.options.inception` |
 | [`inference-net/schematron-v2-small`](https://openrouter.ai/inference-net/schematron-v2-small), [`inference-net/schematron-v2-turbo`](https://openrouter.ai/inference-net/schematron-v2-turbo) | Text only | `text`, `number` (as stated: no `unit`), `date`, `time`, `datetime`, `multi_extract_text`, `multi_extract_number` and `multi_extract_date`; no `null_threshold` or `reference_date` | None |
-| [`liquid/d1.2`](https://openrouter.ai/liquid/d1.2), [`liquid/d1.2-ultra`](https://openrouter.ai/liquid/d1.2-ultra) | Text, or up to 8 PNG, JPEG, or WebP images with `estimate` fields only | `text`, `number`, `date`, `multi_extract_text`, and `estimate` over numbers on a linear scale; no `reference_date` | None |
-| [`perplexity/pplx-decider-v1.3`](https://openrouter.ai/perplexity/pplx-decider-v1.3), [`perplexity/pplx-decider-flash-v1.3`](https://openrouter.ai/perplexity/pplx-decider-flash-v1.3) | Text only | `text`, and `multi_extract_text` (no `null_threshold`); no `reference_date`; up to 128 fields | None |
+| [`liquid/d1.2`](https://openrouter.ai/liquid/d1.2) | Text, or up to 8 PNG, JPEG, or WebP images with `estimate` fields only | `text`, `number`, `date`, `multi_extract_text`, and `estimate` over numbers on a linear scale; no `reference_date` | None |
+| [`perplexity/pplx-decider-v1.3:free`](https://openrouter.ai/perplexity/pplx-decider-v1.3:free), [`perplexity/pplx-decider-flash-v1.3:free`](https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free) | Text only | `text`, and `multi_extract_text` (no `null_threshold`); no `reference_date`; up to 128 fields | None |
 | [`scaledown/extract`](https://openrouter.ai/scaledown/extract) | Text, or one PDF or image | `text`, and `multi_extract_text` | `threshold`, `top_n` under `provider.options.scaledown` |
+
+Use `perplexity/pplx-decider-v1.3:free` and `perplexity/pplx-decider-flash-v1.3:free` for Perplexity Decider v1.3 extractions. The non-free model IDs don't have active extraction endpoints and return a 404 error.
 
 Perplexity Decider v1.3 and Flash v1.3 serve Perplexity's `locate` capability for value questions: each `extract_text` answer is a passage from `state` with its character `span`, and each `multi_extract_text` answer carries one `spans` entry per item. The same models answer judgment questions too (see [Multimodal Decisions](/guides/community/multimodal-decisions)); the question type picks the capability.
 
-Liquid d1.2 and d1.2-ultra work the same way: they answer judgment questions and value questions on the same route. Each `extract_text`, `extract_number`, and `extract_date` answer that has a value comes with its `span` in `state`, and each `multi_extract_text` answer carries one `spans` entry per item. An answer whose `value` is `null` has no `span`.
+Liquid d1.2 answers judgment questions and value questions on the same route. Each `extract_text`, `extract_number`, and `extract_date` answer that has a value comes with its `span` in `state`, and each `multi_extract_text` answer carries one `spans` entry per item. An answer whose `value` is `null` has no `span`.
 
 A request a model cannot serve (a `date` field on Mercury Decide, an image on a text-only model, a fifth image on Clairic) fails with a `400` from OpenRouter before anything is sent to the provider. The response `provider` field names the provider that answered.
 
@@ -255,7 +256,7 @@ Every question takes `type`, an optional `instructions` string saying what the f
 
 - `number` and `duration` take `unit`, `integer`, and `decimals` (0 to 6 decimal places kept in `value`). A `duration` `unit` is `seconds`, `minutes`, `hours`, `days`, `weeks`, `months`, or `years`. A provider that returns durations in ISO 8601 form (Sage) has them converted to the requested unit: clock units (`seconds` to `weeks`) convert exactly among themselves, as do `months` and `years` (twelve months to the year); across that divide a month is 30 days and a year 365, so `P1Y` in `days` is `365` and `P12M` is `360`. Ask for `months` or `years` when the document states a calendar span and a precise day count matters.
 - `text`, `date`, `time`, and `datetime` take an optional `unit` label, which Clairic reads and the other models reject.
-- Liquid d1.2 and d1.2-ultra require a `null_threshold` above `0` on `text`, `number`, and `date` fields, and take none on a `list` or an `estimate`. Their only list type is `multi_extract_text`, with no `unit`, `integer`, or `decimals`. An `estimate` takes numeric `min` and `max`, an optional numeric `step`, and an optional `unit`, on a linear scale only.
+- Liquid d1.2 requires a `null_threshold` above `0` on `text`, `number`, and `date` fields, and takes none on a `list` or an `estimate`. Its only list type is `multi_extract_text`, with no `unit`, `integer`, or `decimals`. An `estimate` takes numeric `min` and `max`, an optional numeric `step`, and an optional `unit`, on a linear scale only.
 - `multi_extract_text`, `multi_extract_number` and `multi_extract_date` take no `items` in `criteria`: the question type sets the item type, and `items` returns `400`. Only `multi_extract_number` takes `integer` and `decimals`. Every list type takes an optional `unit` label, which Clairic reads and the other models reject.
 - `estimate` and `forecast` take `min` and `max` (numbers, or ISO dates for date-valued estimates), an optional `step` (a positive number, in days for date estimates, or `"month"` or `"year"`), and an optional `scale` of `linear` or `log`. A `forecast` also takes `horizon` (1 to 64 steps) and `interval` (`step`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`).
 
@@ -305,7 +306,7 @@ Images and PDFs go in a top-level `assets` map, each sent once and referenced by
 }
 ```
 
-- Liquid d1.2 and d1.2-ultra read up to 8 PNG, JPEG, or WebP images and no PDFs. Only `estimate` fields read images: a request that sends an image with any other field type fails with a `400`, even when `state` has text for that field to read. Send those fields in a separate text-only request.
+- Liquid d1.2 reads up to 8 PNG, JPEG, or WebP images and no PDFs. Only `estimate` fields read images: a request that sends an image with any other field type fails with a `400`, even when `state` has text for that field to read. Send those fields in a separate text-only request.
 - ScaleDown Extract reads one PDF, PNG, or JPEG per request (a WebP fails with a `400`), and reads either the text or the document, not both: send the file-only form of `state` or omit `state`.
 - Mercury Decide, Perplexity Decider, Sage and Schematron read text only; any asset fails with a `400`.
 
