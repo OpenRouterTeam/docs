@@ -32,7 +32,21 @@ Append `:free` to the ID of a model that has a free entry. `:free` is a [catalog
 
 ## Details
 
-Free variants provide access to models without cost, but may have different rate limits or availability compared to paid versions.
+Model inference is free when a free endpoint serves your request, for example when you send a `:free` model ID or use the [Free Models Router](/guides/routing/routers/free-router) (`openrouter/free`). If a paid endpoint serves the request, such as the same model without `:free` or a paid fallback, you pay that endpoint's price.
+
+You don't need to buy credits to use free models when every endpoint your request can reach is free and your request uses no paid add-ons.
+
+These add-ons need a credit balance even on free models:
+
+- [Web Search](/guides/features/plugins/web-search), Moderation, and [Alignment](/guides/features/plugins/alignment) plugins
+- [Fusion](/guides/features/server-tools/fusion) and [Armor](/guides/features/plugins/armor), when you turn them on
+- [PDF parsing](/guides/overview/multimodal/pdfs), unless you set a free engine (`cloudflare-ai` or `pdf-text`)
+
+Paid add-ons still incur charges on `:free` requests.
+
+If your request can reach a paid model because you use a model ID that doesn't end in `:free` or include a paid fallback, OpenRouter checks your credit balance and budget limits. OpenRouter also checks them when your request uses a paid add-on. If your account can't cover these requests, they fail with HTTP `402`. If a request exceeds an API key or workspace [budget limit](/api_reference/limits#budget-limits), it fails with HTTP `403` instead. One of these errors starts with `Insufficient credits. This account never purchased credits.`, which means your account has no balance and has never bought credits.
+
+Check the exact model ID in your app settings. You can inspect each request's model and cost in [Logs](https://openrouter.ai/logs) and view totals in [Activity](https://openrouter.ai/activity). To cap spending, set a [credit limit](/api_reference/limits) on your API key.
 
 <Warning>
 **Fallbacks to paid models are billed**

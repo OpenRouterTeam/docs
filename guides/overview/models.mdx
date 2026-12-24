@@ -629,7 +629,7 @@ Each model in the `data` array contains the following standardized fields:
 
 #### Pricing Object
 
-All pricing values are in USD per token/request/unit. A value of `"0"` indicates the feature is free. A `prompt` and `completion` of `"-1"` mean the model has no fixed price of its own: routers such as `openrouter/auto` bill each request at the prices of the models they call. The [usage accounting](/cookbook/administration/usage-accounting) on each response reports the actual cost.
+All pricing values are in USD per token/request/unit. The `pricing` object always includes `prompt` and `completion`. Other price fields are optional, and we leave them out when an endpoint has no separate rate for that item. An explicit value of `"0"` means that price is free. A missing price field doesn't always mean the item is free. For example, some endpoints bill cached input at the `prompt` rate when `input_cache_read` is missing. A missing `request` field means the endpoint adds no flat per-request fee, but token charges still apply. To see the rates for a specific provider, check the model's endpoints list. A `prompt` and `completion` of `"-1"` mean the model has no fixed price of its own: routers such as `openrouter/auto` bill each request at the prices of the models they call. The [usage accounting](/cookbook/administration/usage-accounting) on each response reports the actual cost.
 
 ```typescript lines
 {
