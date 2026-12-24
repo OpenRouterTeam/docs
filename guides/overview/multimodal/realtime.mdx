@@ -44,9 +44,10 @@ Select a model to see its settings and examples. **STT** streams live transcript
 | [AssemblyAI STT-3.7 Realtime and Agent](#assemblyai-stt-3-7-realtime-and-realtime-agent) | — | **✓** | — | — | — | — | — |
 | [ElevenLabs Eleven v3](/guides/overview/multimodal/tts#elevenlabs-eleven-v3) | **✓** | — | — | — | — | — | — |
 | [ElevenLabs Realtime v1 Mini](#elevenlabs-realtime-v1-mini) | — | — | **✓** | — | — | **✓** | — |
+| [ElevenLabs Realtime v1 Max](#elevenlabs-realtime-v1-mini) | — | — | **✓** | — | — | **✓** | — |
 | [ElevenLabs Scribe v2 and v3](#elevenlabs-scribe) | — | **✓** | — | — | — | — | — |
 | [Fish Audio Realtime-1 Mini](#fish-audio-realtime-1-mini) | — | — | **✓** | — | **✓** | **✓** | — |
-| [Google Gemini 3.8 Live and Live 1](#google-gemini-live) | — | — | **✓** | **✓** | — | **✓** | — |
+| [Google Gemini 3.8 Live, 4 Live and Live 1](#google-gemini-live) | — | — | **✓** | **✓** | — | **✓** | — |
 | [Google Gemini Live Duplex 1](#google-gemini-live-duplex-1) | — | — | **✓** | **✓** | **✓** | **✓** | — |
 | [Inworld Realtime STT-1 and STT-1.5](#inworld-realtime-stt-1-and-stt-1-5) | — | **✓** | — | — | — | — | — |
 | [Inworld Realtime TTS-2 and TTS-2 Flash](#inworld-realtime-tts-2-and-tts-2-flash) | **✓** | — | — | — | — | — | — |
@@ -54,8 +55,10 @@ Select a model to see its settings and examples. **STT** streams live transcript
 | [Microsoft Azure Realtime](#microsoft-azure-realtime-and-realtime-flash-1) | — | — | **✓** | — | — | **✓** | — |
 | [Microsoft Realtime Flash 1](#microsoft-azure-realtime-and-realtime-flash-1) | — | — | **✓** | — | — | **✓** | — |
 | [OpenAI GPT-Realtime 2.1](#openai-gpt-realtime-2-1) | — | — | **✓** | — | — | **✓** | — |
+| [OpenAI GPT-Realtime 2.1 Mini](#openai-gpt-realtime-2-1) | — | — | **✓** | — | — | **✓** | — |
 | [OpenAI GPT-Live 1 and 1.2](#openai-gpt-live-1-and-1-2) | — | — | **✓** | — | **✓** | — | Client, server |
 | [Qwen Audio 3.1 Realtime Plus and Flash](#qwen-audio-3-1-realtime-plus-and-flash) | — | — | **✓** | — | — | **✓** | — |
+| [Qwen3.8 Omni Flash Realtime](#qwen3-8-omni-flash-realtime) | — | — | **✓** | — | — | **✓** | — |
 | [xAI Grok Voice](#xai-grok-voice) | — | — | **✓** | — | — | **✓** | — |
 
 </div>
@@ -170,7 +173,7 @@ Use the model ID in the `model` query parameter. Send the example events after c
 
 ### OpenAI GPT-Realtime 2.1
 
-Use `openai/gpt-realtime-2.1` with an existing OpenAI Realtime client. See the [Python quickstart](#quickstart).
+Use `openai/gpt-realtime-2.1` with an existing OpenAI Realtime client. See the [Python quickstart](#quickstart). `openai/gpt-realtime-2.1-mini` is the lower-cost version on the OpenAI endpoint, with the same protocol, options, and caller transcripts.
 
 - **Protocol:** On the OpenAI endpoint, OpenAI Realtime GA. Requires `session.type: "realtime"` and rejects the beta field names with `unknown_parameter`. An Azure endpoint, when available to your key, uses Azure Voice Live.
 - **Input and output:** audio, text, and `input_image` parts in `conversation.item.create`. Replies in audio or text.
@@ -213,7 +216,7 @@ Use `x-ai/grok-voice` for spoken responses with transcripts.
 
 ### ElevenLabs Realtime v1 Mini
 
-Use `elevenlabs/realtime-v1-mini` for a voice conversation with semantic turn detection. To read a script, use [Eleven v3](/guides/overview/multimodal/tts#elevenlabs-eleven-v3).
+Use `elevenlabs/realtime-v1-mini`, or `elevenlabs/realtime-v1-max` for ElevenLabs' larger model, for a voice conversation with semantic turn detection. Both behave the same way. To read a script, use [Eleven v3](/guides/overview/multimodal/tts#elevenlabs-eleven-v3).
 
 - **Protocol:** OpenAI Realtime. Rejects the beta field names with `unknown_parameter`.
 - **Input and output:** audio and text in, audio or text out.
@@ -254,6 +257,17 @@ Use `qwen/qwen-audio-3.1-realtime-plus` or the lower-cost `qwen/qwen-audio-3.1-r
   ```
 </Accordion>
 
+### Qwen3.8 Omni Flash Realtime
+
+Use `qwen/qwen3.8-omni-flash-realtime` for low-cost audio or text conversations on Alibaba's Qwen-Omni model.
+
+- **Protocol:** Alibaba Model Studio (Singapore), the same as [Qwen Audio 3.1](#qwen-audio-3-1-realtime-plus-and-flash). Send GA field names.
+- **Input and output:** audio and text in, audio or text out.
+- **Function calling:** tool definitions are relayed to Alibaba unchanged.
+- **Caller transcripts:** any non-null `audio.input.transcription` is refused during the alpha.
+- **Interruptions:** Alibaba reports no usage for an interrupted reply, so OpenRouter bills the text and audio it streamed before the interruption.
+- **Billing:** per text and audio token.
+
 ### Fish Audio Realtime-1 Mini
 
 Use `fish-audio/realtime-1-mini` for audio and text conversations on Fish Audio's OpenAI Realtime-compatible API.
@@ -266,7 +280,7 @@ Use `fish-audio/realtime-1-mini` for audio and text conversations on Fish Audio'
 
 ### Google Gemini Live
 
-Send audio, text, images, or video to `google/gemini-3.8-live` or `google/gemini-live-1` for a spoken reply.
+Send audio, text, images, or video to `google/gemini-3.8-live`, `google/gemini-4-live`, or `google/gemini-live-1` for a spoken reply. Gemini 4 Live behaves the same as Gemini 3.8 Live.
 
 - **Protocol:** OpenAI Realtime, translated to Gemini Live. `gemini-live-1` is Google's generally available Live model and behaves the same as Gemini 3.8 Live.
 - **Configure once:** send `session.update` before any other client event. A later update returns `session_already_configured`.
@@ -776,7 +790,7 @@ Gemini Live sends `response.function_call_arguments.done` without argument delta
 | `elevenlabs/realtime-v1-mini` | Tool definitions are relayed to ElevenLabs unchanged. |
 | `fish-audio/realtime-1-mini` | Supported. |
 | `qwen/qwen-audio-3.1-realtime-plus`, `qwen/qwen-audio-3.1-realtime-flash` | Tool definitions are relayed to Alibaba unchanged. |
-| `google/gemini-3.8-live`, `google/gemini-live-1` | Supported in the initial session setup; sending tool results resumes the model response. |
+| `google/gemini-3.8-live`, `google/gemini-4-live`, `google/gemini-live-1` | Supported in the initial session setup; sending tool results resumes the model response. |
 | `google/gemini-live-duplex-1` | Declare tools in the initial session setup. The model continues automatically after you return results. |
 | `openai/gpt-live-1`, `openai/gpt-live-1.2` | No shared function calling. Declare functions in [Responses delegation](#openai-gpt-live-1-and-1-2) instead. |
 | `microsoft/azure-realtime`, `microsoft/realtime-flash-1` | Supported. |
@@ -828,7 +842,7 @@ These are the current alpha defaults:
 | Standard Gemini Live images | 20,000,000 base64 characters per JPEG frame or across inline image parts in one item |
 | Gemini Live Duplex client frame | 4,000,000 characters per frame |
 
-The 100-session limit applies to `google/gemini-3.8-live`, `google/gemini-live-1`, `inworld/inworld-stt-1`, `inworld/inworld-stt-1.5-realtime`, `inworld/inworld-tts-2-realtime`, `inworld/inworld-tts-2-flash-realtime`, `meta/muse-realtime-voice-1.0`, and `openai/gpt-live-1`. All open realtime sessions count toward the same account total, even across different models or API keys. The 100-session limit does not apply when you bring your own provider key. Separate model or provider limits can still apply.
+The 100-session limit applies to `google/gemini-3.8-live`, `google/gemini-4-live`, `google/gemini-live-1`, `inworld/inworld-stt-1`, `inworld/inworld-stt-1.5-realtime`, `inworld/inworld-tts-2-realtime`, `inworld/inworld-tts-2-flash-realtime`, `meta/muse-realtime-voice-1.0`, and `openai/gpt-live-1`. All open realtime sessions count toward the same account total, even across different models or API keys. The 100-session limit does not apply when you bring your own provider key. Separate model or provider limits can still apply.
 
 GPT-Live 1.2 uses the 50-session account default, not GPT-Live 1's 100-slot override. Gemini Live Duplex 1 has a separate default of 50 Duplex sessions per account and 250 Duplex sessions across all accounts on shared capacity. An account cap returns 429; a full shared model or provider pool returns 503.
 
