@@ -19,7 +19,7 @@ Auto Exacto uses three classes of signals, all derived from real traffic and eva
 
 - **Throughput** -- real-time tokens-per-second measured from actual requests routed through your endpoint (visible on the [Performance tab](https://openrouter.ai/models) of any model page).
 - **Tool-calling success rate** -- how reliably your endpoint completes tool calls without errors (also visible on the Performance tab).
-- **Benchmark data** -- results from [OpenRouter's benchmark harness](https://github.com/OpenRouterTeam/benchmark-harness), which runs Tool Call Schema Fuzz (TCF) and GPQA Diamond (Unsaturated) against eligible provider endpoints (see [What the benchmark harness runs](/guides/routing/auto-exacto#what-the-benchmark-harness-runs)). Scores, derank reasons, and rerun controls are available in the **Benchmarks** tab of your provider dashboard.
+- **Benchmark data** -- results from [OpenRouter's benchmark harness](https://github.com/OpenRouterTeam/benchmark-harness), which runs the benchmarks listed in [Benchmarks explained](#benchmarks-explained) against eligible provider endpoints. Scores, derank reasons, and rerun controls are available in the **Benchmarks** tab of your provider dashboard.
 
 These are the same metrics available in your provider dashboard. Once onboarded, our team can give you access to it.
 
@@ -28,6 +28,40 @@ These are the same metrics available in your provider dashboard. Once onboarded,
 import AutoExactoThresholds from "/snippets/auto-exacto-thresholds.mdx";
 
 <AutoExactoThresholds />
+
+## Benchmarks explained
+
+Each provider-specific run pins one of your standard endpoints with no fallback, so every score shown for your endpoint belongs to exactly that endpoint. A full scheduled run also includes one unpinned baseline run that uses automatic routing; its score is not attributed to any single endpoint. OpenRouter runs these benchmarks:
+
+| Benchmark | What it measures | Effect on routing |
+| --- | --- | --- |
+| **Tool Call Schema Fuzz (TCF)** | Whether the endpoint returns tool calls whose arguments match the tool's JSON schema, across many generated schemas. | Can deprioritize the endpoint for tool-calling requests. |
+| **GPQA Diamond (Unsaturated)** | Accuracy on graduate-level science questions, leaving out the questions nearly every model answers correctly. | Can deprioritize the endpoint for tool-calling requests. |
+| **Context Needle** | Whether the endpoint can find a fact placed in long prompts, at prompt lengths up to about 90% of the context window your endpoint advertises. | Recorded, but never deprioritizes an endpoint. |
+| **VGI Bench** | Video understanding, for models that accept video input. | Can affect only requests that include video, and only while video deranking is turned on. Requests that set their own provider order or sort are not reordered. |
+
+TCF and GPQA are the benchmarks that deprioritize endpoints for tool-calling traffic. See [What the benchmark harness runs](/guides/routing/auto-exacto#what-the-benchmark-harness-runs) for how their runs qualify and how the thresholds are set.
+
+## FAQ
+
+### Why is my new model not on the dashboard yet?
+
+Benchmarks run only on enrolled models. A scheduled job enrolls a model for TCF and GPQA once both are true:
+
+- At least two providers serve the model through a listed, non-BYOK, standard-variant endpoint.
+- The model received at least 1,000,000 requests in either of the last two rolling 7-day windows.
+
+Until a new model reaches that traffic, it has no TCF or GPQA scores. Models that accept video input and serve chat completions are enrolled for VGI Bench separately, without a traffic bar, as long as at least one listed, non-BYOK, standard-variant endpoint accepts video URLs. A model leaves TCF and GPQA when it drops below two providers, or below 500,000 requests in both of the last two rolling 7-day windows. Without benchmark scores, your endpoint is not deprioritized for missing data: throughput and tool-calling success rate still apply.
+
+### Do scores carry over between endpoints?
+
+No. Scores are stored per endpoint and per benchmark. A new endpoint for the same model, such as another quantization or region, starts with no score of its own. A score on one model also never applies to another model.
+
+### How does uptime count `429`s?
+
+The default **Uptime** series does not count `429` responses as failures. The uptime chart also shows **Uptime (incl ratelimits)**, which does count them, and **Uptime (incl bad requests)**. The default series counts no-response errors, server errors (`5xx`), a set of provider-side `4xx` errors such as `401`, `402` and `404`, and `200` responses that end in a provider error.
+
+A `429` still matters for routing: some routing modes treat frequent `429`s as a sign your endpoint is at capacity and send it less traffic. When the request allows fallbacks, OpenRouter retries it with another provider.
 
 ## How to improve your ranking
 
