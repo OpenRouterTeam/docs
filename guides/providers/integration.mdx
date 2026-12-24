@@ -504,6 +504,26 @@ The `when` predicate is either a parameter-to-condition map or a composition usi
 
 Override entries are evaluated in order. Among matching predicates, the later entry wins. This makes a resolution-by-steps price matrix expressible without OR nesting. Predicates may reference parameters declared by the owning modality or request-derived quantities such as prompt token count.
 
+`unit_index` prices part of a request. `prompt_tokens` conditions look at the size of the whole request, so a matching price applies to every token. A `unit_index` condition looks at the position of each unit instead, so units before that position keep the base price and units from it on pay the override. This example charges the first 200,000 input tokens at the base price and every later token at 20% of it, so a 250,000-token request pays for 200,000 tokens at the base price and 50,000 at the lower one:
+
+```json lines
+{
+  "type": "prompt",
+  "unit": "token",
+  "cost_usd": "0.0000000025",
+  "overrides": [
+    { "when": { "unit_index": { "gte": 200000 } }, "cost_usd": "0.0000000005" }
+  ]
+}
+```
+
+- Only text input tokens on models that take text input alone are billed this way today. Everywhere else the override is ignored and every unit pays the base price. See [Which conditional prices are billed](#which-conditional-prices-are-billed).
+- A unit is whatever the entry's `unit` names. The first one has index 0, so `gte` is the number of units charged at the base price: `200000` means "after 200,000 tokens". When other units are supported, "first image free" will be `1`.
+- Don't combine a `unit_index` override with any other kind of override on one price, including `unit_index` with an operator other than `gte`. The `unit_index` price is then ignored. A `prompt_tokens` override that is billable on its own still applies.
+- Input is counted across the whole request.
+- Put the price that applies first in `cost_usd` and the price that applies after it in the override. Don't set `cost_usd` to `"0"` on an entry whose override isn't billed, because every unit would then be free.
+- Report the full token count in your response's `usage`. OpenRouter splits it between the two prices, so do not send a count that is already reduced.
+
 #### Cache pricing
 
 Cache prices are first-class SKUs in a modality's `pricing` array. Multiple entries may have the same `type` when their qualifier fields differ. The effective identity of an entry is its `type` together with its qualifiers, so two `cache_write` entries with different TTLs are separate SKUs. Two entries with the same effective identity are invalid.
@@ -580,14 +600,15 @@ Limitations:
 
 #### Which conditional prices are billed
 
-Conditional pricing is honoured only when the pricing strategy OpenRouter assigned to your endpoints can represent it. Two conditions are billable today:
+Conditional pricing is honoured only when the pricing strategy OpenRouter assigned to your endpoints can represent it. Three conditions are billable today:
 
 - Long-context tiers (`context_length_tier`): `overrides` with a single `prompt_tokens.gte` predicate on text `prompt`, `completion`, and `cached_prompt` entries, up to two tiers, billed only by the `openai_extended` strategy.
+- Unit positions (`unit_index`): `overrides` with a single `unit_index.gte` predicate of 1 or more on a text `prompt` entry priced per token, one position per model, billed only by the `openai_extended` strategy and only on models whose input is text alone, not on batch models. Positions count the full prompt, including cached tokens, which come first and keep their own price. If a model declares several positions, none of them is billed.
 - Time windows (`time_window`): `utc_start`/`utc_end`/`utc_days` on text `prompt`, `completion`, and `cached_prompt` entries, up to two peak windows priced alike, billed by the `openai_extended` and `alibaba` strategies.
 
-Every other conditional price is not billable yet: overrides on cache entries qualified by `ttl_seconds` or `implicit`, overrides on image, audio, video, and request entries, parameter predicates other than `prompt_tokens`, overrides that combine a token threshold with a time window or leave a window half-specified, an `overrides` list that mixes tiers and time windows (a list is billed only when every entry is the same kind), more tiers or windows than the limits above, and any override on an embeddings endpoint, which is billed at the base prompt price. The same applies when your endpoints run on a strategy that lacks the SKUs for a condition, even one listed above.
+Every other conditional price is not billable yet: overrides on cache entries qualified by `ttl_seconds` or `implicit`, overrides on image, audio, video, and request entries, parameter predicates other than `prompt_tokens` and `unit_index`, overrides that combine two of these conditions or leave a window half-specified, a model that mixes them (a list is billed only when every entry is the same kind), more tiers or windows than the limits above, and any override on an embeddings endpoint, which is billed at the base prompt price. The same applies when your endpoints run on a strategy that lacks the SKUs for a condition, even one listed above.
 
-When a declared override is not billed, the feed is still accepted and the base rate applies. Each ignored override produces an `unsupported_override` warning carrying the JSON path of the declaration and, once the declaration reaches an endpoint, the pricing strategy and the override condition (`time_window` or `context_length_tier`), so nothing is dropped silently. If you see one of these warnings for a shape you need billed, reach out and we will review the strategy assignment with you.
+When a declared override is not billed, the feed is still accepted and the base rate applies. Each ignored override produces an `unsupported_override` warning carrying the JSON path of the declaration and, once the declaration reaches an endpoint, the pricing strategy and the override condition (`time_window`, `context_length_tier`, or `unit_index`), so nothing is dropped silently. If you see one of these warnings for a shape you need billed, reach out and we will review the strategy assignment with you.
 
 ### 4. Capacity
 
