@@ -1,0 +1,131 @@
+---
+publish: true
+title: Build a Real-Time Commerce & Price-Comparison Agent with Upscrape MCP
+description: Connect an OpenRouter tool-calling agent to live commerce, grocery, food delivery, and local maps data across 50+ platforms using Upscrape REST and MCP.
+seoTitle: 'Build a Real-Time Commerce & Price-Comparison Agent with Upscrape MCP | OpenRouter Cookbook'
+og:site_name: OpenRouter Documentation
+og:title: 'Build a Real-Time Commerce & Price-Comparison Agent with Upscrape MCP'
+og:description: 'Give an OpenRouter agent live structured product, menu, and availability data across regional grocery and commerce platforms without maintaining headless browsers.'
+twitter:card: summary_large_image
+twitter:site: '@OpenRouter'
+noindex: false
+nofollow: false
+icon: cart-shopping
+---
+
+Autonomous research and shopping agents often stall on live web data: headless browsers break when sites update their DOM, regional grocery and food delivery apps enforce geo-fenced payloads, and LLM context windows fill up quickly with raw HTML.
+
+This recipe wires an **OpenRouter** tool-calling loop to **[Upscrape](https://upscrape.com/)**, which exposes normalized JSON endpoints for 50+ commerce, grocery, food delivery, social, and maps platforms over REST (`https://data.upscrape.com`) and MCP (`https://data.upscrape.com/mcp`) — showing request prices up front and charging `$0` on failed requests.
+
+**Goal:** Build a TypeScript agent loop on OpenRouter that queries live grocery and commerce prices across platforms (for example, Tesco in the UK or Swiggy and Blinkit in India) and returns a structured comparison table.
+
+<Tip>
+Prerequisites:
+
+- Node.js 20+ with `OPENROUTER_API_KEY` and `UPSCRAPE_API_KEY` set in your environment.
+- See the [Upscrape API & MCP documentation](https://upscrape.com/docs) for the full list of supported platform endpoints.
+</Tip>
+
+## 1. Define the Live Commerce Tool
+
+Wrap Upscrape's unified endpoint in a typed OpenRouter tool schema so the model can pick the target platform and query parameters cleanly:
+
+```typescript lines
+const tools = [
+  {
+    type: 'function' as const,
+    function: {
+      name: 'fetch_commerce_data',
+      description:
+        'Fetch live product, menu, or listing JSON from a supported commerce or grocery platform via Upscrape.',
+      parameters: {
+        type: 'object',
+        properties: {
+          endpoint: {
+            type: 'string',
+            description: 'Platform path such as /v1/tesco/products, /v1/ocado/products, /v1/swiggy/restaurants, or /v1/flipkart/products',
+          },
+          query: { type: 'string', description: 'Search query string' },
+          location: { type: 'string', description: 'Optional city or postcode' },
+        },
+        required: ['endpoint', 'query'],
+      },
+    },
+  },
+];
+
+async function executeUpscrapeTool(args: { endpoint: string; query: string; location?: string }) {
+  const url = new URL(`https://data.upscrape.com${args.endpoint}`);
+  url.searchParams.set('query', args.query);
+  if (args.location) url.searchParams.set('location', args.location);
+
+  const res = await fetch(url, {
+    headers: {
+      'X-API-Key': process.env.UPSCRAPE_API_KEY!,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) throw new Error(`Upscrape returned ${res.status}`);
+  return res.json();
+}
+```
+
+## 2. Run the OpenRouter Tool-Calling Loop
+
+Call OpenRouter's Chat Completions endpoint with any tool-capable model, execute requested Upscrape calls, and feed compact JSON results back into the conversation:
+
+```typescript lines
+async function runPriceAgent(userPrompt: string) {
+  const messages: Array<Record<string, unknown>> = [
+    {
+      role: 'system',
+      content: 'You compare live prices and availability using fetch_commerce_data. Return concise tables with currency and stock status.',
+    },
+    { role: 'user', content: userPrompt },
+  ];
+
+  for (let turn = 0; turn < 5; turn++) {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://upscrape.com',
+        'X-Title': 'Upscrape OpenRouter Commerce Agent',
+      },
+      body: JSON.stringify({
+        model: 'anthropic/claude-sonnet-4',
+        messages,
+        tools,
+      }),
+    }).then((r) => r.json());
+
+    const msg = response.choices[0].message;
+    messages.push(msg);
+
+    if (!msg.tool_calls?.length) {
+      return msg.content;
+    }
+
+    for (const call of msg.tool_calls) {
+      const args = JSON.parse(call.function.arguments);
+      const data = await executeUpscrapeTool(args);
+      messages.push({
+        role: 'tool',
+        tool_call_id: call.id,
+        content: JSON.stringify(data).slice(0, 12000),
+      });
+    }
+  }
+}
+```
+
+## 3. Alternative: Connect Directly via MCP
+
+If your agent runtime natively supports Model Context Protocol (MCP) servers, point it at `https://data.upscrape.com/mcp` with your `X-API-Key` header to discover all 50+ tools automatically without defining tool JSON by hand.
+
+## Further Resources
+
+- [Upscrape Documentation](https://upscrape.com/docs)
+- [Regional Commerce Starter Kit & Postman Collection](https://github.com/Upscrape/regional-commerce-apis)
+- [Upscrape Public Postman Workspace](https://www.postman.com/upscrape)
