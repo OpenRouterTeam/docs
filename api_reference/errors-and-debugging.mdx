@@ -212,7 +212,7 @@ Hello! How can I assist you today?
 - **400**: Bad Request (invalid or missing params, CORS)
 - **401**: Invalid credentials (OAuth session expired, disabled/invalid API key)
 - **402**: Your account or API key has insufficient credits. Add more credits and retry the request.
-- **403**: Forbidden (insufficient permissions, guardrail block, or moderation flag)
+- **403**: Forbidden (insufficient permissions, guardrail or budget block, moderation flag, or regional restriction)
 - **408**: Your request timed out
 - **429**: You are being rate limited
 - **502**: Your chosen model is down or we received an invalid response from it
@@ -536,6 +536,23 @@ When you opt in to [router metadata](/guides/routing/routers/router-metadata) vi
 ```
 
 The `openrouter_metadata` object follows the same shape as on successful responses — see [Pipeline Stages](/guides/routing/routers/router-metadata#pipeline-stages) for the full stage type and field reference.
+
+## Regional availability errors
+
+Some models and upstream providers restrict access based on the geographic region a request originates from. When no eligible endpoint can serve your requested model in your region, OpenRouter rejects the request with a <code>403</code> error:
+
+```json lines
+{
+  "error": {
+    "code": 403,
+    "message": "This model is not available in your region."
+  }
+}
+```
+
+Upstream providers can also return a `403` with their own region-restriction message when they enforce territory limits directly.
+
+If your request includes other eligible models or providers, OpenRouter filters out the restricted endpoints and routes to an available one instead of failing. To resolve a regional `403` error, switch to a different model or configure [model fallbacks](/guides/routing/model-fallbacks). If the restriction comes from an upstream provider, allowing other [providers](/guides/routing/provider-selection) can also help.
 
 ## Provider errors
 
