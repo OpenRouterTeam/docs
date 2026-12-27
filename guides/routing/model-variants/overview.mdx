@@ -67,20 +67,104 @@ Only the suffixes listed on this page are variants. Do not rely on any other suf
 
 ## Resolving a model ID to its catalog entry
 
-Send the model ID exactly as the user wrote it in the request `model` field, and resolve metadata separately. The rule is:
+<CodeGroup>
 
-1. Split the ID on `:`. The first segment is the base slug.
-2. Keep the catalog variant if one is present (`:free`, `:batch`, `:thinking`, `:extended`). Drop every routing variant (`:nitro`, `:floor`, `:exacto`, `:online`).
-3. The result is the `id` of the catalog entry to read metadata from.
+```typescript title="Slug and catalog" lines
+type CatalogModel = {
+  id: string; // e.g. "openai/gpt-5.2:batch"
+  canonical_slug: string; // e.g. "openai/gpt-5.2-20251211"
+  alias_target?: { slug: string }; // set on "~...-latest" aliases
+};
 
-```text
-openai/gpt-5.2:nitro           -> openai/gpt-5.2
-openai/gpt-5.2:nitro:exacto    -> openai/gpt-5.2
-poolside/laguna-s-2.1:free     -> poolside/laguna-s-2.1:free
-poolside/laguna-s-2.1:free:nitro -> poolside/laguna-s-2.1:free
+/**
+ * Matches a decorated model slug to its `/api/v1/models` catalog entry
+ * and returns the concrete base slug it resolves to.
+ * Use the entry for metadata, and send the original slug in requests.
+ */
+export function resolveModel<M extends CatalogModel>(
+  catalog: readonly M[],
+  slug: string,
+): { slug: string; entry: M } | undefined {
+  // Suffixes that have their own catalog row with separate pricing and limits.
+  // Routing suffixes like ":nitro", ":floor", ":online", and ":exacto" are ignored.
+  const catalogSuffixes = new Set(['free', 'batch', 'tee', 'extended', 'thinking']);
+
+  // "OpenAI/GPT-5.2:nitro:batch@preset/my-preset"
+  //   -> { base: "openai/gpt-5.2", suffix: "batch", preset: "my-preset" }
+  const parse = (raw: string) => {
+    // 1. Lowercase and drop Claude Code's context marker: "Anthropic/Claude-Opus-5.5[1m]" -> "anthropic/claude-opus-5.5"
+    const lower = raw.toLowerCase().replace('[1m]', '');
+
+    // 2. Split off the preset: "openai/gpt-5.2:nitro@preset/my-preset" -> "openai/gpt-5.2:nitro", "my-preset"
+    const [withoutPreset = '', preset] = lower.split('@preset/');
+
+    // 3. Split off the suffixes: "openai/gpt-5.2:nitro:batch" -> "openai/gpt-5.2", ["nitro", "batch"]
+    const [name = '', ...suffixes] = withoutPreset.split(':');
+
+    // 4. Keep only the catalog suffix: ["nitro", "batch"] -> "batch"
+    const suffix = suffixes.find((s) => catalogSuffixes.has(s));
+
+    // 5. Dot Anthropic versions: "anthropic/claude-opus-4-5" -> "anthropic/claude-opus-4.5"
+    //    Only Anthropic slugs accept both spellings. Dates like "-20251124" stay as they are.
+    const base = name.startsWith('anthropic/')
+      ? name.replace(/(\d)-(\d{1,2})(?!\d)/, '$1.$2')
+      : name;
+
+    return { base, suffix, preset };
+  };
+
+  // 1. Parse the requested slug into its base name, catalog suffix, and preset.
+  const target = parse(slug);
+
+  // 2. Match by base ID or dated canonical_slug, requiring the same catalog suffix.
+  //    IDs like "@preset/my-preset" borrow another model's canonical_slug, so skip it for those.
+  const matches = catalog.filter((model) => {
+    const candidate = parse(model.id);
+    const matchesId = candidate.base === target.base;
+    const matchesCanonical =
+      !model.id.startsWith('@') && parse(model.canonical_slug).base === target.base;
+    return (matchesId || matchesCanonical) && candidate.suffix === target.suffix;
+  });
+
+  // 3. Presets can have their own rows. Prefer the row for the requested preset,
+  //    then fall back to the model's regular row.
+  const entry =
+    matches.find((model) => parse(model.id).preset === target.preset) ??
+    matches.find((model) => !parse(model.id).preset);
+  if (!entry) return undefined;
+
+  // 4. Follow alias_target directly; the target model may not have a catalog row.
+  //    A standalone preset has no base ID, so use the canonical_slug of its model.
+  const resolvedSlug = entry.alias_target?.slug ?? (parse(entry.id).base || entry.canonical_slug);
+  return { slug: resolvedSlug, entry };
+}
 ```
 
-Do not strip every suffix. Stripping `:free` resolves to the paid entry, which can report a larger context window and non-zero pricing, neither of which describes the free entry that serves the request.
+```typescript title="Slug only" lines
+/**
+ * Normalizes a decorated model slug to its base "author/model" form.
+ * Keeps a leading "~", which is part of the model name as in "~openai/gpt-astra-latest".
+ * Drops ":free" and ":batch" too, so use resolveModel to read pricing or limits.
+ * Returns "" for a standalone preset like "@preset/my-preset", which names no model.
+ */
+export function toBaseSlug(slug: string): string {
+  // 1. Lowercase and drop Claude Code's context marker: "Anthropic/Claude-Opus-5.5[1m]" -> "anthropic/claude-opus-5.5"
+  const lower = slug.toLowerCase().replace('[1m]', '');
+
+  // 2. Strip preset: "openai/gpt-5.2:nitro@preset/my-preset" -> "openai/gpt-5.2:nitro"
+  const [withoutPreset = ''] = lower.split('@preset/');
+
+  // 3. Strip suffixes: "openai/gpt-5.2:batch:nitro" -> "openai/gpt-5.2"
+  const [base = ''] = withoutPreset.split(':');
+
+  // 4. Dot Anthropic versions: "anthropic/claude-opus-4-5" -> "anthropic/claude-opus-4.5"
+  //    Only Anthropic slugs accept both spellings. Dates like "-20251124" stay as they are.
+  if (!base.startsWith('anthropic/')) return base;
+  return base.replace(/(\d)-(\d{1,2})(?!\d)/, '$1.$2');
+}
+```
+
+</CodeGroup>
 
 ### Letting the API resolve it
 
