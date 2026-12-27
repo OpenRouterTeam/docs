@@ -250,7 +250,7 @@ You can still override the default on a per-request basis by passing the `pareto
 If you omit `min_coding_score`, the router defaults to the strongest available coders. Within a tier, the router picks the cheapest available model, or the fastest by p50 throughput when you request the `:nitro` variant.
 
 <Info>
-The router resolves a primary coding model plus up to two same-tier fallbacks. The primary is what serves your request. The fallbacks only fire on transient provider errors or rate limits, they do not load-balance traffic. If the entire tier has no models currently published on OpenRouter, the router steps into a neighboring tier instead. The response `model` field always reports the concrete model that handled the request.
+The router resolves a primary coding model plus up to two fallbacks. The fallbacks are the models nearest the primary on price and coding score, from any tier, that score higher than the tier below's primary. When slots remain, the tier below's primary fills one, then the primary of the tier below that. The primary is what serves your request. The fallbacks only fire on transient provider errors or rate limits, they do not load-balance traffic. If the entire tier has no models currently published on OpenRouter, the router steps into a neighboring tier instead. The response `model` field always reports the concrete model that handled the request.
 </Info>
 
 <Note>
@@ -291,8 +291,8 @@ The response includes the `model` field showing which coding model was actually 
 
 1. **Tier resolution**: Your `min_coding_score` value is mapped to one of three tiers (`high`, `medium`, `low`) using the thresholds in the table above.
 2. **Candidate filtering**: The router takes the tier's shortlist and filters it to models that are currently published on OpenRouter. If coding scores are unavailable, the router uses a fixed fallback shortlist for each tier instead.
-3. **Selection**: The filtered shortlist is sorted by price ascending, or by p50 throughput descending when you request the `:nitro` variant. The top entry becomes the primary model and the next two are kept as same-tier fallbacks.
-4. **Runtime fallback**: If the primary's endpoints are unavailable due to transient provider errors or rate limits, the request cascades through the same-tier fallbacks. Only when the entire tier is missing from the catalog does the router step into a neighboring tier.
+3. **Selection**: The filtered shortlist is sorted by price ascending, or by p50 throughput descending when you request the `:nitro` variant. The top entry becomes the primary model. Its fallbacks are the two models nearest it on price and coding score that score higher than the tier below's primary; open slots go to the lower tiers' primaries, nearest tier first.
+4. **Runtime fallback**: If the primary's endpoints are unavailable due to transient provider errors or rate limits, the request cascades through the fallbacks. Only when the entire tier is missing from the catalog does the router step into a neighboring tier.
 5. **Request forwarding**: Your request is forwarded to the selected model.
 
 ## Session Stickiness
