@@ -1287,7 +1287,7 @@ POLLING_URL=$(jq -er '.polling_url' <<< "$RESPONSE") &&
 ```
 
 - **Outputs are always signed URLs.** `response_format` is treated as `url`, so the request fails with `400 Bad Request` when OpenRouter can't issue URLs for you: `stream: true`, any zero-data-retention setting (`provider.zdr`, account settings, or guardrails), layer decomposition, or stored image URLs not being enabled for your account. Use `POST /api/v1/images` for those requests.
-- **Large inline inputs fail.** Async jobs accept smaller request bodies than `POST /api/v1/images`. An edit request with large inline input images, such as base64 data URLs, fails with `400 Bad Request`. Pass input images as hosted URLs, or use `POST /api/v1/images`.
+- **Inline input images are supported.** Async jobs offload large inline inputs (such as base64 data URLs) just like `POST /api/v1/images`. Oversized request bodies that still exceed the async job body limit fail with `400 Bad Request`; for very large payloads, pass input images as hosted URLs or use `POST /api/v1/images`.
 - **Treat URLs as secrets.** Anyone holding a URL can download that output until `expires_at`.
 - **Jobs have a 15-minute limit.** After 15 minutes OpenRouter starts cancelling the job. Keep polling until `status` is `completed` or `failed`, because a run that already delivered can still complete.
 - **Results expire.** Completed jobs stay readable until the earlier of 24 hours or `expires_at`. Failed jobs stay readable for 24 hours.
