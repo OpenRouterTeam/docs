@@ -18,7 +18,7 @@ icon: plug
 
 The **OpenRouter MCP server** plugs OpenRouter into the AI tools you already use. Once connected, your assistant can pull live OpenRouter data (models, prices, your credits, rankings, and docs) and send quick test messages, all without leaving your editor.
 
-It's a remote server hosted by OpenRouter (nothing is installed locally). You connect by adding one URL to your MCP client and approving an OAuth login in your browser.
+It's a remote server hosted by OpenRouter (nothing is installed locally). You connect by adding one URL to your MCP client and approving an OAuth login in your browser. Bots that can't open a browser can [use an API key](#connect-a-bot-with-an-api-key).
 
 <Note>
 Use this MCP while you build. It lets your coding assistant pull live OpenRouter info (which models exist, what they cost, your credit balance) and send quick test messages, without leaving your editor. To actually run models in your app, keep calling the OpenRouter API directly.
@@ -91,6 +91,28 @@ Use this MCP while you build. It lets your coding assistant pull live OpenRouter
 </Tabs>
 
 Not all clients pop up the auth automatically; some need a one-time login step after you add the server. When you trigger it, an OpenRouter consent page opens in your browser where you approve a **dedicated key just for this connection**, separate from your other keys. The key expires within 7 days and starts with a `$10` spend cap (editable on the approval screen). You can disconnect anytime. If your personal account or organization sets a maximum API key lifetime in [privacy settings](https://openrouter.ai/settings/privacy), the MCP key gets the shorter of that value and 7 days, so the same policy that caps your other keys can shorten this one.
+
+### Connect a bot with an API key
+
+A bot or automation can't approve a browser login. Skip OAuth and send an [OpenRouter API key](https://openrouter.ai/settings/keys) in the `Authorization` header instead:
+
+```json lines
+{
+  "mcpServers": {
+    "openrouter": {
+      "type": "http",
+      "url": "https://mcp.openrouter.ai/mcp",
+      "headers": {
+        "Authorization": "Bearer <OPENROUTER_API_KEY>"
+      }
+    }
+  }
+}
+```
+
+This is the Claude Code `.mcp.json` format. Other clients may name these fields differently, but the URL and header are the same.
+
+Create a separate key for each bot and set a credit limit on it. The 7-day expiry and `$10` spend cap apply only to keys created through the OAuth login. Load the key from your secret store, and don't commit it.
 
 ## What you can do
 
