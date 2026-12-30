@@ -28,7 +28,7 @@ Only the users and organizations you approve can see or call a private endpoint.
 
 Once a private endpoint is active:
 
-- Approved users and organizations call it through the standard OpenRouter API (chat completions and responses), the same way they call public models.
+- Approved users and organizations call it through the standard OpenRouter API, the same way they call public models.
 - The model slug works with [Model Fallbacks](/guides/routing/model-fallbacks), [Provider Selection](/guides/routing/provider-selection), and the other routing features.
 - For callers with access, OpenRouter prefers the private endpoint. Public providers for the model stay available as fallbacks if you list them.
 
@@ -149,6 +149,10 @@ Changing `pricing` updates the endpoint in place. Changing the model, provider, 
 `provider_slug` names the provider an endpoint runs under. For a deployment hosted by a provider in the OpenRouter catalog, use that provider's slug (`openai`, `anthropic`, and so on). For a deployment you host yourself, or one with no public provider, create a private provider first and use its slug.
 
 A private provider records a name, a slug, and an OpenAI-compatible HTTPS `base_url`. New endpoints under it start with that base URL, so you only set one on an endpoint that differs. The provider is visible only to your organization, and other organizations can use the same name for their own private providers without seeing yours. Because only your organization can route to it, OpenRouter records a newly created private provider as retaining no prompts, training on none, and publishing none, so its endpoints stay eligible under every data-policy setting and guardrail your organization applies; OpenRouter does not verify the upstream's actual data handling. A private provider created before this policy existed keeps the policy it was created with, and the dashboard and management API no longer edit it; ask OpenRouter support to change it. An explicit OpenRouter override on an endpoint always wins, and video endpoints are classified as retaining.
+
+### Outbound API format
+
+Outbound requests to a private provider use the OpenAI Chat Completions API (`POST {base_url}/chat/completions`), or `POST {base_url}/completions` when the endpoint serves a model only through the legacy text completions API. `/responses` is not used for private providers today, even when the request arrived on OpenRouter's Responses route. A model reachable at the upstream only over `/responses` therefore cannot be served by a private provider yet: front it with a gateway that translates to Chat Completions, or route it to a provider in the catalog. Each endpoint's base URL must implement the API that endpoint's model is served over: `/chat/completions` for most models, and `/completions` for a model that only has the legacy text completions API.
 
 Organization admins add private providers from [Settings > Private Endpoints](https://openrouter.ai/settings/private-endpoints), or with the [Private Providers API](/api/api-reference/private-providers/list-private-providers) using the same organization Management API key:
 
