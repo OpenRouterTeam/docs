@@ -4,7 +4,7 @@ title: Provider Integration
 seoTitle: 'Provider Integration | Add Your AI Models to OpenRouter'
 og:site_name: OpenRouter Documentation
 og:title: 'Provider Integration - Add Your Models to OpenRouter'
-og:description: "Learn how to integrate your AI models with OpenRouter. Complete guide for providers to make their models available through OpenRouter's unified API."
+og:description: "How to list your AI models on OpenRouter: the models feed format, pricing, capacity, uptime, and invoicing."
 og:image: https://openrouter.ai/dynamic-og?title=Provider%20Integration&description=Add%20Your%20Models%20to%20OpenRouter
 og:image:width: 1200
 og:image:height: 630
@@ -502,7 +502,7 @@ For scaled pricing, declare the controlling knobs in `supported_parameters` and 
 
 The `when` predicate is either a parameter-to-condition map or a composition using `allOf`, `anyOf`, and `not`. Composition members are predicates, so these operators can be nested. Conditions reuse the operators `equals`, `gte`, `lte`, and `min_items`, with exactly one operator per condition object; a composition object carries exactly one of `allOf`, `anyOf`, or `not`. A plain multi-key map is equivalent to `allOf` over single-key maps.
 
-Override entries are evaluated in order. Among matching predicates, the later entry wins. This makes a resolution-by-steps price matrix expressible without OR nesting. Predicates may reference parameters declared by the owning modality or request-derived quantities such as prompt token count.
+Override entries are evaluated in order. Among matching predicates, the later entry wins. Predicates may reference parameters declared by the owning modality or request-derived quantities such as prompt token count.
 
 `unit_index` prices part of a request. `prompt_tokens` conditions look at the size of the whole request, so a matching price applies to every token. A `unit_index` condition looks at the position of each unit instead, so units before that position keep the base price and units from it on pay the override. This example charges the first 200,000 input tokens at the base price and every later token at 20% of it, so a 250,000-token request pays for 200,000 tokens at the base price and 50,000 at the lower one:
 
@@ -532,9 +532,9 @@ Cache prices are first-class SKUs in a modality's `pricing` array. Multiple entr
 
 An explicit `cache_write` with no `ttl_seconds` or with `ttl_seconds: 300` is the 5-minute write price, and one with `ttl_seconds: 3600` is the 1-hour write price. OpenRouter currently ingests the base 1-hour price from V2 feeds only for Alibaba; overrides on a 1-hour entry, and 1-hour entries from other providers, are accepted but ignored. Other lifetimes and implicit writes are accepted but not billed.
 
-Cache pricing is input-side. Prompt caching stores and re-reads input tokens, so cache entries belong on input modality entries and never on outputs. The word `write` describes writing to the prompt cache, not generated output.
+Prompt caching stores and re-reads input tokens, so put cache entries on input modalities, never on outputs. `cache_write` is the price of writing to the prompt cache.
 
-Cache prices are base entries, not overrides. Overrides remain reserved for request-conditional pricing on generation parameters. A provider may take TTL as a request parameter and the price is still modeled as a cache SKU rather than an override. A cache entry may itself carry overrides for genuinely request-conditional pricing, such as a long-context tier raising the cache write rate, but never for TTL differences.
+Cache prices are base entries, even if your API takes the TTL as a request parameter. Don't use `overrides` for TTL differences. A cache entry can carry overrides for request-conditional pricing, such as a long-context tier that raises the cache write rate.
 
 Cache pricing is per modality, so an image input modality can carry its own cache entries at its own rates. A text input modality offering two explicit write lifetimes alongside provider-initiated caching looks like this:
 
@@ -614,7 +614,7 @@ When a declared override is not billed, the feed is still accepted and the base 
 
 <Warning>OpenRouter does not enforce declared capacity yet. Only the text input `type: prompt`, `unit: token`, `per: minute` entry is applied, routing does not read it, and every other entry is ignored with validator warning `unsupported_capacity_entry` (see the [field reference](/guides/providers/schema-reference#field-reference-and-compatibility)). Return `429` when you are overloaded or over a rate limit: routing backs off and shifts traffic as your 429s come in. See [Provider traffic routing](/guides/providers/traffic-routing).</Warning>
 
-Capacity uses the same typed, scoped placement as pricing. Each input and output modality may carry its own `capacity` array as a sibling of `pricing`. The root `capacity` array holds request-scoped entries only. This adds no new root structure.
+Capacity uses the same typed, scoped placement as pricing. Each input and output modality may carry its own `capacity` array as a sibling of `pricing`. The root `capacity` array holds request-scoped entries only.
 
 Each capacity entry has a `type` describing what is limited, a `unit` giving the basis, a `per` window, and a positive integer `value`:
 
