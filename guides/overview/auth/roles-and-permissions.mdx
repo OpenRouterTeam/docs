@@ -39,10 +39,11 @@ Organization roles are managed on [Settings > Members](https://openrouter.ai/set
 | View all inference API keys across all workspaces | Yes | Yes | Only through workspace roles |
 | View all activity, logs, and stored prompt/response content | Yes | Yes | Only through workspace roles |
 | View classification tags | Yes (all workspaces) | Yes (all workspaces) | Only through workspace roles |
-| Export activity (CSV/PDF) | Yes | Yes | No |
+| Download usage totals from Activity > Explore (CSV/PDF) | Yes | Yes | Only through workspace roles |
+| Export individual requests from Logs (CSV) | Yes | Yes | No |
 
 - **Organization Admin** has full read and write access across the organization and every workspace. Organization Admins manage billing and credits, organization settings, members and invitations, roles, workspaces, workspace budgets, organization-scoped management API keys, SSO, SCIM, private endpoints, and private providers.
-- **Organization Viewer** *(Enterprise)* has read-only access across the organization and every workspace, including billing, the full member roster, audit logs, settings, guardrails, budgets, all inference API keys, activity, logs (including stored prompt and response content when enabled), classification tags on visible generations, and activity exports. Organization Viewers cannot access the Management API Keys page or create/delete management keys (though active management-key names and creator metadata—never key secrets—appear in the Security Settings Key Safety inventory), change organization settings, or modify resources in a workspace unless they also hold a write role (Workspace Member or Workspace Admin) in that workspace.
+- **Organization Viewer** *(Enterprise)* has read-only access across the organization and every workspace, including billing, the full member roster, audit logs, settings, guardrails, budgets, all inference API keys, activity, logs (including stored prompt and response content when enabled), classification tags on visible generations, Explore downloads, and log exports. Organization Viewers cannot access the Management API Keys page or create/delete management keys (though active management-key names and creator metadata—never key secrets—appear in the Security Settings Key Safety inventory), change organization settings, or modify resources in a workspace unless they also hold a write role (Workspace Member or Workspace Admin) in that workspace.
 - **Organization Member** is the default organization membership and grants no organization-wide admin or viewer permissions on its own. Access comes from the member's workspace roles. Organization Members (not Organization Viewers) automatically receive Member access to the **Default workspace** unless the Default workspace has been deleted.
 
 ## Workspace Roles
@@ -54,7 +55,8 @@ Workspace roles are managed on each workspace's **Members** page and apply only 
 | View Activity and Logs metadata | All in workspace | All in workspace | All in workspace | Own rows in Logs only |
 | View prompt and response content | Own only | Own only | Own only | Own only |
 | View classification tags | All in workspace | No | All in workspace | No |
-| Export activity (CSV/PDF) | No (Org Admin / Org Viewer only) | No | No | No |
+| Download usage totals from Activity > Explore (CSV/PDF) | All in workspace | All in workspace | All in workspace | No |
+| Export individual requests from Logs (CSV) | No (Org Admin / Org Viewer only) | No | No | No |
 | View inference API keys | All in workspace | Own only | All in workspace | Own only |
 | Create, edit, and delete inference API keys | All in workspace | Own only | No | No |
 | Create and delete workspace-scoped management API keys | Yes | No | No | No |
@@ -68,13 +70,13 @@ Workspace roles are managed on each workspace's **Members** page and apply only 
 | Add, remove, and change workspace members | Yes | No | No | No |
 | Edit workspace budgets | No (Org Admin only) | No | No | No |
 
-- **Workspace Admin** manages a single workspace: its settings, members and roles, all inference API keys (including workspace system keys), workspace-scoped management API keys, guardrails, classifiers, BYOK provider keys, routing, presets, plugins, observability, and skills. Workspace Admins cannot create or delete workspaces, edit workspace budgets, export activity, or view other members' prompt and response content.
+- **Workspace Admin** manages a single workspace: its settings, members and roles, all inference API keys (including workspace system keys), workspace-scoped management API keys, guardrails, classifiers, BYOK provider keys, routing, presets, plugins, observability, and skills. Workspace Admins cannot create or delete workspaces, edit workspace budgets, export logs, or view other members' prompt and response content.
 - **Workspace Member** can create and manage their own API keys in the workspace, view workspace-wide request metadata in Activity and Logs, view the active workspace member list (with emails redacted), run existing on-demand classifiers, work with files, interns, presets, and skills, and create personal ("Only me") saved Explore charts. They cannot create or edit classifier definitions, view or edit other members' API keys, change workspace settings, or manage workspace members.
 - **Workspace Viewer** *(Enterprise)* has read-only access to everything in that workspace that a Workspace Admin can view: all workspace activity and logs, classification tags in that workspace, all API keys (including workspace system keys), settings, budgets, guardrails, classifiers, BYOK configuration, presets, observability, skills, and the member list. They cannot create, edit, or delete API keys or workspace resources.
 - **Restricted Viewer** *(Enterprise)* has minimal read-only access to a single workspace: they can see only their own API keys and their own request rows in **Logs** (the **Activity** page does not open for a workspace where they hold only Restricted Viewer access). They cannot view other members' logs or activity, other members' API keys, the workspace member roster (they see only themselves), workspace settings, or guardrails, and they cannot create or modify API keys.
 
 <Note>
-  Prompt and response content (when [Input & Output Logging](/guides/features/input-output-logging) is enabled) and activity exports for other members' requests are visible only to **Organization Admins** and **Organization Viewers**. Workspace-only roles see prompt and response content only for requests attributed to them. Classification tags can be read for visible generations within a workspace by **Workspace Admins** and **Workspace Viewers**, as well as organization-wide by **Organization Admins** and **Organization Viewers**.
+  Prompt and response content (when [Input & Output Logging](/guides/features/input-output-logging) is enabled) for other members' requests is visible only to **Organization Admins** and **Organization Viewers**, and only they can export logs. Anyone who can open **Activity** can download the usage totals they see in **Explore**. Workspace-only roles see prompt and response content only for requests attributed to them. Classification tags can be read for visible generations within a workspace by **Workspace Admins** and **Workspace Viewers**, as well as organization-wide by **Organization Admins** and **Organization Viewers**.
 </Note>
 
 ## How Roles Combine
@@ -141,8 +143,8 @@ The organization must keep at least one active **Organization Admin** at all tim
   <Accordion title="What is the difference between Workspace Viewer and Restricted Viewer?">
     Both are Enterprise-only read-only roles scoped to a single workspace, and neither can create or edit API keys or workspace resources. A **Workspace Viewer** sees all activity and logs, all API keys, workspace settings, guardrails, budgets, and the workspace member list. A **Restricted Viewer** sees only their own request rows in **Logs** (not the Activity page) and their own API keys, and cannot see other members, workspace settings, or guardrails.
   </Accordion>
-  <Accordion title="Can a Workspace Admin edit workspace budgets or export activity?">
-    No. Workspace Admins can view budgets in their workspace, but creating, editing, and deleting workspace budgets is restricted to **Organization Admins**. Exporting activity (CSV/PDF) and viewing other members' stored prompt and response content are available only to **Organization Admins** and **Organization Viewers**.
+  <Accordion title="Can a Workspace Admin edit workspace budgets or export usage data?">
+    Workspace Admins can download usage totals for their workspace as CSV or PDF from **Activity > Explore**, but they can't export individual requests from **Logs** or edit budgets. They can view budgets in their workspace, but creating, editing, and deleting workspace budgets is restricted to **Organization Admins**. Exporting logs and viewing other members' stored prompt and response content are available only to **Organization Admins** and **Organization Viewers**.
   </Accordion>
   <Accordion title="Can I assign viewer roles through SCIM group mappings?">
     Not yet. [SCIM group mappings](/guides/features/scim-mappings) currently support **Admin** and **Member** roles. Organization Viewer, Workspace Viewer, and Restricted Viewer are assigned manually in the dashboard.
