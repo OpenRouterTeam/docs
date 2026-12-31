@@ -235,7 +235,7 @@ If a model is scheduled for deprecation, include the `deprecation_date` field in
 - Use `YYYY-MM-DD` for date-only deprecations. Date-only values default to 13:00 UTC on that date.
 - Use `YYYY-MM-DDTHH:00:00Z` to request a specific UTC hour, for example `2025-06-01T15:00:00Z`.
 
-When OpenRouter's provider monitor detects a deprecation date or time, it will automatically update the endpoint to display deprecation warnings to users. Models past their deprecation time may be automatically hidden from the marketplace.
+Users see a deprecation warning once the date is within 90 days. OpenRouter hides the endpoint at or after its deprecation time.
 
 #### Controlling Launch with `is_ready`
 
@@ -300,7 +300,7 @@ For OpenRouter to serve a tier entry that sets `service_tier`, your inference AP
 
 #### Capacity with `capacity_tpm`
 
-Report your per-model throughput capacity so OpenRouter can make better routing and capacity-planning decisions. The value is in **input tokens per minute**:
+Report the input throughput each model can serve, in **input tokens per minute**:
 
 ```json lines
 {
@@ -344,8 +344,6 @@ OpenRouter automatically monitors provider reliability and adjusts traffic routi
 - **Degraded status**: 80-94% uptime → receives lower priority
 - **Down status**: &lt;80% uptime → only used as fallback
 
-This system ensures traffic automatically flows to the most reliable providers while giving temporary issues time to resolve.
-
 ### 4. Performance Metrics
 
 OpenRouter publicly tracks TTFT (time to first token) and throughput (tokens/second) for all providers on each model page.
@@ -364,7 +362,7 @@ To keep your metrics competitive:
 
 #### How traffic is affected
 
-Auto Exacto shifts tool-calling traffic toward providers that perform well on tool-use quality signals. Providers with strong metrics are moved to the front of the routing order and will receive more tool-calling requests, while providers with weaker signals are deprioritized and will see less.
+Auto Exacto moves providers with strong tool-use signals to the front of the routing order, so they get more tool-calling requests. Providers with weaker signals are deprioritized and get fewer.
 
 Non-tool-calling traffic is **not affected** by Auto Exacto -- it continues to follow [default routing](/guides/routing/provider-selection#default-routing).
 
@@ -376,7 +374,7 @@ Auto Exacto uses three classes of signals, all derived from real traffic and eva
 - **Tool-calling success rate** -- how reliably your endpoint completes tool calls without errors (also visible on the Performance tab).
 - **Benchmark data** -- results from internal evaluations we run against provider endpoints. We are actively collecting this data and will make it available in your provider dashboard soon so you can review and run the same benchmarks on your end.
 
-These are the same metrics available in your provider dashboard. Once onboarded, our team can give you access to it.
+Your provider dashboard shows these metrics. Our team can give you access once you're onboarded.
 
 #### How deprioritization thresholds work
 
