@@ -365,6 +365,8 @@ Call `GET /api/v1/batches/{id}` until the status is final: `completed`, `failed`
 
 If a batch the provider ran ends `failed`, `expired`, or `cancelled` and the provider reports fewer requests than OpenRouter accepted, `request_counts.total` is the accepted number and the requests the provider did not report count as `failed`. Older batches that have no stored accepted count keep the provider's counts.
 
+An `expired` batch returns the requests that finished before `expires_at`, on every provider except xAI, where an `expired` batch returns no results and costs nothing. You read them in `results` the same way as a `completed` batch, and OpenRouter charges the batch price for them only. Requests that did not run have no charge and count in `request_counts.failed`; when the provider lists them, they appear in `results` with an expiry error whose `error.type` depends on the provider (for example `batch_expired`, or `expired` for Anthropic). If the provider kept no results (none finished, or its copy was already deleted), `results` holds only those error entries or is `null`, and the batch costs nothing. One exception: when a batch uses your own provider key and the provider reported finished requests whose results were already deleted, the batch can end `failed` instead of `expired`.
+
 ```typescript title="Poll until final" lines
 const FINAL = new Set(['completed', 'failed', 'expired', 'cancelled']);
 
